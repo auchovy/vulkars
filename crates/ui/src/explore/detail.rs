@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 探索页详情面板：插件与技能条目的字段、列表、说明与状态操作标签。
 
 use gpui::{AnyElement, Div, FontWeight, div, prelude::*, px};

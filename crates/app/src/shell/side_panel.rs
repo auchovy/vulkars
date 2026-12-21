@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 右侧侧面板（对应 `packages/app/src/shell` 的右侧文件树、上下文与检查分区）。
 //!
 //! 视觉组件位于 [`ui::side_panel`]，这里保留实体状态、数据投影与动作接线；

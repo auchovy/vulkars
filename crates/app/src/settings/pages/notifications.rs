@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 通知与音效设置分页（对应 `packages/app/src/settings/notifications`）。
 
 use gpui::{AnyElement, Context, Div, IntoElement, prelude::*};

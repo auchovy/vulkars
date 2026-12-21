@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 use super::connection::{PluginServerStatus, PluginStage, ServerHttpBase};
 
 /// 插件服务器 `ServerEntry.state` 的对应物（含 `ready`）。

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 凭据服务（对应 TS `Credential`）：存储、选择、激活与删除。
 //!
 //! 每个集成（integration）同时最多有一条 `active` 凭据；列表始终按创建顺序

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 左侧导航栏（对应 `packages/app/src/shell/replica/sidebar.tsx` 与
 //! `primary-nav.tsx`）。
 //!

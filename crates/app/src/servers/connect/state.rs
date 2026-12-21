@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 use super::{ServerHttp, ServerHttpBase};
 
 pub const SERVER_CONNECT_TIMEOUT_MS: u64 = 75_000;

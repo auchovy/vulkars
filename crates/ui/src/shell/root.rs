@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 根壳层布局：标题栏、左侧栏、主区域、底部终端停靠与顶部连接横幅。
 
 use gpui::{Div, Pixels, div, prelude::*, px};

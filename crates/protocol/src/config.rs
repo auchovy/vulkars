@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 配置文件结构（对应 TS `Config.Info`、`Config.Patch`、`Config.Entry`）。
 //!
 //! 配置文件按 JSON 读写，字段名与 TS 配置 JSON 对齐；未知扩展字段由读取方

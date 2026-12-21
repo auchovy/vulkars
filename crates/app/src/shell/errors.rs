@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 错误页描述与状态码解析（对应 `packages/app/src/shell/errors/description.ts`）。
 
 use std::collections::BTreeSet;

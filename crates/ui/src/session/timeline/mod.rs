@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 会话时间线视觉组件：消息气泡、工具卡片、工作步骤与流式光标。
 //!
 //! 视图只借用调用方模型里的文本；展开状态与工具详情由调用方投影到

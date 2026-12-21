@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 会话已读上报状态机。
 
 pub const VIEW_RETRY_DELAY: u64 = 250;

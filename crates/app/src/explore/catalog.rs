@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 探索市场的目录模型与纯逻辑（对应 `packages/app/src/explore/catalog.ts`、`route.tsx`、`skills.tsx`）。
 //!
 //! 插件、技能与市场条目共用 `protocol::plugin` 的 vkx 类型；这里只保留界面投影与展示辅助。

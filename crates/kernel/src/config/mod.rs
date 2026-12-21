@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 内核配置：启动配置（`KernelConfig`）与 Vulkara 配置文件服务。
 //!
 //! 配置服务按 `packages/core/src/config*` 的模块边界拆分为变量替换、来源发现、

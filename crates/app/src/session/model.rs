@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 会话状态与时间线模型（对应 `packages/app/src/session/model.ts`、
 //! `timeline/projection.ts` 与 `timeline/working-step.ts`）。
 //!

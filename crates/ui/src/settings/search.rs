@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 设置弹窗的搜索框、搜索结果列表与内容滚动区。
 
 use gpui::{

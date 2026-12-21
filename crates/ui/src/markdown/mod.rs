@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! Markdown 解析与 GPUI 渲染（对应 `packages/session-ui/src/components/markdown`）。
 //!
 //! 样式对齐 `markdown.css` 与 `answer.css` 的 `.answer-markdown` /

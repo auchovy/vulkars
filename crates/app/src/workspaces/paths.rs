@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 路径规范化与工作区清单模型（对应 `packages/util/src/path.ts`、
 //! `packages/app/src/workspaces/path-key.ts`、`workspaces/paths.ts`、
 //! `workspaces/inventory.ts` 与 `workspaces/files/path.ts`）。

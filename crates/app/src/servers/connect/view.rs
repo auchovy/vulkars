@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 use super::error::{
     ServerConnectErrorContext, format_server_connect_error, server_connect_error_field,
 };

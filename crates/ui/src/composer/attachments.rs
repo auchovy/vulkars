@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 输入区附件条视觉组件：文件 chip、图片与文档占位、移除按钮和上传进度。
 
 use gpui::{

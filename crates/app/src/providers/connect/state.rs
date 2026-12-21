@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 use super::model::{
     FormAnswer, FormFieldKind, IntegrationMethod, MethodKind, ProviderCatalog,
     provider_form_defaults,

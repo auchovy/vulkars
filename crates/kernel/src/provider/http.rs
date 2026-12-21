@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! provider HTTP 传输公共部分：超时、错误分类、retry-after 与 x-should-retry 解析。
 
 use std::time::Duration;

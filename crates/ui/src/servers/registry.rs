@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 服务器注册表视觉：健康指示、服务器行、行尾菜单与添加按钮。
 
 use gpui::{Div, FontWeight, div, prelude::*, px};

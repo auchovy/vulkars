@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 标题栏里的自绘菜单栏（对应 `shell/titlebar/windows-menu.tsx` 的
 //! `WindowsMenuBar`）。只平铺 `BAR_MENU_IDS` 里的顶层菜单。
 //!

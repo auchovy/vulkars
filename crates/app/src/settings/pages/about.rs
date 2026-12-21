@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 关于设置分页（对应 `packages/app/src/settings/about/about.tsx`）。
 
 use gpui::{AnyElement, Context, IntoElement, prelude::*};

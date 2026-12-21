@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! Vulkara 的共享领域类型与服务端协议（对应 `packages/schema` 和 `packages/protocol`）。
 //!
 //! 这里只放跨进程、跨模块共用的数据定义，不依赖 GPUI、存储或桌面平台层。

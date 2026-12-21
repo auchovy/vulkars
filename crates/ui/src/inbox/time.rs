@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 收件箱时间展示：相对时间与本地日期时间。
 
 /// 相对时间：一周内保持口语描述，更早显示日期时间。

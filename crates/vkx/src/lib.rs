@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! `.vkx` 插件数据与管理层（对应 TS `packages/vkx` 与插件数据相关的 core/server 模块）。
 //!
 //! 这里只处理插件包格式、路径、清单与入口解析、配置、本地发现、安装/卸载、注册表访问与 inbox

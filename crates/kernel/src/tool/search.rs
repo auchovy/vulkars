@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 搜索工具：glob、grep，以及共用的文件遍历与通配符匹配。
 
 use std::fs;

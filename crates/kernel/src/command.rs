@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 use protocol::command::{CommandInfo, CommandRequest};
 use protocol::config::{ConfigEntry, ConfigPatch, ShellOption};
 use protocol::credential::{CredentialCreateInput, CredentialEntry, CredentialUpdate};

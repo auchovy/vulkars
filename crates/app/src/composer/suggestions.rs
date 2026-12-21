@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 建议补全下拉：触发解析、过滤、高亮选择与展示模型。
 //!
 //! 对应 Electron `packages/app/src/composer/suggestions/machine.ts`

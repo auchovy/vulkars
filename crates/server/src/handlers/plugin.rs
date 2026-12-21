@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 插件域端点：插件列表与 GUI bundle、更新检查、本地目录与注册表目录、README、
 //! 安装/卸载/重载、运行环境重试与应用 inbox 消息。
 

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 检索书架：检索状态机四个阶段的空状态、结果说明与命中卡片。
 
 use gpui::{App, Div, FontWeight, Stateful, Window, div, prelude::*, px};

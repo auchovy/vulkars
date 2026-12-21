@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 桌面菜单安装与动作分发（对应 `shell/commands/desktop-menu.ts` 与
 //! `main/native/menu.ts`）。
 //!

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 会话请求停靠与审批模型（对应 `packages/app/src/session/requests/**`）。
 //!
 //! 协议层暂时没有 `FormInfo`、`form.*` 事件与 `websearch.providers` 接口，

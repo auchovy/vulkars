@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 供应商目录、热门顺序、Console 分组、同步重试与模型去重（对应 `packages/app/src/providers/catalog/*`）。
 
 use std::collections::{BTreeMap, HashSet};

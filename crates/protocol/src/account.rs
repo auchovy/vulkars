@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 账号模型（对应 TS `account` / `account_state` 表）。
 
 use serde::{Deserialize, Serialize};

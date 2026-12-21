@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 首页主内容：顶部搜索栏、会话分组列表、行内菜单与项目对话框。
 
 use gpui::{AnyElement, App, ClickEvent, Div, FontWeight, Stateful, Window, div, prelude::*, px};

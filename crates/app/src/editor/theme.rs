@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 编辑器主题：内嵌的 VS Code Dark+ 及其 `dark_vs.json` 基础色。
 //!
 //! 主题 JSON 来自 VS Code，随模块打包；授权见 `themes/LICENSE-vscode.txt`。

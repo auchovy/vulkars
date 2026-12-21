@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 模型设置分页（对应 `packages/app/src/settings/models/models.tsx`）。
 
 use gpui::{AnyElement, ClickEvent, Context, IntoElement, prelude::*};

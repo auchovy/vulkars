@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 工具调用卡片的展开/折叠与参数、结果展示。
 
 use std::borrow::Cow;

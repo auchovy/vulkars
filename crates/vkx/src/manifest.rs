@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! `METAINF` 清单解析、入口解析与版本比较（对应 TS `packages/vkx/src/bundle.ts`、
 //! `packages/vkx/src/host.ts` 与 `packages/vkx/src/local.ts`）。
 //!

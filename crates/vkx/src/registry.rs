@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 发布目录注册表访问（对应 TS `packages/server/src/registry.ts`）。
 //!
 //! 注册表地址与自签 CA 由部署环境配置（`VULKARA_REGISTRY_URL` / `VULKARA_REGISTRY_CA`）。

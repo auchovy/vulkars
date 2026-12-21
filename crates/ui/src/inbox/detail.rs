@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 收件箱详情面板：事项头部、事实行、处理记录卡片与动作行。
 
 use gpui::{

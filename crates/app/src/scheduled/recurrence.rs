@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 新建任务表单编辑的重复规则，以及它与 `when`、Cron 表达式之间的双向映射。
 //! 对应 Electron `packages/app/src/scheduled/recurrence.ts`。
 

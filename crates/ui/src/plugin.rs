@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 插件路由占位视图。
 
 use gpui::{Div, div, prelude::*, px};

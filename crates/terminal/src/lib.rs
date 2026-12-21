@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 基于 `alacritty_terminal` 的终端引擎层。
 //!
 //! 本 crate 不依赖 GPUI：对外只暴露自有类型（[`Snapshot`]、[`CellView`]、

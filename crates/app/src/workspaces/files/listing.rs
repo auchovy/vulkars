@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 文件树状态机（`tree-machine.ts` 的事件转移与目录列举副作用）。
 
 use std::collections::{BTreeMap, HashSet};

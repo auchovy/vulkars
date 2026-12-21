@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! Toast 队列模型。
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]

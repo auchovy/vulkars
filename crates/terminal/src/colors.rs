@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 终端配色与 ANSI 颜色解析。
 //!
 //! 16 个基础色由 UI 从主题注入；256 色立方、灰阶与 Dim 色按固定规则推导。

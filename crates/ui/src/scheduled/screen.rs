@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 定时任务屏幕顶层布局：标题栏与左右分栏，以及跨子区域的点击动作。
 
 use gpui::{

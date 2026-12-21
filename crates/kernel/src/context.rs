@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 会话上下文组装（对应 TS `SessionContext` / `SessionModelRequest` 的提示词部分）。
 //!
 //! 系统提示词按固定顺序拼接：基础提示词、会话代理的 system、会话级 prompt，

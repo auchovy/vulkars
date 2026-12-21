@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 本地服务的核心接口封装：会话、配置、provider、模型、凭据、权限与事件订阅。
 
 use protocol::agent::AgentInfo;

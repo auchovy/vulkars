@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 基础控件库：纯 GPUI `div` 样式组合，颜色全部来自 [`crate::theme::Theme`]，
 //! 尺寸、圆角与字号注明所对应的 CSS 控件规则或 token。
 

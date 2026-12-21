@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 路由表：把 HTTP 方法与路径映射到 handler。
 
 use axum::Router;

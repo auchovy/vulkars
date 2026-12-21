@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 use super::model::{IntegrationInfo, IntegrationMethod};
 use super::state::{
     EntryError, ProviderAuthorization, ProviderConnectState, ProviderConnectStatus,

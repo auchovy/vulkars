@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 增量 SSE 帧解码：按行拆分，在空行处汇总 `event` 与 `data` 负载。
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 可选的访问密码与配对会话认证（对应 `packages/server/src/auth.ts` 与
 //! `middleware/authorization.ts`）。
 //!

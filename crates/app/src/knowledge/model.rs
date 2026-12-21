@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 知识库域模型：库、文档、导入任务、预览与检索状态机，以及展示格式化。
 //! 对应 Electron `packages/app/src/knowledge/{store,import-status,preview-machine,display}.ts`
 //! 与 `workspace/{format,search-machine}.ts`。

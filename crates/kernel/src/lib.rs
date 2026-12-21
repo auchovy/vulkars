@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! Vulkars 后端内核（由原 backend core 收敛而来）。
 //!
 //! 边界约定：

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 模型列表面板：搜索框、模型行、变体与收藏按钮。
 
 use gpui::{

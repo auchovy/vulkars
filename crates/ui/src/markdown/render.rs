@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 块级节点到 GPUI 元素的渲染，以及块之间的纵向间距规则。
 
 use gpui::{

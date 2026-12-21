@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 时间线底部的工作步骤与重试提示。
 
 use gpui::{AnyElement, div, prelude::*, px};

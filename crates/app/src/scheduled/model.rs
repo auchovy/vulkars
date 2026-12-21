@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 定时任务模型：任务字段、筛选/搜索/排序、新建任务表单与运行日志状态。
 //! 对应 Electron `packages/app/src/scheduled/{model.tsx,new-dialog.tsx}`。
 

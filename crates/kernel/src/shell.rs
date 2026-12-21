@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 可用 shell 发现（对应 TS `ShellSelect`）。
 
 use std::path::Path;

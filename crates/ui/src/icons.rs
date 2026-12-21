@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 内嵌 SVG 图标：取自 Electron 的 icon symbol 与品牌字标。
 //!
 //! GPUI 把 SVG 栅格化为 alpha mask 后用 text_color 着色，路径里的

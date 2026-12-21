@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 统一 vkx 插件类型（对应 TS `packages/schema/src/plugin.ts`、`plugin-manifest.ts`、
 //! `packages/vkx/src/configuration.ts` 与 `packages/protocol/src/groups/plugin.ts`）。
 //!

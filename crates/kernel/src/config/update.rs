@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 配置补丁写入（对应 TS `Config.update`）。
 //!
 //! 补丁只改目标 JSONC 文档节点，保留无关内容与注释；每个 provider 落到已经

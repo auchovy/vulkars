@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 模型解析（对应 TS `ModelResolver`）：变体覆盖、凭据注入与运行时设置合并。
 
 use std::collections::BTreeMap;

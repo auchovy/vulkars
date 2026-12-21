@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 会话输入队列（对应 TS `SessionInbox`）：尚未投递给会话执行的条目。
 //!
 //! 本模块只依赖 [`SessionStore`] 与 [`EventBus`]，不持有运行时状态，便于

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! GPUI 输入法（IME）接入：把系统输入法的 UTF-16 编辑请求映射到 [`Draft`]
 //! 的 Unicode 标量偏移模型，并提供候选窗定位所需的文本几何。
 

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 定时任务列表的加载状态机。
 //! 对应 Electron `packages/app/src/scheduled/machine.ts`。
 

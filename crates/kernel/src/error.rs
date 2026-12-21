@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 use protocol::id::{CredentialId, PermissionId, SessionId};
 use protocol::model::ProviderId;
 

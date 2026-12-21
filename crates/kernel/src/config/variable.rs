@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 配置变量替换：`{env:VAR}` 与 `{file:path}`（对应 TS `ConfigVariable`）。
 //!
 //! 先尝试原始环境变量值，保持既有可解析配置的含义；只有原始值让 JSON/JSONC

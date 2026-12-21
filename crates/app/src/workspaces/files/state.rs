@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 目录状态与文件树状态定义（`tree-machine.ts` 的状态与事件）。
 
 use std::collections::BTreeMap;

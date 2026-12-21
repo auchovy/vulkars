@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 标题栏自绘菜单栏视觉组件（对应 `shell/titlebar/windows-menu.tsx`）。
 //!
 //! 只接收借用式菜单数据与 [`MenuBarAction`] 回调；开合状态、焦点与平台菜单

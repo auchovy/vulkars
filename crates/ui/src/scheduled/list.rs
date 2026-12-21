@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 定时任务左侧列表：筛选行、搜索提示、空态与任务行。
 
 use gpui::{

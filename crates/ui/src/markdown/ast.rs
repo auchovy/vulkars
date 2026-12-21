@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! Markdown 语法树：块级节点与行内节点。
 
 use std::borrow::Cow;

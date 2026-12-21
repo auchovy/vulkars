@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 第二套行投影使用的 `TimelineRow` 类型。
 //!
 //! 结构与 `packages/session-ui/src/timeline/timeline-row.ts` 一致，并提供

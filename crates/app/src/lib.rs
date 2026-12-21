@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! Vulkara 桌面应用的状态与视图组合层。
 //!
 //! 每个功能域一个模块，对应 Electron 侧的 `packages/app/src/<domain>`；应用外壳固定在

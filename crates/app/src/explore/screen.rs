@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 探索页屏幕：市场浏览、搜索与详情（对应 `packages/app/src/explore/market.tsx`、`plugins.tsx`、`skills.tsx`）。
 
 use gpui::{

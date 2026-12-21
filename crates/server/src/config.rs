@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 服务端启动配置：JSON 配置文件 + 环境变量覆盖。
 //!
 //! 配置文件里的 `{env:VAR}` 与 `{file:path}` 会在解析前替换为对应值，

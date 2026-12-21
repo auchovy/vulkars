@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 会话命令列表与可用性（对应 `packages/app/src/session/commands/use-session-commands.tsx`）。
 //!
 //! 这里只做纯逻辑：根据 [`CommandContext`] 计算每条命令是否可选，并给出

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 插件目录解析（对应 TS `packages/vkx/src/paths.ts` 与 `packages/vkx/src/local.ts` 的固定根）。
 //!
 //! 所有路径都基于用户主目录解析；测试通过 `KernelConfig::home_directory` 把主目录指向临时目录，

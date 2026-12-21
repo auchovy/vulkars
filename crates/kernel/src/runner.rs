@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 回合执行：模型流式推理、工具调用、权限门禁、细粒度事件与增量持久化。
 
 use std::collections::HashMap;

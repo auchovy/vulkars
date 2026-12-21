@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 附件条：把附件模型投影成视图数据并接线移除动作。
 //!
 //! 视觉组件位于 [`ui::composer::attachments`]，这里保留大小格式化与模型投影。

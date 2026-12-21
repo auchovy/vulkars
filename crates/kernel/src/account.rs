@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 账号存储服务（对应 TS `account` / `account_state` 表）。
 
 use std::sync::Arc;

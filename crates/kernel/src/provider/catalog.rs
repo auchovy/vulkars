@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! provider 目录构建（对应 TS `Provider` 服务与 `ConfigProviderPlugin`）。
 //!
 //! 输入是启动配置和合并后的 Vulkara 配置文档；输出是可用的 provider 及其模型。

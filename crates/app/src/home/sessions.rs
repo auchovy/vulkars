@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 首页会话列表模型（对应 Electron `packages/app/src/home/sessions/`）。
 //!
 //! 纯逻辑：索引保留与合并、记录构建、搜索过滤、置顶排序、日期分组、

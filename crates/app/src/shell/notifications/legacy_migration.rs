@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 旧版未读列表迁移状态机。
 
 use std::collections::{BTreeMap, BTreeSet};

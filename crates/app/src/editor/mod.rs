@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 代码编辑器：把内置的 `gpui-monaco` 接到 Vulkara 应用。
 //!
 //! 模块边界：

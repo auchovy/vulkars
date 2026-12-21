@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 配置加载、合并与快照（对应 TS `Config.entries` / `Config.snapshot`）。
 
 use std::collections::HashSet;

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 斜杠命令元数据（对应 TS `Command.Info`）。
 
 use serde::{Deserialize, Serialize};

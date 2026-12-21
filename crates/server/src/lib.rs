@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 后端 HTTP/SSE 传输层（对应 `packages/server`）。
 //!
 //! 这里只做协议适配：把请求转成 `kernel` 命令或只读查询，把 `kernel` 事件

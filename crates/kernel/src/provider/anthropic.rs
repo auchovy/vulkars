@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! Anthropic Messages `/messages` 流式适配器。
 
 use std::collections::BTreeMap;

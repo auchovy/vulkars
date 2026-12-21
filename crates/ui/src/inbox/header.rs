@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 收件箱顶部标题栏：标题、待处理计数与全部标记已读按钮。
 
 use gpui::{App, Div, FontWeight, Window, div, prelude::*, px};

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 模型可见性、最近使用、收藏、变体、搜索与代理规则（对应 `packages/app/src/providers/models/*`）。
 
 use std::collections::{HashMap, HashSet};

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 服务端事件流：把 SSE 字节流解码为 [`Event`] 或会话日志条目。
 
 use std::collections::VecDeque;

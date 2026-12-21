@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 工作区文件树模型与可渲染组件（对应 `packages/app/src/workspaces/files/`：
 //! `tree-machine.ts`、`content-cache.ts`、`types.ts` 与 `model.tsx`）。
 //!

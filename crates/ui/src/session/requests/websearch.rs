@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 网页搜索停靠卡片。
 
 use gpui::{AnyElement, App, Window, div, prelude::*, px};

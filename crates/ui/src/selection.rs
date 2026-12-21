@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 可选中文本与引用浮层定位：跨块选区、高亮矩形与鼠标交互。
 //!
 //! 时间线里的每个 Markdown 文本块在 `prepaint` 阶段把布局注册到

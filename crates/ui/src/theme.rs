@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 use gpui::{BoxShadow, Pixels, Rgba, WindowAppearance, px, rgb, rgba};
 
 /// Vulkara 配色，取自 packages/ui/src/styles/tokens/theme.css 的语义 token。

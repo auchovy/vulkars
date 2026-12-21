@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 语言与桌面原生文案（对应 `packages/app/src/runtime/i18n`）。
 //!
 //! 界面默认使用简体中文；这里收口启动语言检测、已保存语言的解析、

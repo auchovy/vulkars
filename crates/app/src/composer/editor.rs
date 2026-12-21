@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 多行输入编辑器：受控视觉区域与按键到草稿模型的动作映射。
 //!
 //! 对应 Electron 侧 `packages/app/src/composer/editor/editor.tsx` 与

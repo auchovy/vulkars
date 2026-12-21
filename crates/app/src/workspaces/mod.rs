@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 项目与工作区清单、路径处理和文件树（对应 `packages/app/src/workspaces`）。
 //!
 //! 纯逻辑拆在 `paths`、`selection`、`files`；对外暴露可渲染文件树

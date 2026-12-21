@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 内核对外句柄。外部只能通过这里提交命令和订阅事件。
 
 use protocol::command::{CommandInfo, CommandRequest};

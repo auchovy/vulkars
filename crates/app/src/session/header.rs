@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 会话头（对应 `packages/app/src/session/session-identity-header.tsx`
 //! 与 `header/session-header-actions.tsx`）。
 //!

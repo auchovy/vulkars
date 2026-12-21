@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 平台能力适配层：把桌面主进程能力与 Web 降级统一成一套接口。
 //!
 //! 对应 Electron 侧：

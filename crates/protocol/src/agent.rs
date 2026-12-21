@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 代理定义：运行时的代理信息与配置文件里的代理覆盖。
 
 use serde::{Deserialize, Serialize};

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use protocol::id::{CredentialId, MessageId, PermissionId, SessionId, TurnId};

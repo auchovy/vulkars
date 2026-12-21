@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 use std::collections::BTreeSet;
 
 use super::tab::{same_session_tab, SessionTab, Tab};

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 提供商设置分页（对应 `packages/app/src/settings/providers`）。
 
 use gpui::{AnyElement, Context, IntoElement, KeyDownEvent, div, prelude::*, px};

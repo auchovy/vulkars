@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 知识库工作区的导航与选择状态，以及书架 / 书本 / 检索三面用的纯筛选与排序。
 //! 对应 Electron `packages/app/src/knowledge/workspace/{state,shelf,book}.tsx`。
 

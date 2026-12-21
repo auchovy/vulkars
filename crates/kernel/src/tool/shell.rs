@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! shell 工具：同步执行命令，带超时与输出大小限制。
 
 use std::io::Read;

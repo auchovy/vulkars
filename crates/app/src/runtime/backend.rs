@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 后端连接驱动：在进程级 tokio 运行时里通过 `client::Client` 连接 `server`，
 //! 把 HTTP 命令与 SSE 事件桥接成 GPUI 可消费的消息通道。
 //!

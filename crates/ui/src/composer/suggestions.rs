@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 输入区补全下拉视觉组件：斜杠命令、提及上下文与历史记录。
 
 use gpui::{

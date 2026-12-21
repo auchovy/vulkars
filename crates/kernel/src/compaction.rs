@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 会话上下文压缩（对应 TS `SessionCompaction`）。
 //!
 //! 上下文超过模型窗口阈值（或手动请求）时，把较早的对话总结成一条

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 前端运行时适配层（对应 Electron `packages/app/src/runtime`）。
 //!
 //! 统一收口平台能力、服务器连接、持久化与文案：功能域只经这里访问原生与

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 工作区设置分页；默认环境与工作区列表占位。
 
 use gpui::{AnyElement, Context, IntoElement, prelude::*};

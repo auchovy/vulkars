@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! HTTP 错误响应与会话结构化错误。
 
 use serde::{Deserialize, Serialize};

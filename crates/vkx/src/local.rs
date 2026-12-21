@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 本地发现目录扫描（对应 TS `packages/vkx/src/local.ts`）。
 //!
 //! 目录结构是一个插件 id 一个目录、一个版本一个子目录，子目录里放一个 `.vkx` 文件。

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 收件箱屏幕视觉组件：顶部标题栏、左侧筛选分组列表与右侧详情面板。
 //!
 //! 组件只接收借用式视图数据与 [`InboxAction`]，不感知收件箱模型；

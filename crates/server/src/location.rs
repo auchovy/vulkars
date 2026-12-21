@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 请求位置上下文：目录解析、查询参数解码与 `LocationResponse` 包装。
 
 use std::path::{Path, PathBuf};

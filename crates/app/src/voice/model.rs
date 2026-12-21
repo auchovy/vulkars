@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 语音模块的协议解码、纯逻辑模型与传输占位接口。
 //! 对应 Electron `packages/app/src/voice/{protocol,gates,tail,search,replies,messages,handoff,transport}.ts`。
 

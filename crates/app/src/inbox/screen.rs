@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 收件箱屏幕：左侧按状态分组的列表，右侧显示选中事项的事实与可执行操作。
 //! 对应 Electron `packages/app/src/inbox/{route,detail}.tsx`。
 //!

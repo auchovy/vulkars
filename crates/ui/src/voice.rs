@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 语音通话浮层：面板、电平、控制按钮与字幕。
 
 use gpui::{

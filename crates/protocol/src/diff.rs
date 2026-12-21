@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 回合文件差异（对应 TS `FileDiff`）。
 
 use serde::{Deserialize, Serialize};

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 解析阶段共用的文本辅助函数。
 
 pub(super) fn leading_spaces(line: &str) -> usize {

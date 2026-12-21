@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 实验性功能设置分页（对应 `packages/app/src/settings/experimental`）。
 
 use gpui::{AnyElement, Context, IntoElement, prelude::*};

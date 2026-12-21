@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 use super::link::is_mixed_content;
 use super::state::{ConnectMethod, ServerConnectError, ServerConnectField};
 

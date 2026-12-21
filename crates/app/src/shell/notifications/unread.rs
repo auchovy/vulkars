@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 未读选择器。
 
 use super::legacy_migration::{LegacyMigrationState, LegacyViewReport};

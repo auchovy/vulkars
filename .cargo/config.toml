@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 # 本机默认的 tuna 源下载仍然走 static.crates.io，速度很慢；
 # 为 vulkars 单独指定一个下载更快的 crates.io 镜像。
 [source.crates-io]

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 短暂的一次性配对码（对应 `packages/server/src/pairing.ts`）。
 
 use std::collections::HashMap;

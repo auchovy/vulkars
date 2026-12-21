@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 本地设置文件与模型可见性存储（对应 TS `settings.v3` 与全局 `model` 存储）。
 //!
 //! 桌面原生窗口没有浏览器的 `localStorage`，把设置与模型偏好写到用户配置目录下的

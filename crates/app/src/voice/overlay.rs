@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 语音通话浮层的数据投影与动作接线；视觉组件位于 `ui::voice`。
 
 use std::sync::Arc;

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 提示音选项（对应 `notifications/sound.ts`）。
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

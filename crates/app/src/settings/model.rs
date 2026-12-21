@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 设置模型与持久化迁移（对应 `packages/app/src/settings/model.tsx`）。
 //!
 //! 字段名与 JSON 键保持 camelCase，以兼容 Electron 客户端写入的

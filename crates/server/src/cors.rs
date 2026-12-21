@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! CORS 策略与中间件（对应 `packages/server/src/cors.ts` 与 `process.ts`）。
 
 use axum::extract::{Request, State};

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! provider 探测接口类型（对应 TS `ProviderModels` 与 provider 组端点）。
 
 use serde::{Deserialize, Serialize};

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 探索页视觉组件：页头（tab 与搜索框）、市场分组与条目卡片、
 //! 插件/技能详情面板。
 //!

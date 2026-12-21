@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 定时任务屏幕：业务状态、事件处理与视图投影；视觉组件位于 [`ui::scheduled`]。
 //! 对应 Electron `packages/app/src/scheduled/{route,new-dialog}.tsx`。
 

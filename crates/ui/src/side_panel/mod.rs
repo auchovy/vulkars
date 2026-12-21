@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 右侧侧面板的基础框架视觉组件，对应 Electron
 //! `packages/app/src/runtime/plugin/side-region.tsx` 与 `panel-trigger.tsx`。
 //!

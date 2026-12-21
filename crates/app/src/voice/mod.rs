@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 语音通话、状态机、协议解码与浮层（对应 `packages/app/src/voice`）。
 
 pub mod machine;

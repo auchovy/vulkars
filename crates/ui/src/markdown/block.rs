@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 块级语法解析：标题、围栏代码块、引用、列表、表格与段落。
 
 use std::borrow::Cow;

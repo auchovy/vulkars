@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 权限设置分页；自动接受权限与项目级覆盖。
 
 use gpui::{AnyElement, Context, IntoElement, prelude::*};

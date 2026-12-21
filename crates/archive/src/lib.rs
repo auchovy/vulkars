@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 公用归档与摘要能力：确定性 gzip tar 打包、读取、安全解包与 SHA-256 校验。
 //!
 //! 本 crate 不依赖业务领域类型，供插件包（`.vkx`）及其他归档场景共用。

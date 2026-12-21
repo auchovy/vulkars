@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 收件箱左侧列表：筛选行、搜索框、分组头、空态与滚动容器。
 
 use gpui::{

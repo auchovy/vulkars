@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! `.vkx` 包安装、卸载与目录修复（对应 TS `packages/vkx/src/bundle.ts` 与 `host.ts` 的入口解析）。
 //!
 //! 安装先在安装目录之外的 staging 目录解包，校验清单与文件摘要后再整体 rename 进安装根，

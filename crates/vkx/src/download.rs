@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 发布 bundle 的下载与前置校验（对应 TS `packages/server/src/handlers/plugin.ts` 的 `download`）。
 //!
 //! 下载前按目录公布的 `size` 与 512MB 上限约束读取量，边读边算 SHA-256；

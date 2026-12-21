@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! `vulkars-server` 可执行入口：读取配置、启动内核并监听 HTTP/SSE。
 
 use std::error::Error;

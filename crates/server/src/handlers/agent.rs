@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 代理与斜杠命令端点：列出代理、读取单个代理与列出命令。
 
 use axum::Json;

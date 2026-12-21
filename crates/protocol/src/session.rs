@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};

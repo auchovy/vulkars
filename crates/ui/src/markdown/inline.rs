@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 行内语法解析：转义、代码跨度、强调、删除线、链接与自动链接。
 
 use std::borrow::Cow;

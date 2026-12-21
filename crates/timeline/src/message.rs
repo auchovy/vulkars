@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 对应 `@vulkara/schema` 的 `SessionMessage.Info` 输入模型。
 //!
 //! 这里只保留时间线投影需要的字段，metadata、工具内容和附件仍以 JSON 值原样承载，

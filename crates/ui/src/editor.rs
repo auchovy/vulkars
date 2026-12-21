@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 代码编辑器外壳：顶部文件栏、diff 统计与底部状态栏；编辑器本体由调用方传入。
 
 use gpui::{App, ClickEvent, Div, Hsla, Rgba, Window, div, prelude::*, px, rgb};

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 持久化目标的键规范与草稿存储契约（对应
 //! `packages/app/src/runtime/persistence/storage.ts`、`drafts.ts` 与
 //! `packages/app/src/runtime/server/scope.ts`）。

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! OpenAI 兼容端点的模型列表探测（对应 TS `ProviderModels.list`）。
 
 use std::time::Duration;

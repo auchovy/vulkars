@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 设置页布局组件：标题、纵向容器、分组卡片、行与说明文字。
 
 use gpui::{

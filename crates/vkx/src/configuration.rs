@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 插件扁平配置的声明校验、归一化与 `config.json` 读写（对应 TS `packages/vkx/src/configuration.ts`）。
 //!
 //! 声明只允许 string、number、boolean 与字符串数组，避免嵌套对象；写入采用「临时文件 + rename」

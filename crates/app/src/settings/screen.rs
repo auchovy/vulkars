@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 设置屏幕：左侧导航、顶部搜索与右侧分页（对应
 //! `packages/app/src/settings/shell.tsx`、`navigation.tsx`、`search.tsx`）。
 //!

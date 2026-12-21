@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 凭据模型（对应 TS `Credential`、`Credential.Entry`、`Credential.CreateInput`）。
 
 use std::collections::BTreeMap;

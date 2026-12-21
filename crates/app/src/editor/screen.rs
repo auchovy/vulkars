@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 编辑器屏幕：把 `gpui-monaco` 的编辑器实体接到 Vulkara 应用。
 //!
 //! 本模块只管显示、主题、diff 行标记与状态栏。文件读取与 git 基线读取由调用方

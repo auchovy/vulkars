@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! git diff 行标记：用 `gpui_monaco::diff` 计算基线到当前文档的变化，
 //! 生成整行装饰与按行统计。
 //!

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 配置文件发现（对应 TS `ConfigDiscovery`）。
 //!
 //! 返回按优先级从低到高排列的配置来源：全局配置目录、显式文件、目录树中的

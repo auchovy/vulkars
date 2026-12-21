@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 书架面：汇总统计、排序工具栏与知识库卡片。
 
 use gpui::{App, Div, FontWeight, Stateful, Window, div, prelude::*, px};

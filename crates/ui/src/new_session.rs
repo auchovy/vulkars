@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 新建会话首页：欢迎语与项目选择器。
 //!
 //! 输入区与会话内共用 `ui::composer`，由应用根视图放置在页面底部；

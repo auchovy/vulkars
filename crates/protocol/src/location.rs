@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 位置上下文与带位置包装的响应（对应 TS `Location.Info` 与 `Location.response`）。
 
 use serde::{Deserialize, Serialize};

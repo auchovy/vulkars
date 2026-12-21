@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 use crate::servers::registry::{parse_url, server_address};
 
 fn code_valid(code: &str) -> bool {

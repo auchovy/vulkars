@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 阅读页：章节页头、正文预览状态与底部操作区。
 
 use gpui::{App, Div, FontWeight, Window, div, prelude::*, px};

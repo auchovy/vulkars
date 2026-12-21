@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 会话页屏幕骨架：滚动时间线、回到底部按钮与请求停靠区。
 
 use gpui::{

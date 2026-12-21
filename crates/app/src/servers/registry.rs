@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 服务器连接模型、健康状态排序、替换管理与列表行/菜单视图
 //! （对应 `runtime/server/registry.tsx`、`runtime/server/health-machine.ts`
 //! 和 `servers/registry/*`）。

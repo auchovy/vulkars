@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 服务器连接状态机、配对链接解析、mixed content 判定与连接对话框
 //! （对应 `packages/app/src/servers/connect/*`）。
 

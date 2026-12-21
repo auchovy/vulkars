@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 收件箱域模型：五种待办条目、映射、筛选、搜索、已读与处理记录。
 //! 对应 Electron `packages/app/src/inbox/{model,filters}.ts`。
 

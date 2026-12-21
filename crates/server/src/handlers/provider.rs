@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! provider 域端点：可用 provider 列表、单个 provider 与端点模型探测。
 
 use axum::Json;

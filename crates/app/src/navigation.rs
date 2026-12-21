@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 应用级路由与导航状态（对应 Electron `packages/app/src/shell/state/layout.tsx`
 //! 的 `LayoutRoute` 与 `shell/routes/routes.tsx`）。
 //!

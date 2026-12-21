@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 会话请求停靠视觉组件：权限、问题、网页搜索与 MCP 征询。
 //!
 //! 视图数据由调用方投影，点击动作统一通过 [`DockAction`] 交回调用方。

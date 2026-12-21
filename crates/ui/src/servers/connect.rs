@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 服务器连接表单：全屏连接页与添加/编辑服务器对话框共用字段、方法切换与按钮。
 
 use gpui::{

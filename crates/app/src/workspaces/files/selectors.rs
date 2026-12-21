@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 文件树视图选择器（`tree-machine.ts` 后半部分）。
 
 use super::node::FileNode;

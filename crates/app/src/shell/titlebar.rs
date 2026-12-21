@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 应用标题栏：视觉组件在 [`ui::shell::titlebar`]，这里只投影状态并接线回调。
 
 use gpui::{AnyElement, App, ClickEvent, Entity, Pixels, Window, prelude::*};

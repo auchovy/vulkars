@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 首页项目侧栏视觉组件，对应 Electron 首页左侧服务器分组、项目列表与
 //! 本机草稿入口。
 //!

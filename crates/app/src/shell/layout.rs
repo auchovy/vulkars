@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 壳层布局状态（对应 `packages/app/src/shell/state/layout.tsx`）。
 //!
 //! 只保存界面排布偏好：侧栏开合与宽度、侧面板、文件树、会话区宽度、底部停靠，

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 设置弹窗：全窗遮罩、居中面板、搜索栏与关闭按钮。
 
 use gpui::{AnyElement, App, ClickEvent, KeyDownEvent, Window, div, prelude::*, px};

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 行内富文本到 GPUI `StyledText` 的布局与高亮构造。
 
 use std::ops::Range;

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 服务端元信息与连接地址（对应 `server-info.ts` 与 `handlers/server.ts`）。
 
 use protocol::server::{ServerCapabilities, ServerInfo, ServerPaths};

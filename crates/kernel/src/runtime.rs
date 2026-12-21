@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 内核常驻任务：持有内核状态，分派命令，管理进行中的回合。
 
 use std::collections::{BTreeMap, HashMap, HashSet};

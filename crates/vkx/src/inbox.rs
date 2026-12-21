@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 插件投递到应用 inbox 的消息存储（对应 TS `packages/core/src/plugin/inbox.ts`）。
 //!
 //! 每条消息在 KV 中占三个键：消息本体、`externalID` 索引（重复发布即更新）与

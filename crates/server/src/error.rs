@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 统一错误响应：把内核错误与请求解析错误映射成 `{ "error": ..., "kind"?: ... }`。
 
 use axum::Json;

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 多行输入编辑器的受控视觉区域：占位光标、文本行与输入层叠放。
 
 use gpui::{Div, IntoElement, Stateful, div, prelude::*, px};

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 远程服务器与服务连接管理（对应 `packages/app/src/servers`）。
 
 pub mod connect;

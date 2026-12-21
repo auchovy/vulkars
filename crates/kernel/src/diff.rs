@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 回合文件差异生成：runner 在工具修改文件前后采集内容，由这里的纯函数
 //! 产出协议层 `FileDiffInfo`。无 I/O、无外部依赖。
 #![allow(dead_code)] // runner 尚未接入，模块入口目前仅由单元测试调用。

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 权限域端点：挂起请求的列表/查询/创建/答复与已保存允许规则。
 
 use axum::Json;

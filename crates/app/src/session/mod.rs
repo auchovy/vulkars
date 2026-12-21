@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 会话屏幕：Vulkara 客户端的会话对话页。
 //!
 //! 本模块是 `packages/app/src/session/**` 的 Rust/GPUI 对应实现，对外只暴露

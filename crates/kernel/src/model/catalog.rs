@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 模型目录（对应 TS `Model.Service` 的 `read` 与查询接口）。
 
 use std::collections::{BTreeMap, BTreeSet};

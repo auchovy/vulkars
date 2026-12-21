@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 时间线消息：用户气泡与助手内容片段。
 
 use std::borrow::Cow;

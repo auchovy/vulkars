@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 定时任务详情：标题、统计、最近记录、提示词、执行日志、最近输出与操作按钮。
 
 use gpui::{

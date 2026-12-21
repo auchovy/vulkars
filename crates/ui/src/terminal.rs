@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 终端面板外壳与错误提示覆盖层；画布与交互由调用方负责。
 
 use gpui::{Div, Stateful, div, prelude::*, px};

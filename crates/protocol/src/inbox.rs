@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 会话输入队列（对应 TS `SessionInbox`）：尚未投递给会话执行的任务条目。
 
 use std::collections::BTreeMap;

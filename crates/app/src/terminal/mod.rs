@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 内嵌终端面板：把 `terminal` 引擎接到 GPUI 视图。
 //!
 //! 终端状态与 PTY 事件循环在 `terminal` crate 中；本模块负责焦点、键盘与鼠标

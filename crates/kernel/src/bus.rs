@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 内核事件总线：实时事件与 durable 会话日志分开广播。
 //!
 //! 实时事件走 [`EventBus::publish`]；durable 会话日志先写入存储，再经

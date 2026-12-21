@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 书本面：左侧目录（状态筛选、导入进度、章节列表与分页）与右侧阅读页。
 
 use gpui::{App, Div, FontWeight, Stateful, Window, div, prelude::*, px};

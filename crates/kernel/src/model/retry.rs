@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 模型调用重试策略（对应 TS `ModelRetry`）。
 //!
 //! 通用策略按 2s 起、每档封顶 10s 的指数退避最多重试 5 次，带抖动；

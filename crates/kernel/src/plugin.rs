@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 插件服务：把 `vkx` 的包管理、本地发现、注册表与 inbox 语义接到内核存储和事件总线上。
 //!
 //! 同步的本地读写命令直接执行；下载与注册表访问在内核里用 `tokio::spawn` 发起，

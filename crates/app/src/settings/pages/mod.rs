@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 设置页各分页视图与共享控件接线。
 //!
 //! 视觉组件位于 [`ui::settings`]，这里只把页面状态与 `Context<Screen>` 回调

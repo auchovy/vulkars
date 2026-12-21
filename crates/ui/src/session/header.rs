@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 会话头视觉组件：标题、状态徽章、token 用量与常用操作按钮。
 //!
 //! 视图数据由调用方投影，按钮点击只回传 [`HeaderAction`]；文案与可用性判定

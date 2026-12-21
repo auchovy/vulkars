@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 插件宿主、启用状态与生命周期（对应 `packages/desktop/src/main/plugin`）。
 //!
 //! 这里定义 GUI 插件的贡献接口约定（命令、面板、会话视图、设置页、槽位、

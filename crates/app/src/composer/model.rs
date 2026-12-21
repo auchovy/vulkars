@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 输入区纯状态模型：草稿、光标与选区、附件、历史、提交队列与模型选择。
 //!
 //! 对应 Electron 侧的 `packages/app/src/composer/history/entry.ts`、

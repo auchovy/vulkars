@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 凭据域端点：列出、创建、更新标签、激活与删除。
 
 use axum::Json;

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 执行日志分组内容：空态、加载、失败提示与运行记录列表。
 
 use gpui::{Div, SharedString, div, prelude::*, px};

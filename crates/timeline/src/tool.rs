@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 工具调用的分类、描述与状态判断。
 //!
 //! 规则对应 `packages/session-ui/src/answer/tool.ts` 与

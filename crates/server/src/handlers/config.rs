@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 配置域端点：配置文档列表、shell 发现与配置更新。
 
 use axum::Json;

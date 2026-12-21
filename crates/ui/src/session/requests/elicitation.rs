@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! MCP 征询停靠卡片。
 
 use gpui::{AnyElement, div, prelude::*, px};

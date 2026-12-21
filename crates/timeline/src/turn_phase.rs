@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 轮次阶段状态机、错误文案解包与限额重置时间解析。
 //!
 //! 对应 `packages/session-ui/src/timeline/turn-phase-machine.ts`，以及

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 时间线滚动跟随状态机与模型到视图的投影（对应 `packages/app/src/session/timeline/**`）。
 //!
 //! 上半部分是滚动跟随状态机的纯逻辑移植（`timeline/machine.ts`）；渲染组件位于

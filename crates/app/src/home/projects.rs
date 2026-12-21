@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 首页项目列表模型（对应 Electron `packages/app/src/home/projects/`）。
 //!
 //! 负责按服务器分组、服务器折叠、项目菜单项（含重命名与删除）以及

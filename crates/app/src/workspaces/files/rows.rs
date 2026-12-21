@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 可见文件树行的摊平投影。
 
 use std::collections::BTreeMap;

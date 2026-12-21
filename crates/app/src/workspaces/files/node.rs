@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 基础节点与内容类型（对应 `packages/app/src/workspaces/files/types.ts`）。
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

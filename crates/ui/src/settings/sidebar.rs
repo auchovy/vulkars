@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 设置弹窗左侧导航：分区顺序、分组标签与选中态。
 
 use gpui::{AnyElement, App, Div, FontWeight, Stateful, Window, div, prelude::*, px};

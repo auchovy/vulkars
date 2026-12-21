@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! OpenAI 兼容 `/chat/completions` 流式适配器。
 
 use std::collections::{BTreeMap, BTreeSet};

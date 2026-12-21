@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 回答时间线（answer timeline）投影的输出类型。
 //!
 //! 这些类型对应 `packages/session-ui/src/answer/types.ts`，字段名保持线上的 camelCase

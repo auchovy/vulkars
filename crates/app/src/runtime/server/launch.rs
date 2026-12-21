@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 桌面客户端托管的本地 `vulkars-server` 子进程。
 //!
 //! 默认连接到本机 `127.0.0.1:4096`：端口已有服务监听时直接复用；

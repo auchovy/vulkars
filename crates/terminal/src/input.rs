@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 终端键盘输入与粘贴编码。
 //!
 //! 纯函数：输入来自 UI 的按键描述与终端模式，输出写入 PTY 的字节序列。

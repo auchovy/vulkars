@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 标签页模型（对应 `packages/app/src/shell/tabs/` 与
 //! `state/session-tabs.ts`）。
 //!

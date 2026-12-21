@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 工作区路径选择策略与创建校验（对应
 //! `packages/app/src/workspaces/selection/domain.ts`、`selection/policy.ts` 与
 //! `workspaces/create.ts`）。

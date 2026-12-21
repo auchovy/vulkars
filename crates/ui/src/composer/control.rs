@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 输入区外壳与工具栏：整体布局、附件槽、模型选择器与提交按钮。
 
 use gpui::{

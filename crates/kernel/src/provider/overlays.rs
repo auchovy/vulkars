@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! provider 覆盖项合并（对应 TS `Provider.mergeOverlay` / `mergeHeaders` / `modelSettings`）。
 
 use std::collections::BTreeMap;

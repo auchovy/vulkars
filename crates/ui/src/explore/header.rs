@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 探索页页头：标题、说明、区块 tab 与搜索框。
 
 use gpui::{

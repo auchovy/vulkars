@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 已安装插件目录扫描：把 `~/.vulkara/vkx/<id>` 的清单投影为协议插件条目
 //! （对应 TS `packages/core/src/plugin/module.ts` 的条目组装与 `plugin.ts` 的 `slotInfo`）。
 

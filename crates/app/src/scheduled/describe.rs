@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 定时任务的基础类型与中文描述。
 //! 对应 Electron `packages/app/src/scheduled/describe.ts` 与 `@vulkara/schema/schedule`。
 

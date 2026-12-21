@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! HTTP 请求发送、错误响应解析与 SSE 帧解析。
 
 use reqwest::{RequestBuilder, Response, StatusCode};

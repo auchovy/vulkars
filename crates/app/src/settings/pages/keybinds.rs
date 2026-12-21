@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 键盘快捷键设置分页（对应 `packages/app/src/settings/keybinds/keybinds.tsx`）。
 
 use gpui::{AnyElement, Context, IntoElement, prelude::*};

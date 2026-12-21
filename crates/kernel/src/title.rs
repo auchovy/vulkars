@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 会话标题后台生成（对应 TS `SessionTitle`）。
 //!
 //! 首次提交用户消息后，为未命名会话在后台请求小模型生成标题；完成后

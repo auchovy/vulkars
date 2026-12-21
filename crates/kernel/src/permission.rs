@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 工具权限规则评估与待审批请求登记表；只由内核读写。
 
 use std::collections::HashMap;

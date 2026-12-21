@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! JSONC 读写：容忍注释与尾逗号的解析，以及保留文档其余内容的节点级编辑。
 //!
 //! 对应 TS `jsonc-parser` 的 `parse` 与局部 `modify`：更新配置时只改动目标节点，

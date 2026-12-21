@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 桌面菜单树与快捷键配置（对应 `packages/app/src/shell/commands/desktop-menu.ts`）。
 //!
 //! 这是与界面无关的纯数据：标签使用中文，加速键使用 GPUI 的 keystroke 语法

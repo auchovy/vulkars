@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 首页共享模型：本机草稿入口、服务器/项目选择，以及路径与文案辅助。
 //!
 //! 对应 Electron `packages/app/src/home/model.ts` 与 `shell/shell.tsx`

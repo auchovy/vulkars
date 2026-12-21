@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 代理目录（对应 TS `Agent` 服务与内置代理插件）。
 //!
 //! 内置代理先按 TS 插件定义生成，再按配置 `agents` 覆盖或禁用；

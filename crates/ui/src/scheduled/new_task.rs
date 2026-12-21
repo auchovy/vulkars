@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 新建定时任务表单：步骤、字段、频率选择、项目与权限选择及底部操作。
 
 use gpui::{

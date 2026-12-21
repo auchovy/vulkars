@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 侧面板检查项列表视觉。
 
 use gpui::{Div, Rgba, div, prelude::*, px};

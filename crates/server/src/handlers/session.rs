@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 会话域端点：创建/查询/更新会话、提示词、切换、上下文、差异、
 //! 消息分页、压缩、待办、命令、事件流与会话日志。
 

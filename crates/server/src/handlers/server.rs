@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 服务端自身端点：信息查询、配对码签发与配对兑换。
 
 use axum::Json;

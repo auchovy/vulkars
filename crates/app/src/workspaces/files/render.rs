@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 可渲染文件树（供侧面板/主界面接线）。
 //!
 //! 行视觉统一由 [`ui::side_panel`] 提供，这里只做状态到 [`FileRowView`] 的数据

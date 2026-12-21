@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 设置页与设置模型（对应 `packages/app/src/settings`）。
 
 pub mod model;

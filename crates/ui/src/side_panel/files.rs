@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 文件树行视觉，供侧面板文件区与工作区文件树共用，对应 Electron
 //! `file-tree.css` 的 `file-tree-v2-row`。
 

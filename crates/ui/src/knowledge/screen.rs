@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 知识库屏幕骨架：页头与书架 / 书本 / 检索三个面的分发。
 
 use gpui::{App, Div, FontWeight, Window, div, prelude::*, px};

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 消息输入区：多行编辑器、附件条、补全下拉与提交工具栏。
 //!
 //! 对应 Electron `packages/app/src/composer/` 与

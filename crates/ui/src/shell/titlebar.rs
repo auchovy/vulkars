@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 标题栏视觉组件：左侧导航头、中间会话标题区与右侧面板标签栏。
 //!
 //! 左侧段与侧栏连成一体、红绿灯浮在其上；非 macOS 平台嵌入自绘菜单栏。

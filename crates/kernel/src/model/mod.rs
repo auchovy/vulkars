@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 模型请求契约、模型目录、解析器与重试策略。
 
 use std::collections::BTreeMap;

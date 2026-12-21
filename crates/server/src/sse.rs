@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 把内核事件广播转成 SSE 响应。
 
 use axum::body::Body;

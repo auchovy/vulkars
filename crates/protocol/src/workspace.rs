@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 工作区、项目与项目路径（对应 TS `Workspace`、`Project`）。
 
 use std::collections::BTreeMap;

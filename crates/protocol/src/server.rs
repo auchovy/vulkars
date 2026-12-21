@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 use serde::{Deserialize, Serialize};
 
 /// 服务端基本信息（对应 `GET /api/info`）。

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 模型 provider 目录、协议适配器与模型探测；kernel 唯一允许发起模型网络请求的位置。
 
 use std::collections::HashMap;

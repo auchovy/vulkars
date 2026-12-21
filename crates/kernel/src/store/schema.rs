@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! SQLite 完整 schema 与迁移基线，对齐 TS `packages/core/src/database/schema.gen.ts`。
 //!
 //! TS 侧 90 个增量 migration 在数据库文件里只体现为最终的 41 张表和 33 个索引。

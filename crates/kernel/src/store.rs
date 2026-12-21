@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 内核持久化边界：会话、凭据与账号状态；内存实现用于测试。
 
 use std::collections::HashMap;

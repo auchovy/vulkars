@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 设置页行内控件：开关、分段选择、文字按钮与循环按钮。
 
 use gpui::{

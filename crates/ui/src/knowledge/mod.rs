@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 知识库视觉组件：页头、书架、书本（目录 + 阅读页）与全文检索。
 //!
 //! 组件只接收借用视图与 `Window`/`App` 级回调；工作区状态、知识库数据、

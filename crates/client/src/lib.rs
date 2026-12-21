@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 与本地 Vulkara 服务通信的客户端（对应 `packages/client`）。
 //!
 //! 只依赖协议类型，不依赖 UI 或平台层；HTTP 调用与事件订阅在这一层收口。

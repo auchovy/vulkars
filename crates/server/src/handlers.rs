@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 请求处理入口：按域拆分为会话、权限、配置、provider、模型、凭据与代理。
 //!
 //! 这里只做 HTTP 参数解析与响应包装，业务状态全部通过 [`kernel::Kernel`] 读写。

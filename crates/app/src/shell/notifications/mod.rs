@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 通知相关模型（对应 `packages/app/src/shell/notifications/` 的
 //! `machine.ts`、`sound.ts`、`toast.tsx` 以及 `packages/ui` 的 toast）。
 //!

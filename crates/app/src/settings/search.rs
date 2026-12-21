@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 设置搜索索引与排序（对应 `packages/app/src/settings/search-index.ts`、
 //! `search-catalog.ts` 与 `search-results.ts` 的简化实现）。
 //!

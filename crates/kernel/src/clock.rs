@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 当前 Unix 毫秒时间戳。

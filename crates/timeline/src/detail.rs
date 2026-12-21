@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 时间线展示细节配置与通知分类。
 //!
 //! 对应 `packages/session-ui/src/timeline/detail.ts`；用于第二套行投影决定

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 知识库屏幕：书架、打开的书本（目录 + 阅读页）与全文检索三个面。
 //! 对外契约与 Electron `packages/app/src/knowledge/route.tsx` 的工作区一致。
 //!

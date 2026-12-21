@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 连接服务器屏幕（对应 `packages/app/src/servers/connect/screen.tsx`）。
 
 use gpui::{App, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, Render, Window};

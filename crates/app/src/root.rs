@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 应用根视图：三栏壳层 + 会话页 + 输入区，经 `runtime::backend` 连接 `server`。
 
 use std::path::PathBuf;

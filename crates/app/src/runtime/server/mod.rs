@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 服务器连接、列表解析、健康检查状态机与插件服务器状态机。
 //!
 //! 对应 Electron 侧：

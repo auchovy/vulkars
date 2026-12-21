@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! gpui-monaco 演示：Dark+ 主题 + Rust 语法高亮 + git diff 行标记。
 
 use std::ops::Range;

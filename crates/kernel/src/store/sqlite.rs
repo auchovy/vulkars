@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! SQLite 存储：完整 41 表 schema、版本化 migration、会话/消息/part、
 //! inbox、turn diff、KV 与 durable event。
 //!

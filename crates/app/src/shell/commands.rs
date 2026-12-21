@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 命令注册表、快捷键与命令面板搜索模型（对应
 //! `packages/app/src/shell/commands/command.tsx`、`palette.ts`、`search.ts`）。
 //!

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 桌面主进程的本地应用设置。
 //!
 //! 字段对应 `packages/desktop/src/main/storage/keys.ts` 中的设置键；模型、

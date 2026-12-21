@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
 //! 定时任务提示词 → Cron 表达式：生成提示词并解析模型返回的 JSON。
 //! 对应 Electron `packages/app/src/scheduled/cron.ts`。
 
