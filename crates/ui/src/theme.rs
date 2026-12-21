@@ -135,6 +135,8 @@ pub struct Colors {
     pub inverse_fg: Rgba,
     /// --v2-state-fg-warning：离线状态点
     pub warning: Rgba,
+    /// --v2-explore-tone-0..7：目录条目标识色（品牌调色板，不随主题变化）
+    pub brand_tone: [Rgba; 8],
     /// --v2-answer-ink：回答正文主色
     pub answer_ink: Rgba,
     /// --v2-answer-ink-secondary：过程行标题
@@ -238,6 +240,16 @@ impl Colors {
             inverse_hover_bg: rgb(0x323232),
             inverse_fg: rgb(0xffffff),
             warning: rgb(0xcb9f34),
+            brand_tone: [
+                rgb(0x2f66d0),
+                rgb(0x5b46d9),
+                rgb(0x2b7a4b),
+                rgb(0xc47a12),
+                rgb(0x0f8f8a),
+                rgb(0xc04a5c),
+                rgb(0x4a5568),
+                rgb(0xa03bd6),
+            ],
             answer_ink: rgb(0x0f1115),
             answer_ink_secondary: rgb(0x61666b),
             answer_ink_tertiary: rgb(0x81858c),
@@ -341,6 +353,16 @@ impl Colors {
             inverse_hover_bg: rgb(0xc2c2c2),
             inverse_fg: rgb(0x161616),
             warning: rgb(0xf2cf76),
+            brand_tone: [
+                rgb(0x2f66d0),
+                rgb(0x5b46d9),
+                rgb(0x2b7a4b),
+                rgb(0xc47a12),
+                rgb(0x0f8f8a),
+                rgb(0xc04a5c),
+                rgb(0x4a5568),
+                rgb(0xa03bd6),
+            ],
             answer_ink: rgb(0xf9fafb),
             answer_ink_secondary: rgb(0xcfd3d6),
             answer_ink_tertiary: rgb(0xadb2b8),
@@ -416,7 +438,7 @@ pub struct Layout {
     pub menu_radius: Pixels,
     /// docs/client-architecture.md §3.6：菜单触发按钮高度
     pub menu_trigger_height: Pixels,
-    /// replica.css：会话标题栏基准高度
+    /// replica.css：会话标题栏基准高度（Windows caption strip 40px）
     pub titlebar_base_height: Pixels,
     /// replica.css：会话视图标签行高度
     pub titlebar_views_height: Pixels,
@@ -502,11 +524,9 @@ impl Theme {
         }
     }
 
-    pub fn from_appearance(appearance: WindowAppearance) -> Self {
-        match appearance {
-            WindowAppearance::Light | WindowAppearance::VibrantLight => Self::light(),
-            WindowAppearance::Dark | WindowAppearance::VibrantDark => Self::dark(),
-        }
+    /// 应用默认外观为浅色；配色方案接入偏好前不随窗口外观切换。
+    pub fn from_appearance(_appearance: WindowAppearance) -> Self {
+        Self::light()
     }
 
     /// --v2-elevation-floating：与 theme.css 的 4 层阴影逐层一致。

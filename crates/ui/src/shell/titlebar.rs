@@ -35,6 +35,8 @@ pub struct SessionTitlebarView<'a> {
     pub workspace: Option<&'a str>,
     pub branch: Option<&'a str>,
     pub maximized: bool,
+    /// 首页与草稿页没有会话：隐藏会话专属控件、菜单栏与分隔线。
+    pub empty: bool,
 }
 
 /// 渲染主标题栏；`menu` 在非 macOS 平台嵌入左侧段。
@@ -246,7 +248,9 @@ pub fn render_session(
         return render_session_windows(theme, view, menu, on_toggle_sidebar);
     }
     let macos = cfg!(target_os = "macos");
-    let (sidebar_head, leading) = if view.sidebar_open {
+    // 空态（首页与草稿）只有可拖拽的透明条、侧栏开关与窗口控件，不显示菜单栏与会话控件。
+    let menu = if view.empty { None } else { menu };
+    let (sidebar_head, leading): (Option<Div>, Option<Div>) = if view.sidebar_open {
         (
             Some(sidebar_head(
                 theme,
@@ -255,20 +259,22 @@ pub fn render_session(
                 view.sidebar_width,
                 on_toggle_sidebar,
             )),
-            nav_controls(theme),
+            (!view.empty).then(|| nav_controls(theme)),
         )
     } else {
         (
             None,
-            div()
-                .flex_shrink_0()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .when(macos, |el| el.pl(px(88.)))
-                .child(sidebar_toggle_button(theme, on_toggle_sidebar))
-                .when_some(menu, |el, menu| el.child(menu))
-                .child(nav_controls(theme)),
+            Some(
+                div()
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .when(macos, |el| el.pl(px(88.)))
+                    .child(sidebar_toggle_button(theme, on_toggle_sidebar))
+                    .when_some(menu, |el, menu| el.child(menu))
+                    .when(!view.empty, |el| el.child(nav_controls(theme))),
+            ),
         )
     };
     let windows = cfg!(target_os = "windows");
@@ -307,6 +313,8 @@ fn render_session_windows(
     menu: Option<AnyElement>,
     on_toggle_sidebar: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
+    // 空态（首页与草稿）隐藏菜单栏，只保留侧栏开关。
+    let menu = if view.empty { None } else { menu };
     let (left, main_leading) = if view.sidebar_open {
         let head = div()
             .relative()
@@ -426,9 +434,19 @@ fn nav_controls(theme: &Theme) -> Div {
 fn session_main_segment(
     theme: &Theme,
     view: &SessionTitlebarView<'_>,
-    leading: impl IntoElement,
+    leading: Option<Div>,
     on_review: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
+    if view.empty {
+        return div()
+            .relative()
+            .flex_1()
+            .min_w(px(0.))
+            .h(theme.layout.titlebar_base_height)
+            .flex_shrink_0()
+            .bg(theme.colors.main_bg)
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move());
+    }
     div()
         .relative()
         .flex_1()
@@ -451,7 +469,7 @@ fn session_main_segment(
                 .when(cfg!(target_os = "windows"), |el| {
                     el.pr(px(WINDOW_CONTROLS_WIDTH + 20.))
                 })
-                .child(leading)
+                .when_some(leading, |el, leading| el.child(leading))
                 .child(
                     div()
                         .ml(px(8.))

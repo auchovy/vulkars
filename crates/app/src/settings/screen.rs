@@ -16,7 +16,7 @@ use gpui::{
     Stateful, Window, div, prelude::*,
 };
 use protocol::config::{ConfigPatch, MemoryAutoInject, MemoryConfig};
-use protocol::credential::{CredentialCreateInput, CredentialEntry, CredentialValue};
+use protocol::credential::{CredentialCreateInput, CredentialEntry};
 use protocol::id::CredentialId;
 use protocol::model::{ModelInfo, ModelSelection, ProviderInfo};
 use ui::settings::sidebar::Section as UiSection;
@@ -26,12 +26,12 @@ use crate::navigation::{Navigation, Route, SettingsPage};
 
 use super::model::{MemoryInjectionMode, MemorySettings, Settings};
 use super::pages;
-use super::storage::{self, ModelState};
-use super::{from_ui_section, to_ui_section};
 use super::search::{
     SettingsSearchCategory, SettingsSearchInput, SettingsSearchItem, SettingsSearchProject,
     SettingsSearchServer, group_results, rank, settings_search_index,
 };
+use super::storage::{self, ModelState};
+use super::{from_ui_section, to_ui_section};
 
 /// 设置页发往后端的操作；由根视图取走后经 `runtime::backend` 发送。
 #[derive(Clone, Debug)]
@@ -40,14 +40,18 @@ pub enum SettingsCommand {
     CreateCredential(CredentialCreateInput),
     ActivateCredential(CredentialId),
     DeleteCredential(CredentialId),
+    OpenConnect {
+        provider_id: String,
+        provider_name: String,
+    },
 }
 
-/// 配色方案偏好；实际主题仍由窗口外观决定，接入后由主程序落地。
+/// 配色方案偏好；默认浅色，接入前由主程序统一使用浅色主题。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum ColorScheme {
+    #[default]
     Light,
     Dark,
-    #[default]
     System,
 }
 
@@ -74,9 +78,6 @@ pub struct Screen {
     model_state: ModelState,
     commands: Vec<SettingsCommand>,
     error: Option<String>,
-    connect_provider: Option<String>,
-    connect_input: String,
-    connect_focus: FocusHandle,
 }
 
 impl Screen {
@@ -97,7 +98,7 @@ impl Screen {
             keybind_query: String::new(),
             keybind_focus: cx.focus_handle(),
             close_requested: false,
-            color_scheme: ColorScheme::System,
+            color_scheme: ColorScheme::Light,
             zoom_percent: 100.,
             pinch_zoom: true,
             spellcheck: true,
@@ -109,9 +110,6 @@ impl Screen {
             model_state: storage::load_model_state(),
             commands: Vec::new(),
             error: None,
-            connect_provider: None,
-            connect_input: String::new(),
-            connect_focus: cx.focus_handle(),
         };
 
         cx.observe(&screen.navigation, |this, navigation, cx| {
@@ -219,97 +217,23 @@ impl Screen {
     pub(crate) fn set_default_model(&mut self, provider_id: &str, model_id: &str) {
         self.model_state.set_visible(provider_id, model_id, true);
         self.persist_model_state();
-        self.commands.push(SettingsCommand::UpdateConfig(ConfigPatch {
-            model: Some(Some(ModelSelection::new(provider_id, model_id))),
-            ..ConfigPatch::default()
-        }));
-    }
-
-    pub(crate) fn connect_provider(&self) -> Option<&str> {
-        self.connect_provider.as_deref()
-    }
-
-    pub(crate) fn connect_input(&self) -> &str {
-        &self.connect_input
-    }
-
-    pub(crate) fn connect_focus(&self) -> &FocusHandle {
-        &self.connect_focus
-    }
-
-    pub(crate) fn begin_connect(&mut self, provider_id: &str) {
-        self.connect_provider = Some(provider_id.to_owned());
-        self.connect_input.clear();
-    }
-
-    pub(crate) fn cancel_connect(&mut self) {
-        self.connect_provider = None;
-        self.connect_input.clear();
-    }
-
-    /// 提交 API 密钥：创建并激活对应凭据。
-    pub(crate) fn submit_connect(&mut self) {
-        let Some(provider_id) = self.connect_provider.clone() else {
-            return;
-        };
-        let key = self.connect_input.trim().to_owned();
-        if key.is_empty() {
-            return;
-        }
-        let integration_id = self
-            .providers
-            .iter()
-            .find(|provider| provider.id.as_str() == provider_id)
-            .map(|provider| {
-                provider
-                    .integration_id
-                    .clone()
-                    .unwrap_or_else(|| provider.id.to_string())
-            })
-            .unwrap_or(provider_id);
         self.commands
-            .push(SettingsCommand::CreateCredential(CredentialCreateInput {
-                id: None,
-                integration_id,
-                label: Some("API 密钥".to_owned()),
-                value: CredentialValue::Key {
-                    key,
-                    metadata: None,
-                },
-                activate: Some(true),
+            .push(SettingsCommand::UpdateConfig(ConfigPatch {
+                model: Some(Some(ModelSelection::new(provider_id, model_id))),
+                ..ConfigPatch::default()
             }));
-        self.connect_provider = None;
-        self.connect_input.clear();
     }
 
-    pub(crate) fn on_connect_key(&mut self, event: &KeyDownEvent) -> bool {
-        let key = event.keystroke.key.to_lowercase();
-        if key == "backspace" {
-            return self.connect_input.pop().is_some();
-        }
-        if key == "escape" {
-            if self.connect_provider.is_none() && self.connect_input.is_empty() {
-                return false;
-            }
-            self.cancel_connect();
-            return true;
-        }
-        if key == "enter" {
-            self.submit_connect();
-            return true;
-        }
-        if let Some(ch) = event.keystroke.key_char.as_deref() {
-            if !ch.is_empty() && !ch.chars().any(|c| c.is_control()) {
-                self.connect_input.push_str(ch);
-                return true;
-            }
-        }
-        false
+    /// 请求根视图打开供应商连接对话框。
+    pub(crate) fn open_connect(&mut self, provider_id: &str, provider_name: &str) {
+        self.commands.push(SettingsCommand::OpenConnect {
+            provider_id: provider_id.to_owned(),
+            provider_name: provider_name.to_owned(),
+        });
     }
 
     pub(crate) fn activate_credential(&mut self, id: CredentialId) {
-        self.commands
-            .push(SettingsCommand::ActivateCredential(id));
+        self.commands.push(SettingsCommand::ActivateCredential(id));
     }
 
     pub(crate) fn delete_credential(&mut self, id: CredentialId) {
@@ -378,7 +302,11 @@ impl Screen {
         }
     }
 
-    pub(crate) fn keybind_search(&self, theme: &Theme, cx: &mut Context<Self>) -> Stateful<gpui::Div> {
+    pub(crate) fn keybind_search(
+        &self,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Stateful<gpui::Div> {
         let view = ui::settings::search::SearchField {
             id: "settings-keybind-search",
             query: &self.keybind_query,
@@ -507,7 +435,11 @@ impl Render for Screen {
     }
 }
 
-fn result_row(theme: &Theme, item: &SettingsSearchItem, cx: &mut Context<Screen>) -> Stateful<gpui::Div> {
+fn result_row(
+    theme: &Theme,
+    item: &SettingsSearchItem,
+    cx: &mut Context<Screen>,
+) -> Stateful<gpui::Div> {
     let page = item.page;
     let entity = cx.weak_entity();
     let view = ui::settings::search::SearchResultView {

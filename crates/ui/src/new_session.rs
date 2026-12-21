@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-//! 新建会话首页：欢迎语与项目选择器。
+//! 新建会话首页：品牌标识、副标题与项目选择器。
 //!
-//! 输入区与会话内共用 `ui::composer`，由首页垂直居中呈现；
-//! 组件只读取调用方投影的只读视图，选择项数据与状态留在 app 层。
+//! 对应 Electron `NewSessionView`：欢迎信息与输入区共用同一中轴，输入区位于
+//! 页面垂直中心。组件只读取调用方投影的只读视图，输入区由应用层传入。
 
-use gpui::{
-    AnyElement, App, ClickEvent, Div, FontWeight, IntoElement, Window, div, prelude::*, px,
-};
+use gpui::{AnyElement, App, ClickEvent, Div, IntoElement, Window, div, prelude::*, px};
 
+use crate::icons::{self, Icon};
 use crate::theme::Theme;
 use crate::widgets;
 
@@ -34,7 +33,6 @@ pub struct MenuView<'a> {
 
 /// 新建会话首页的只读视图。
 pub struct ScreenView<'a> {
-    pub title: &'a str,
     pub subtitle: &'a str,
     pub project: TriggerView<'a>,
     pub project_menu: Option<MenuView<'a>>,
@@ -67,27 +65,30 @@ where
         &on_action,
     );
 
-    let header = div()
+    let welcome = div()
+        .mb(px(12.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(icons::brand_wordmark(36., theme.colors.brand_logo));
+
+    let subtitle = div()
+        .mb(px(24.))
+        .w_full()
+        .text_center()
+        .text_size(px(14.))
+        .line_height(px(22.))
+        .text_color(theme.colors.text_secondary)
+        .child(view.subtitle.to_owned());
+
+    let context = div()
+        .mb(px(8.))
+        .w_full()
         .flex()
         .flex_col()
-        .items_center()
-        .gap(px(6.))
-        .mb(px(14.))
-        .child(
-            div()
-                .text_size(px(26.))
-                .line_height(px(32.))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(theme.colors.text_base)
-                .child(view.title.to_owned()),
-        )
-        .child(
-            div()
-                .text_size(px(14.))
-                .line_height(px(22.))
-                .text_color(theme.colors.text_muted)
-                .child(view.subtitle.to_owned()),
-        );
+        .items_start()
+        .gap(px(4.))
+        .child(project_trigger);
 
     crate::shell::page::panel()
         .px(px(24.))
@@ -103,12 +104,12 @@ where
                 .child(
                     div()
                         .w_full()
-                        .max_w(theme.layout.conversation_max_width)
+                        .max_w(theme.layout.session_max_width)
                         .flex()
                         .flex_col()
-                        .items_center()
-                        .child(header)
-                        .child(project_trigger),
+                        .child(welcome)
+                        .child(subtitle)
+                        .child(context),
                 ),
         )
         .child(div().w_full().flex().flex_col().child(composer))
@@ -129,28 +130,28 @@ where
 {
     let trigger = div()
         .id(id)
-        .h(px(28.))
-        .px(px(10.))
+        .h(px(30.))
+        .pl(px(10.))
+        .pr(px(8.))
         .flex()
         .items_center()
         .gap(px(6.))
         .rounded(px(999.))
         .text_size(px(13.))
         .line_height(px(20.))
-        .text_color(theme.colors.text_secondary)
+        .text_color(theme.colors.text_tertiary)
         .cursor_pointer()
         .when(view.open, |el| el.bg(theme.colors.active_bg))
         .when(!view.open, |el| {
-            el.hover(|style| style.bg(theme.colors.hover_bg))
+            el.hover(|style| {
+                style
+                    .bg(theme.colors.hover_bg)
+                    .text_color(theme.colors.text_base)
+            })
         })
         .on_click(click(on_action, toggle))
-        .child(view.label.to_owned())
-        .child(
-            div()
-                .text_size(px(11.))
-                .text_color(theme.colors.text_muted)
-                .child("▾"),
-        );
+        .child(Icon::Folder.view(16., theme.colors.text_muted))
+        .child(view.label.to_owned());
 
     let panel = menu.map(|menu| {
         let rows: Vec<AnyElement> = menu
@@ -172,7 +173,7 @@ where
         div()
             .id(format!("{id}-panel"))
             .absolute()
-            .top(px(34.))
+            .top(px(38.))
             .left(px(0.))
             .child(
                 widgets::popover(theme)

@@ -14,7 +14,6 @@ use ui::theme::Theme;
 use crate::composer;
 use crate::navigation::{Navigation, Route};
 
-const TITLE: &str = "Vulkara";
 const SUBTITLE: &str = "在任意项目里开始一段对话，或直接描述你想构建的东西。";
 
 /// 可选择的工作目录。
@@ -118,7 +117,6 @@ impl Render for Screen {
         });
 
         let view = ScreenView {
-            title: TITLE,
             subtitle: SUBTITLE,
             project: TriggerView {
                 label: &project_label,

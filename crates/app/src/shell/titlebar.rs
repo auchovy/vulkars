@@ -63,6 +63,7 @@ pub fn render_session(
     menu_bar: Entity<MenuBar>,
     sidebar_width: Pixels,
     sidebar_open: bool,
+    empty: bool,
     on_toggle_sidebar: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     on_review: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
@@ -73,6 +74,7 @@ pub fn render_session(
         workspace,
         branch,
         maximized,
+        empty,
     };
     ui::shell::titlebar::render_session(
         theme,

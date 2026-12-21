@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, App, ClickEvent, CursorStyle, Div, ElementId, FontWeight,
-    IntoElement, Rgba, SharedString, Stateful, Window, div, prelude::*, px,
+    Animation, AnimationExt, App, ClickEvent, CursorStyle, Div, ElementId, FontWeight, IntoElement,
+    Rgba, SharedString, Stateful, Window, div, prelude::*, px,
 };
 
 use crate::theme::Theme;
@@ -750,12 +750,7 @@ pub fn subtle_button(
 }
 
 /// 带图标徽章的空状态：40px 圆角图标框 + 标题 + 提示文案，纵向居中并撑满剩余空间。
-pub fn empty_state_with_icon(
-    theme: &Theme,
-    glyph: &'static str,
-    title: &str,
-    hint: &str,
-) -> Div {
+pub fn empty_state_with_icon(theme: &Theme, glyph: &'static str, title: &str, hint: &str) -> Div {
     div()
         .flex()
         .flex_col()
@@ -865,12 +860,7 @@ pub fn input_box(theme: &Theme, value: impl Into<SharedString>) -> Div {
 }
 
 /// 步骤标记：22px 圆形序号 + 步骤文案；当前步骤用发送键底色与主文字色。
-pub fn step_chip(
-    theme: &Theme,
-    index: u32,
-    label: impl Into<SharedString>,
-    current: bool,
-) -> Div {
+pub fn step_chip(theme: &Theme, index: u32, label: impl Into<SharedString>, current: bool) -> Div {
     div()
         .flex()
         .items_center()

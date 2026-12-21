@@ -4,6 +4,7 @@
 //! 应用根视图：三栏壳层 + 会话页 + 输入区，经 `runtime::backend` 连接 `server`。
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, ClipboardItem, Context, Entity, Render, Subscription,
@@ -11,6 +12,10 @@ use gpui::{
 };
 use protocol::event::Event;
 use protocol::id::SessionId;
+use protocol::integration::{
+    CommandConnectInput, ExternalConnectInput, KeyConnectInput, OAuthCompleteInput,
+    OAuthConnectInput,
+};
 use protocol::model::ModelRef;
 use protocol::permission::PermissionReply;
 use protocol::session::SessionInfo;
@@ -27,7 +32,13 @@ use crate::knowledge;
 use crate::navigation::{Navigation, Route};
 use crate::new_session;
 use crate::plugin;
+use crate::providers::connect::{
+    CancelTarget, ConnectDialog, FormAnswer, IntegrationInfo, IntegrationMethod, MethodKind,
+    ProviderCatalog, ProviderConnectEffect, ProviderConnectEvent, ProviderConnectStatus,
+    ProviderSignIn, SignInKind, connect_methods, protocol_form_answer,
+};
 use crate::runtime::backend::{self, Backend, BackendCommand, BackendEvent};
+use crate::runtime::open_in_browser;
 use crate::scheduled;
 use crate::servers;
 use crate::servers::connect::{ServerConnectEffect, ServerConnectError, ServerConnectEvent};
@@ -62,6 +73,10 @@ pub struct VulkarsApp {
     connect: Entity<servers::ConnectScreen>,
     plugin: Entity<plugin::Screen>,
     settings: Entity<settings::Screen>,
+    connect_dialog: Option<Entity<ConnectDialog>>,
+    _connect_dialog_subscription: Option<Subscription>,
+    /// 递增令牌，使尚未触发的轮询定时器自动失效。
+    connect_poll: u64,
     editor: Entity<editor::Screen>,
     layout: LayoutState,
     terminal: Entity<terminal::Screen>,
@@ -135,6 +150,9 @@ impl VulkarsApp {
             connect,
             plugin,
             settings,
+            connect_dialog: None,
+            _connect_dialog_subscription: None,
+            connect_poll: 0,
             editor,
             layout,
             terminal,
@@ -245,6 +263,12 @@ impl VulkarsApp {
                     }
                     SettingsCommand::DeleteCredential(id) => {
                         this.backend.send(BackendCommand::DeleteCredential { id });
+                    }
+                    SettingsCommand::OpenConnect {
+                        provider_id,
+                        provider_name,
+                    } => {
+                        this.open_connect(provider_id, provider_name, cx);
                     }
                 }
             }
@@ -400,6 +424,78 @@ impl VulkarsApp {
                     .update(cx, |screen, cx| screen.set_credentials(credentials, cx));
                 cx.notify();
             }
+            BackendEvent::IntegrationLoaded {
+                attempt,
+                integration,
+            } => {
+                let catalog = match integration {
+                    Some(integration) => {
+                        let integration: IntegrationInfo = integration.into();
+                        let methods = connect_methods(&integration);
+                        ProviderCatalog {
+                            integration: Some(integration),
+                            methods,
+                        }
+                    }
+                    None => ProviderCatalog {
+                        integration: None,
+                        methods: vec![IntegrationMethod::key("Manually enter API Key")],
+                    },
+                };
+                self.dispatch_connect_event(
+                    ProviderConnectEvent::IntegrationLoaded {
+                        attempt,
+                        catalog,
+                        manual: false,
+                    },
+                    cx,
+                );
+            }
+            BackendEvent::IntegrationStartFailed { attempt, error } => {
+                self.dispatch_connect_event(
+                    ProviderConnectEvent::StartFailed { attempt, error },
+                    cx,
+                );
+            }
+            BackendEvent::OAuthStarted {
+                attempt,
+                authorization,
+            } => {
+                self.dispatch_connect_event(
+                    ProviderConnectEvent::OauthStarted {
+                        attempt,
+                        authorization: authorization.into(),
+                    },
+                    cx,
+                );
+            }
+            BackendEvent::CommandStarted { attempt, command } => {
+                self.dispatch_connect_event(
+                    ProviderConnectEvent::CommandStarted {
+                        attempt,
+                        command: command.into(),
+                    },
+                    cx,
+                );
+            }
+            BackendEvent::IntegrationExternalSaved { attempt } => {
+                self.dispatch_connect_event(ProviderConnectEvent::ExternalSaved { attempt }, cx);
+            }
+            BackendEvent::IntegrationPolled { attempt, outcome } => {
+                self.dispatch_connect_event(ProviderConnectEvent::Polled { attempt, outcome }, cx);
+            }
+            BackendEvent::IntegrationSubmitted { attempt } => {
+                self.dispatch_connect_event(ProviderConnectEvent::SubmitSucceeded { attempt }, cx);
+            }
+            BackendEvent::IntegrationSubmitFailed { attempt, error } => {
+                self.dispatch_connect_event(
+                    ProviderConnectEvent::SubmitFailed { attempt, error },
+                    cx,
+                );
+            }
+            BackendEvent::IntegrationRefreshed { attempt } => {
+                self.dispatch_connect_event(ProviderConnectEvent::RefreshSucceeded { attempt }, cx);
+            }
             BackendEvent::Event(event) => self.apply_event(event, cx),
             BackendEvent::Failed { message } => {
                 if self.creating {
@@ -440,8 +536,17 @@ impl VulkarsApp {
                 composer.finish_stream(cx);
             });
         }
-        if matches!(&event, Event::ModelUpdated {}) {
-            self.backend.send(BackendCommand::ListModels);
+        match &event {
+            Event::ModelUpdated {} => {
+                self.backend.send(BackendCommand::ListModels);
+            }
+            Event::ProviderUpdated {}
+            | Event::CredentialUpdated {}
+            | Event::IntegrationUpdated {} => {
+                self.backend.send(BackendCommand::ListProviders);
+                self.backend.send(BackendCommand::ListCredentials);
+            }
+            _ => {}
         }
     }
 
@@ -646,6 +751,318 @@ impl VulkarsApp {
         }
     }
 
+    fn open_connect(&mut self, provider_id: String, provider_name: String, cx: &mut Context<Self>) {
+        self.close_connect_dialog(cx);
+        let dialog = cx.new(|cx| ConnectDialog::new(cx, provider_id, provider_name));
+        let subscription = cx.observe(&dialog, |this, dialog, cx| {
+            this.on_connect_dialog_changed(&dialog, cx);
+        });
+        self.connect_dialog = Some(dialog.clone());
+        self._connect_dialog_subscription = Some(subscription);
+        let effects = dialog.update(cx, |dialog, _| dialog.take_effects());
+        cx.notify();
+        if !effects.is_empty() {
+            self.handle_connect_dialog_effects(&dialog, effects, cx);
+        }
+    }
+
+    /// 对话框状态变更后取走待处理效果；离开对话框时移除挂载。
+    fn on_connect_dialog_changed(
+        &mut self,
+        dialog: &Entity<ConnectDialog>,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.is_current_connect_dialog(dialog) {
+            return;
+        }
+        let effects = dialog.update(cx, |dialog, _| dialog.take_effects());
+        if !effects.is_empty() {
+            self.handle_connect_dialog_effects(dialog, effects, cx);
+        }
+        if matches!(
+            dialog.read(cx).state().status(),
+            ProviderConnectStatus::Disposed
+        ) {
+            self.finish_connect_dialog(dialog, cx);
+        }
+    }
+
+    fn is_current_connect_dialog(&self, dialog: &Entity<ConnectDialog>) -> bool {
+        self.connect_dialog
+            .as_ref()
+            .is_some_and(|current| current.entity_id() == dialog.entity_id())
+    }
+
+    fn finish_connect_dialog(&mut self, dialog: &Entity<ConnectDialog>, cx: &mut Context<Self>) {
+        if !self.is_current_connect_dialog(dialog) {
+            return;
+        }
+        self.connect_dialog = None;
+        self._connect_dialog_subscription = None;
+        self.connect_poll = self.connect_poll.wrapping_add(1);
+        cx.notify();
+    }
+
+    /// 销毁对话框并取消仍在等待的登录尝试。
+    fn close_connect_dialog(&mut self, cx: &mut Context<Self>) {
+        let Some(dialog) = self.connect_dialog.take() else {
+            return;
+        };
+        self._connect_dialog_subscription = None;
+        self.connect_poll = self.connect_poll.wrapping_add(1);
+        let effects = dialog.update(cx, |dialog, cx| dialog.dispose(cx));
+        if !effects.is_empty() {
+            self.handle_connect_dialog_effects(&dialog, effects, cx);
+        }
+        cx.notify();
+    }
+
+    fn dispatch_connect_event(&mut self, event: ProviderConnectEvent, cx: &mut Context<Self>) {
+        let Some(dialog) = self.connect_dialog.clone() else {
+            return;
+        };
+        let effects = dialog.update(cx, |dialog, cx| dialog.dispatch(event, cx));
+        if !effects.is_empty() {
+            self.handle_connect_dialog_effects(&dialog, effects, cx);
+        }
+        if matches!(
+            dialog.read(cx).state().status(),
+            ProviderConnectStatus::Disposed
+        ) {
+            self.finish_connect_dialog(&dialog, cx);
+        }
+    }
+
+    fn handle_connect_dialog_effects(
+        &mut self,
+        dialog: &Entity<ConnectDialog>,
+        effects: Vec<ProviderConnectEffect>,
+        cx: &mut Context<Self>,
+    ) {
+        let provider_id = dialog.read(cx).provider_id().to_owned();
+
+        for effect in effects {
+            match effect {
+                ProviderConnectEffect::Load { attempt } => {
+                    self.backend.send(BackendCommand::GetIntegration {
+                        integration_id: provider_id.clone(),
+                        attempt,
+                    });
+                }
+                ProviderConnectEffect::Start {
+                    attempt,
+                    method,
+                    answer,
+                } => {
+                    self.start_connect(&provider_id, attempt, method, answer);
+                }
+                ProviderConnectEffect::OpenBrowser { attempt_id, url } => {
+                    let opened = open_in_browser(&url);
+                    self.dispatch_connect_event(
+                        ProviderConnectEvent::BrowserOpened { attempt_id, opened },
+                        cx,
+                    );
+                }
+                ProviderConnectEffect::Poll {
+                    attempt,
+                    sign_in,
+                    delay,
+                } => {
+                    self.schedule_connect_poll(&provider_id, attempt, sign_in, delay, cx);
+                }
+                ProviderConnectEffect::PollStop => {
+                    self.connect_poll = self.connect_poll.wrapping_add(1);
+                }
+                ProviderConnectEffect::Cancel { target, attempt_id } => {
+                    self.cancel_connect_attempt(&provider_id, target, attempt_id);
+                }
+                ProviderConnectEffect::Submit {
+                    attempt,
+                    sign_in,
+                    value,
+                    answer,
+                } => {
+                    self.submit_connect(&provider_id, attempt, sign_in, value, answer);
+                }
+                ProviderConnectEffect::Refresh { attempt, .. } => {
+                    self.backend.send(BackendCommand::SyncCatalog {
+                        attempt: Some(attempt),
+                    });
+                }
+                ProviderConnectEffect::Sync => {
+                    self.backend
+                        .send(BackendCommand::SyncCatalog { attempt: None });
+                }
+                ProviderConnectEffect::Complete { .. } => {
+                    self.close_connect_dialog(cx);
+                }
+            }
+        }
+    }
+
+    fn start_connect(
+        &mut self,
+        provider_id: &str,
+        attempt: u32,
+        method: IntegrationMethod,
+        answer: Option<FormAnswer>,
+    ) {
+        let answer = answer.as_ref().map(protocol_form_answer);
+        let integration_id = provider_id.to_owned();
+
+        match method.kind {
+            MethodKind::OAuth => {
+                self.backend.send(BackendCommand::ConnectIntegrationOAuth {
+                    integration_id,
+                    input: OAuthConnectInput {
+                        method_id: method.id.unwrap_or_default(),
+                        answer,
+                        label: None,
+                    },
+                    attempt,
+                });
+            }
+            MethodKind::Command => {
+                self.backend
+                    .send(BackendCommand::ConnectIntegrationCommand {
+                        integration_id,
+                        input: CommandConnectInput {
+                            method_id: method.id.unwrap_or_default(),
+                            label: None,
+                        },
+                        attempt,
+                    });
+            }
+            MethodKind::External => {
+                self.backend
+                    .send(BackendCommand::ConnectIntegrationExternal {
+                        integration_id,
+                        input: ExternalConnectInput {
+                            method_id: method.id.unwrap_or_default(),
+                            answer,
+                            label: None,
+                        },
+                        attempt,
+                    });
+            }
+            MethodKind::Key | MethodKind::Env => {}
+        }
+    }
+
+    fn submit_connect(
+        &mut self,
+        provider_id: &str,
+        attempt: u32,
+        sign_in: ProviderSignIn,
+        value: String,
+        answer: Option<FormAnswer>,
+    ) {
+        match sign_in.kind() {
+            SignInKind::Key => {
+                self.backend.send(BackendCommand::ConnectIntegrationKey {
+                    integration_id: provider_id.to_owned(),
+                    input: KeyConnectInput {
+                        key: value,
+                        answer: answer.as_ref().map(protocol_form_answer),
+                        label: None,
+                    },
+                    attempt,
+                });
+            }
+            SignInKind::Code => {
+                let Some(attempt_id) = sign_in
+                    .authorization()
+                    .map(|authorization| authorization.attempt_id.clone())
+                else {
+                    return;
+                };
+                self.backend.send(BackendCommand::CompleteOAuthAttempt {
+                    integration_id: provider_id.to_owned(),
+                    attempt_id,
+                    input: OAuthCompleteInput { code: Some(value) },
+                    attempt,
+                });
+            }
+            _ => {}
+        }
+    }
+
+    fn cancel_connect_attempt(
+        &mut self,
+        provider_id: &str,
+        target: CancelTarget,
+        attempt_id: String,
+    ) {
+        match target {
+            CancelTarget::Oauth => {
+                self.backend.send(BackendCommand::CancelOAuthAttempt {
+                    integration_id: provider_id.to_owned(),
+                    attempt_id,
+                });
+            }
+            CancelTarget::Command => {
+                self.backend.send(BackendCommand::CancelCommandAttempt {
+                    integration_id: provider_id.to_owned(),
+                    attempt_id,
+                });
+            }
+        }
+    }
+
+    fn schedule_connect_poll(
+        &mut self,
+        provider_id: &str,
+        attempt: u32,
+        sign_in: ProviderSignIn,
+        delay: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.connect_poll = self.connect_poll.wrapping_add(1);
+        if !delay {
+            self.send_connect_poll(provider_id, attempt, &sign_in);
+            return;
+        }
+        let token = self.connect_poll;
+        let provider_id = provider_id.to_owned();
+        let duration = if sign_in.kind() == SignInKind::Command {
+            Duration::from_millis(500)
+        } else {
+            Duration::from_millis(1000)
+        };
+
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(duration).await;
+            let _ = this.update(cx, |app, _| {
+                if app.connect_poll == token {
+                    app.send_connect_poll(&provider_id, attempt, &sign_in);
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn send_connect_poll(&mut self, provider_id: &str, attempt: u32, sign_in: &ProviderSignIn) {
+        if sign_in.kind() == SignInKind::Command {
+            let Some(command) = sign_in.command() else {
+                return;
+            };
+            self.backend.send(BackendCommand::CommandAttemptStatus {
+                integration_id: provider_id.to_owned(),
+                attempt_id: command.attempt_id.clone(),
+                attempt,
+            });
+            return;
+        }
+        let Some(authorization) = sign_in.authorization() else {
+            return;
+        };
+        self.backend.send(BackendCommand::OAuthAttemptStatus {
+            integration_id: provider_id.to_owned(),
+            attempt_id: authorization.attempt_id.clone(),
+            attempt,
+        });
+    }
+
     fn handle_connect_effects(
         &mut self,
         effects: Vec<ServerConnectEffect>,
@@ -701,6 +1118,7 @@ impl VulkarsApp {
     }
 
     fn close_settings(&mut self, cx: &mut Context<Self>) {
+        self.close_connect_dialog(cx);
         let route = self.last_route.clone();
         self.navigation
             .update(cx, |navigation, cx| navigation.navigate(route, cx));
@@ -934,7 +1352,18 @@ impl Render for VulkarsApp {
                 ),
             }
         };
-        let overlay = settings_open.then(|| self.settings.clone().into_any_element());
+        let overlay = if settings_open || self.connect_dialog.is_some() {
+            let mut layer = div().absolute().inset_0();
+            if settings_open {
+                layer = layer.child(self.settings.clone());
+            }
+            if let Some(dialog) = self.connect_dialog.as_ref() {
+                layer = layer.child(div().absolute().inset_0().child(dialog.clone()));
+            }
+            Some(layer.into_any_element())
+        } else {
+            None
+        };
 
         let banner = match &self.connection {
             Connection::Connected => self
@@ -975,7 +1404,7 @@ impl Render for VulkarsApp {
                 app.handle_resize(ResizeTarget::SidePanel, event, cx);
             });
         };
-        let handles_enabled = true;
+        let handles_enabled = self.connect_dialog.is_none();
         let sidebar = sidebar_visible.then(|| {
             ui::shell::resize::panel(
                 &theme,
@@ -1006,6 +1435,7 @@ impl Render for VulkarsApp {
             )
             .into_any_element()
         });
+        let empty = matches!(effective_route, Route::Home | Route::NewSession { .. });
         let on_toggle_sidebar = cx.listener(|app, _: &ClickEvent, _, cx| app.toggle_sidebar(cx));
         let on_review = cx.listener(|app, _: &ClickEvent, _, cx| app.toggle_side_panel(cx));
         ui::shell::root::render(
@@ -1021,6 +1451,7 @@ impl Render for VulkarsApp {
                 self.menu_bar.clone(),
                 px(self.layout.sidebar.width),
                 sidebar_visible,
+                empty,
                 on_toggle_sidebar,
                 on_review,
             ),
