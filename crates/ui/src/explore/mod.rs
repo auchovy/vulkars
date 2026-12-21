@@ -50,12 +50,7 @@ where
     K: Fn(&KeyDownEvent, &mut Window, &mut App) + 'static,
     C: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
-    div()
-        .size_full()
-        .flex()
-        .flex_col()
-        .bg(theme.colors.main_bg)
-        .text_color(theme.colors.text_base)
+    crate::shell::page::panel()
         .child(header::render(
             theme,
             &view.header,

@@ -7,13 +7,14 @@
 //! `editor/interaction.ts` 里的输入部分；宿主管住焦点、鼠标与键盘事件。
 
 use gpui::{
-    Div, ElementInputHandler, Entity, EntityInputHandler, FocusHandle, KeyDownEvent, Stateful,
-    canvas,
+    DispatchPhase, Div, ElementInputHandler, Entity, FocusHandle, KeyDownEvent, MouseMoveEvent,
+    MouseUpEvent, Stateful, WeakEntity, Window, canvas,
 };
 
-use ui::composer::editor::EditorView;
+use ui::composer::editor::{EditorGeometry, EditorView};
 use ui::theme::Theme;
 
+use super::Screen;
 use super::model::Draft;
 
 pub(super) use ui::composer::editor::{LINE_HEIGHT, TEXT_SIZE};
@@ -110,15 +111,17 @@ fn typed_text(event: &KeyDownEvent) -> Option<String> {
 /// 渲染受控编辑器；焦点、鼠标与键盘事件由宿主挂到返回元素上。
 /// 文本区域额外铺一层 input canvas，把系统输入法接到 `view` 的
 /// `EntityInputHandler` 实现上（候选窗定位依赖它的 bounds）。
-pub fn render<V: EntityInputHandler>(
+pub fn render(
     theme: &Theme,
     draft: &Draft,
     placeholder: &str,
     focused: bool,
     focus_handle: &FocusHandle,
-    view: Entity<V>,
+    geometry: &EditorGeometry,
+    view: Entity<Screen>,
 ) -> Stateful<Div> {
     let focus_handle = focus_handle.clone();
+    let weak = view.downgrade();
     let input_layer = canvas(
         |_, _, _| {},
         move |bounds, _, window, cx| {
@@ -127,11 +130,13 @@ pub fn render<V: EntityInputHandler>(
                 ElementInputHandler::new(bounds, view.clone()),
                 cx,
             );
+            register_mouse_tracking(weak.clone(), window);
         },
     );
     let editor = EditorView {
         text: draft.text(),
         cursor: focused.then(|| draft.cursor()),
+        selection: draft.selection_range(),
         placeholder,
         focused,
     };
@@ -139,6 +144,27 @@ pub fn render<V: EntityInputHandler>(
     ui::composer::editor::render(
         theme,
         &editor,
+        geometry,
         ui::composer::editor::input_layer(input_layer),
     )
+}
+
+fn register_mouse_tracking(weak: WeakEntity<Screen>, window: &mut Window) {
+    let drag_weak = weak.clone();
+    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+        if phase != DispatchPhase::Bubble {
+            return;
+        }
+        let _ = drag_weak.update_in(cx, |screen, window, cx| {
+            screen.drag_selection(event, window, cx);
+        });
+    });
+    window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+        if phase != DispatchPhase::Bubble {
+            return;
+        }
+        let _ = weak.update(cx, |screen, _| {
+            screen.end_selection(event);
+        });
+    });
 }

@@ -157,8 +157,8 @@ fn primary_button(
 }
 
 /// 连接流程关闭后的空白背景。
-pub fn closed(theme: &Theme) -> Div {
-    div().size_full().bg(theme.colors.main_bg)
+pub fn closed(_theme: &Theme) -> Div {
+    crate::shell::page::panel()
 }
 
 fn error_text(theme: &Theme, message: &str) -> Div {
@@ -310,13 +310,9 @@ where
         );
     }
 
-    div()
-        .size_full()
-        .flex()
+    crate::shell::page::panel()
         .items_center()
         .justify_center()
-        .bg(theme.colors.main_bg)
-        .text_color(theme.colors.text_base)
         .child(form)
 }
 

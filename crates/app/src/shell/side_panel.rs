@@ -7,7 +7,7 @@
 //! 保留无参的 [`render`] 供静态演示调用，实际窗口使用 [`SidePanel`] 实体持有分区
 //! 数据模型与展开、选中状态。
 
-use gpui::{AnyElement, Context, Entity, Render, Window, prelude::*};
+use gpui::{AnyElement, Context, Entity, Pixels, Render, Window, prelude::*};
 
 use ui::side_panel::{
     CheckItemView, CheckStatusView, ContextCardView, FileRowView, SidePanelAction, SidePanelBody,
@@ -316,7 +316,7 @@ fn section_tabs() -> [SidePanelTab<'static>; 3] {
         key: section.key(),
         label: section.label(),
         icon: None,
-        closable: true,
+        closable: false,
     })
 }
 
@@ -351,21 +351,24 @@ fn context_view(context: Option<&ContextSummary>) -> Option<ContextCardView<'_>>
 /// 观察模型变化的侧面板实体。
 pub struct SidePanel {
     model: SidePanelModel,
+    width: Pixels,
     /// 用户点击面板开关按钮后置位，由根视图观察并折叠侧面板。
     toggle_requested: bool,
 }
 
 impl SidePanel {
-    pub fn new() -> Self {
+    pub fn new(width: Pixels) -> Self {
         Self {
             model: SidePanelModel::default(),
+            width,
             toggle_requested: false,
         }
     }
 
-    pub fn with_model(model: SidePanelModel) -> Self {
+    pub fn with_model(model: SidePanelModel, width: Pixels) -> Self {
         Self {
             model,
+            width,
             toggle_requested: false,
         }
     }
@@ -376,6 +379,14 @@ impl SidePanel {
 
     pub fn take_toggle_requested(&mut self) -> bool {
         std::mem::take(&mut self.toggle_requested)
+    }
+
+    pub fn set_width(&mut self, width: Pixels, cx: &mut Context<Self>) {
+        if self.width == width {
+            return;
+        }
+        self.width = width;
+        cx.notify();
     }
 
     pub fn set_model(&mut self, model: SidePanelModel, cx: &mut Context<Self>) {
@@ -421,7 +432,7 @@ impl SidePanel {
 
 impl Default for SidePanel {
     fn default() -> Self {
-        Self::new()
+        Self::new(Theme::light().layout.side_panel_width)
     }
 }
 
@@ -438,7 +449,7 @@ impl Render for SidePanel {
             SidePanelSection::Checks => SidePanelBody::Checks(&checks),
         };
         let view = SidePanelView {
-            width: theme.layout.side_panel_width,
+            width: self.width,
             tabs: &tabs,
             active_tab: active_tab_index(self.model.section),
             body,

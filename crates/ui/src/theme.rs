@@ -93,6 +93,8 @@ pub struct Colors {
     pub system_accent: Rgba,
     /// --v2-system-accent-hover
     pub system_accent_hover: Rgba,
+    /// 文本选区背景：--v2-system-accent 以 30% 不透明度叠加
+    pub text_selection: Rgba,
     /// --v2-grey-50：强调色上的前景与勾选标记
     pub on_accent: Rgba,
     /// 开关关闭态滑块底色：--v2-grey-200
@@ -215,6 +217,7 @@ impl Colors {
             border_focus: rgb(0x7698fd),
             system_accent: rgb(0x007aff),
             system_accent_hover: rgb(0x0063d1),
+            text_selection: rgba(0x007aff4d),
             on_accent: rgb(0xffffff),
             switch_thumb: rgb(0xf2f2f2),
             switch_thumb_on: rgb(0xeeeeee),
@@ -317,6 +320,7 @@ impl Colors {
             border_focus: rgb(0x7698fd),
             system_accent: rgb(0x0a84ff),
             system_accent_hover: rgb(0x409cff),
+            text_selection: rgba(0x0a84ff4d),
             on_accent: rgb(0xffffff),
             switch_thumb: rgb(0xf2f2f2),
             switch_thumb_on: rgb(0xeeeeee),
@@ -416,6 +420,8 @@ pub struct Layout {
     pub titlebar_base_height: Pixels,
     /// replica.css：会话视图标签行高度
     pub titlebar_views_height: Pixels,
+    /// replica.css：Windows 工作区面板头部高度（标题带 + 视图标签行）
+    pub panel_head_height: Pixels,
     /// replica.css：会话标题栏总高度（标题行 + 间隔 + 视图标签行）
     pub titlebar_session_height: Pixels,
     /// replica.css：会话内容与输入区最大宽度
@@ -456,8 +462,9 @@ impl Default for Layout {
             menu_item_padding: px(8.),
             menu_radius: px(12.),
             menu_trigger_height: px(28.),
-            titlebar_base_height: px(48.),
+            titlebar_base_height: px(40.),
             titlebar_views_height: px(26.),
+            panel_head_height: px(66.),
             titlebar_session_height: px(74.),
             session_max_width: px(900.),
             sidebar_primary_row_height: px(32.),

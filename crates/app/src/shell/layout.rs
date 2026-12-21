@@ -17,6 +17,9 @@ use crate::navigation::Route;
 pub const DEFAULT_SIDEBAR_WIDTH: f32 = 344.;
 pub const MIN_SIDEBAR_WIDTH: f32 = 220.;
 pub const MAX_SIDEBAR_WIDTH: f32 = 480.;
+pub const DEFAULT_SIDE_PANEL_WIDTH: f32 = 320.;
+pub const MIN_SIDE_PANEL_WIDTH: f32 = 240.;
+pub const MAX_SIDE_PANEL_WIDTH: f32 = 560.;
 pub const DEFAULT_FILE_TREE_WIDTH: f32 = 200.;
 pub const DEFAULT_SESSION_WIDTH: f32 = 600.;
 pub const DEFAULT_DOCK_HEIGHT: f32 = 280.;
@@ -25,11 +28,45 @@ pub const DEFAULT_SPLIT_RATIO: f32 = 0.5;
 /// 侧栏宽度夹在 220..=480 之间并取偶数像素，对应 `shell.tsx` 的
 /// `sidebarSize` 与 `writeSidebarWidth`。
 pub fn clamp_sidebar_width(width: f32) -> f32 {
+    clamp_width(
+        width,
+        MIN_SIDEBAR_WIDTH,
+        MAX_SIDEBAR_WIDTH,
+        DEFAULT_SIDEBAR_WIDTH,
+    )
+}
+
+/// 右侧面板宽度夹在 240..=560 之间并取偶数像素。
+pub fn clamp_side_panel_width(width: f32) -> f32 {
+    clamp_width(
+        width,
+        MIN_SIDE_PANEL_WIDTH,
+        MAX_SIDE_PANEL_WIDTH,
+        DEFAULT_SIDE_PANEL_WIDTH,
+    )
+}
+
+fn clamp_width(width: f32, min: f32, max: f32, fallback: f32) -> f32 {
     if !width.is_finite() {
-        return DEFAULT_SIDEBAR_WIDTH;
+        return fallback;
     }
-    let clamped = width.clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH);
+    let clamped = width.clamp(min, max);
     (clamped / 2.).round() * 2.
+}
+
+/// 可拖动的宽度调整目标。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResizeTarget {
+    Sidebar,
+    SidePanel,
+}
+
+/// 一次宽度拖动会话的起始快照。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ResizeDrag {
+    pub target: ResizeTarget,
+    pub start_x: f32,
+    pub start_width: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -247,6 +284,9 @@ pub struct LayoutState {
     pub review: ReviewLayout,
     pub file_tree: FileTreeLayout,
     pub session_width: f32,
+    pub side_panel_width: f32,
+    /// 当前进行中的宽度拖动；未拖动时为 None。
+    pub resize: Option<ResizeDrag>,
     /// 由插件面板自定宽度的侧区宽度，键为 `${plugin}:${panel}`。
     pub panel_widths: BTreeMap<String, f32>,
     pub mobile_sidebar_opened: bool,
@@ -268,6 +308,8 @@ impl LayoutState {
             review: ReviewLayout::default(),
             file_tree: FileTreeLayout::default(),
             session_width: DEFAULT_SESSION_WIDTH,
+            side_panel_width: DEFAULT_SIDE_PANEL_WIDTH,
+            resize: None,
             panel_widths: BTreeMap::new(),
             mobile_sidebar_opened: false,
             home: HomeSelection {
@@ -292,6 +334,58 @@ impl LayoutState {
 
     pub fn set_sidebar_width(&mut self, width: f32) {
         self.sidebar.width = clamp_sidebar_width(width);
+    }
+
+    pub fn set_side_panel_width(&mut self, width: f32) {
+        self.side_panel_width = clamp_side_panel_width(width);
+    }
+
+    /// 记录拖动起点与起始宽度。
+    pub fn begin_resize(&mut self, target: ResizeTarget, start_x: f32) {
+        let start_width = match target {
+            ResizeTarget::Sidebar => self.sidebar.width,
+            ResizeTarget::SidePanel => self.side_panel_width,
+        };
+        self.resize = Some(ResizeDrag {
+            target,
+            start_x,
+            start_width,
+        });
+    }
+
+    /// 拖动中按当前横坐标更新宽度；宽度实际变化时返回 true。
+    pub fn update_resize(&mut self, x: f32) -> bool {
+        let Some(drag) = self.resize else {
+            return false;
+        };
+        let delta = x - drag.start_x;
+        match drag.target {
+            ResizeTarget::Sidebar => {
+                let next = clamp_sidebar_width(drag.start_width + delta);
+                if next == self.sidebar.width {
+                    return false;
+                }
+                self.sidebar.width = next;
+            }
+            ResizeTarget::SidePanel => {
+                let next = clamp_side_panel_width(drag.start_width - delta);
+                if next == self.side_panel_width {
+                    return false;
+                }
+                self.side_panel_width = next;
+            }
+        }
+        true
+    }
+
+    /// 结束当前宽度拖动；此前确有拖动时返回 true。
+    pub fn end_resize(&mut self) -> bool {
+        self.resize.take().is_some()
+    }
+
+    /// 当前正在拖动的目标，用于高亮对应手柄。
+    pub fn resize_target(&self) -> Option<ResizeTarget> {
+        self.resize.map(|drag| drag.target)
     }
 
     pub fn panel_opened(&self) -> bool {

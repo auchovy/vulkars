@@ -118,21 +118,26 @@ where
     F: Fn(SidePanelAction, &mut Window, &mut App) + Clone + 'static,
 {
     div()
-        .h(theme.layout.titlebar_height)
+        .h(theme.layout.panel_head_height)
         .w_full()
         .flex_shrink_0()
         .flex()
         .items_center()
         .gap(px(8.))
+        .bg(theme.colors.main_bg)
+        .border_b_1()
+        .border_color(theme.colors.border_base)
         .child(
             div()
-                .h_full()
+                .h(theme.layout.panel_head_height)
                 .min_w(px(0.))
                 .flex_1()
                 .flex()
                 .items_center()
+                .justify_end()
                 .gap(px(8.))
                 .pl(px(12.))
+                .pb(theme.layout.titlebar_views_height)
                 .overflow_hidden()
                 .children(view.tabs.iter().enumerate().map(|(index, tab)| {
                     let selected = view.active_tab == Some(index);
@@ -266,14 +271,15 @@ where
         .when(interactive, |el| {
             el.hover(|style| style.bg(theme.colors.hover_bg))
         })
-        .child(Icon::LayoutRight.view(16., theme.colors.icon_secondary));
+        .child(Icon::LayoutRightFull.view(16., theme.colors.icon_secondary));
     div()
-        .h_full()
+        .h(theme.layout.panel_head_height)
         .flex_shrink_0()
         .flex()
         .items_center()
         .gap(px(8.))
         .pr(px(20.))
+        .pb(theme.layout.titlebar_views_height)
         .child(attach(button, SidePanelAction::TogglePanel, on_action))
 }
 

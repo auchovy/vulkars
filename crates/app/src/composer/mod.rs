@@ -26,12 +26,13 @@ use std::ops::Range;
 
 use gpui::{
     App, Bounds, ClickEvent, Context, Div, Entity, FocusHandle, IntoElement,
-    KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Render, Stateful,
-    Subscription, Window, prelude::*,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
+    Render, Stateful, Subscription, Window, prelude::*,
 };
 
 use protocol::model::{ModelInfo, ModelRef};
 use ui::composer::control::ModelLabel;
+use ui::composer::editor::EditorGeometry;
 use ui::theme::Theme;
 
 use crate::navigation::Navigation;
@@ -57,6 +58,10 @@ pub struct Screen {
     marked_range: Option<Range<usize>>,
     /// 文本输入区域在窗口中的 bounds，供 `character_index_for_point` 计算。
     editor_bounds: Option<Bounds<Pixels>>,
+    /// 最近一次绘制的文本几何，供鼠标定位与拖选命中字符。
+    editor_geometry: EditorGeometry,
+    /// 鼠标左键是否正在拖选文本。
+    selecting: bool,
     model_picker_open: bool,
     model_picker_active: Option<usize>,
     models_loaded: bool,
@@ -82,6 +87,8 @@ impl Screen {
             submitted: Vec::new(),
             marked_range: None,
             editor_bounds: None,
+            editor_geometry: EditorGeometry::new(),
+            selecting: false,
             model_picker_open: false,
             model_picker_active: None,
             models_loaded: false,
@@ -196,6 +203,7 @@ impl Screen {
     pub fn reset(&mut self, cx: &mut Context<Self>) {
         self.draft.clear();
         self.marked_range = None;
+        self.selecting = false;
         self.attachments.clear();
         self.suggestions.close();
         self.model_picker_open = false;
@@ -240,6 +248,7 @@ impl Screen {
         self.history.record(&text);
         self.draft.clear();
         self.marked_range = None;
+        self.selecting = false;
         self.attachments.clear();
         self.suggestions.close();
         self.model_picker_open = false;
@@ -381,6 +390,76 @@ impl Screen {
     fn notify_text_changed(&self, window: &mut Window) {
         window.notify_text_input_changed(&self.focus_handle);
         window.notify_text_selection_changed(&self.focus_handle);
+    }
+
+    fn begin_selection(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        window.focus(&self.focus_handle, cx);
+        let Some(index) = self
+            .editor_geometry
+            .char_index_at(self.draft.text(), event.position)
+        else {
+            self.selecting = false;
+            cx.notify();
+            return;
+        };
+        match event.click_count {
+            1 if event.modifiers.shift => {
+                let anchor = self.draft.selection_anchor();
+                self.draft.set_selection(anchor, index);
+            }
+            1 => self.draft.set_cursor(index),
+            2 => {
+                let range = self.draft.word_range_at(index);
+                self.draft.set_selection(range.start, range.end);
+            }
+            _ => {
+                let range = self.draft.line_range_at(index);
+                self.draft.set_selection(range.start, range.end);
+            }
+        }
+        self.selecting = true;
+        self.marked_range = None;
+        self.notify_text_changed(window);
+        cx.notify();
+    }
+
+    fn drag_selection(
+        &mut self,
+        event: &MouseMoveEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.selecting {
+            return;
+        }
+        if !event.dragging() {
+            self.selecting = false;
+            return;
+        }
+        let Some(index) = self
+            .editor_geometry
+            .char_index_at(self.draft.text(), event.position)
+        else {
+            return;
+        };
+        if self.draft.cursor() == index {
+            return;
+        }
+        let anchor = self.draft.selection_anchor();
+        self.draft.set_selection(anchor, index);
+        window.notify_text_selection_changed(&self.focus_handle);
+        cx.notify();
+    }
+
+    fn end_selection(&mut self, event: &MouseUpEvent) {
+        if event.button == MouseButton::Left {
+            self.selecting = false;
+        }
     }
 
     fn history_previous(&mut self, cx: &mut Context<Self>) {
@@ -564,21 +643,21 @@ impl Screen {
             self.placeholder(),
             focused,
             &self.focus_handle,
+            &self.editor_geometry,
             cx.entity(),
         )
         .track_focus(&self.focus_handle)
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                    window.focus(&this.focus_handle, cx);
-                    cx.notify();
-                }),
-            )
-            .on_key_down(cx.listener(
-                |this: &mut Screen, event: &KeyDownEvent, window, cx| {
-                    this.on_key_down(event, window, cx);
-                },
-            ))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                this.begin_selection(event, window, cx);
+            }),
+        )
+        .on_key_down(
+            cx.listener(|this: &mut Screen, event: &KeyDownEvent, window, cx| {
+                this.on_key_down(event, window, cx);
+            }),
+        )
     }
 
     fn render_toolbar(&self, theme: &Theme, cx: &mut Context<Self>) -> Div {

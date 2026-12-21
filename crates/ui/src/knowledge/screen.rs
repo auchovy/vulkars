@@ -46,14 +46,7 @@ where
         BodyView::Book(book) => book::render(theme, book, &on_action),
         BodyView::Search(search) => search::render(theme, search, &on_action),
     };
-    div()
-        .size_full()
-        .flex()
-        .flex_col()
-        .bg(theme.colors.main_bg)
-        .text_color(theme.colors.text_base)
-        .child(header)
-        .child(body)
+    crate::shell::page::panel().child(header).child(body)
 }
 
 fn header<F>(theme: &Theme, view: &HeaderView<'_>, on_action: &F) -> Div
@@ -69,7 +62,11 @@ where
         .gap_3()
         .border_b_1()
         .border_color(theme.colors.hairline)
-        .bg(theme.colors.titlebar_bg);
+        .bg(theme.colors.titlebar_bg)
+        // Windows 主区左上角为圆角，贴角的页面头部背景同样收圆角。
+        .when(cfg!(target_os = "windows"), |el| {
+            el.rounded_tl(theme.layout.radius_card)
+        });
 
     if view.show_back {
         header = header.child(widgets::compact_button(

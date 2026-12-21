@@ -8,7 +8,7 @@
 //! 同时保留无参的 [`render`] 供静态演示调用。[`Sidebar`] 实体观察
 //! [`Navigation`] 并在点击后通过 `Navigation::navigate` 切换路由。
 
-use gpui::{AnyElement, Context, Entity, Render, Window, prelude::*};
+use gpui::{AnyElement, Context, Entity, Pixels, Render, Window, prelude::*};
 
 use crate::navigation::{Navigation, Route};
 use ui::icons::Icon;
@@ -226,24 +226,38 @@ pub struct SidebarModel {
 pub struct Sidebar {
     navigation: Entity<Navigation>,
     model: SidebarModel,
+    width: Pixels,
 }
 
 impl Sidebar {
-    pub fn new(navigation: Entity<Navigation>, cx: &mut Context<Self>) -> Self {
-        Self::with_model(navigation, SidebarModel::default(), cx)
+    pub fn new(navigation: Entity<Navigation>, width: Pixels, cx: &mut Context<Self>) -> Self {
+        Self::with_model(navigation, width, SidebarModel::default(), cx)
     }
 
     pub fn with_model(
         navigation: Entity<Navigation>,
+        width: Pixels,
         model: SidebarModel,
         cx: &mut Context<Self>,
     ) -> Self {
         cx.observe(&navigation, |_, _, cx| cx.notify()).detach();
-        Self { navigation, model }
+        Self {
+            navigation,
+            model,
+            width,
+        }
     }
 
     pub fn model(&self) -> &SidebarModel {
         &self.model
+    }
+
+    pub fn set_width(&mut self, width: Pixels, cx: &mut Context<Self>) {
+        if self.width == width {
+            return;
+        }
+        self.width = width;
+        cx.notify();
     }
 
     pub fn set_model(&mut self, model: SidebarModel, cx: &mut Context<Self>) {
@@ -340,6 +354,7 @@ impl Render for Sidebar {
             )
         };
         let view = SidebarView {
+            width: self.width,
             active_rail,
             active_project,
             selected_session,
@@ -357,6 +372,7 @@ impl Render for Sidebar {
 /// 无交互的静态侧栏，保留原有调用签名。
 pub fn render(theme: &Theme) -> AnyElement {
     let view = SidebarView {
+        width: theme.layout.sidebar_width,
         active_rail: None,
         active_project: None,
         selected_session: None,

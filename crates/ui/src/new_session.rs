@@ -3,10 +3,12 @@
 
 //! 新建会话首页：欢迎语与项目选择器。
 //!
-//! 输入区与会话内共用 `ui::composer`，由应用根视图放置在页面底部；
+//! 输入区与会话内共用 `ui::composer`，由首页垂直居中呈现；
 //! 组件只读取调用方投影的只读视图，选择项数据与状态留在 app 层。
 
-use gpui::{AnyElement, App, ClickEvent, Div, FontWeight, Window, div, prelude::*, px};
+use gpui::{
+    AnyElement, App, ClickEvent, Div, FontWeight, IntoElement, Window, div, prelude::*, px,
+};
 
 use crate::theme::Theme;
 use crate::widgets;
@@ -45,8 +47,13 @@ pub enum ScreenAction {
     ChooseProject(usize),
 }
 
-/// 渲染新建会话首页。
-pub fn render<F>(theme: &Theme, view: &ScreenView<'_>, on_action: F) -> Div
+/// 渲染新建会话首页；`composer` 为共享输入区元素，垂直居中放置。
+pub fn render<F>(
+    theme: &Theme,
+    view: &ScreenView<'_>,
+    composer: impl IntoElement,
+    on_action: F,
+) -> Div
 where
     F: Fn(ScreenAction, &mut Window, &mut App) + Clone + 'static,
 {
@@ -82,22 +89,17 @@ where
                 .child(view.subtitle.to_owned()),
         );
 
-    div()
-        .size_full()
-        .flex()
-        .flex_col()
-        .bg(theme.colors.main_bg)
-        .text_color(theme.colors.text_base)
+    crate::shell::page::panel()
+        .px(px(24.))
         .child(
             div()
                 .flex_1()
                 .min_h(px(0.))
+                .w_full()
                 .flex()
                 .flex_col()
                 .justify_end()
                 .items_center()
-                .px(px(24.))
-                .pb(px(12.))
                 .child(
                     div()
                         .w_full()
@@ -109,6 +111,7 @@ where
                         .child(project_trigger),
                 ),
         )
+        .child(div().w_full().flex().flex_col().child(composer))
         .child(div().flex_1().min_h(px(0.)))
 }
 

@@ -149,7 +149,6 @@ where
         .h_full()
         .flex()
         .flex_col()
-        .bg(theme.colors.main_bg)
         .child(header)
         .child(session_list(theme, &view.body, &on_action));
 
@@ -282,12 +281,9 @@ where
         );
     }
 
-    div()
+    crate::shell::page::panel()
         .relative()
-        .size_full()
-        .flex()
-        .bg(theme.colors.main_bg)
-        .text_color(theme.colors.text_base)
+        .flex_row()
         .child(sidebar)
         .child(right)
 }

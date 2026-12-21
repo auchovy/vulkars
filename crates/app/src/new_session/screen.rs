@@ -4,13 +4,14 @@
 //! 新建会话首页屏幕实体。
 //!
 //! 只保留欢迎语与项目选择；输入区统一复用 [`crate::composer::Screen`]，
-//! 由根视图作为页面底部输入区渲染，提交逻辑由根视图驱动层处理。
+//! 由首页垂直居中呈现，提交逻辑由根视图驱动层处理。
 
 use gpui::{App, Context, Entity, IntoElement, Render, Subscription, Window};
 
 use ui::new_session::{MenuRowView, MenuView, ScreenAction, ScreenView, TriggerView};
 use ui::theme::Theme;
 
+use crate::composer;
 use crate::navigation::{Navigation, Route};
 
 const TITLE: &str = "Vulkara";
@@ -26,13 +27,18 @@ pub struct ProjectOption {
 /// 新建会话首页屏幕实体。
 pub struct Screen {
     _navigation_sub: Subscription,
+    composer: Entity<composer::Screen>,
     projects: Vec<ProjectOption>,
     selected_project: Option<String>,
     project_menu_open: bool,
 }
 
 impl Screen {
-    pub fn new(cx: &mut Context<Self>, navigation: Entity<Navigation>) -> Self {
+    pub fn new(
+        cx: &mut Context<Self>,
+        navigation: Entity<Navigation>,
+        composer: Entity<composer::Screen>,
+    ) -> Self {
         let navigation_sub = cx.observe(&navigation, |screen, navigation, cx| {
             if matches!(
                 navigation.read(cx).route(),
@@ -44,6 +50,7 @@ impl Screen {
         });
         Self {
             _navigation_sub: navigation_sub,
+            composer,
             projects: Vec::new(),
             selected_project: None,
             project_menu_open: false,
@@ -124,6 +131,11 @@ impl Render for Screen {
         let on_action = move |action: ScreenAction, _window: &mut Window, cx: &mut App| {
             let _ = weak.update(cx, |screen, cx| screen.handle_action(action, cx));
         };
-        ui::new_session::render(&theme, &view, on_action)
+        ui::new_session::render(
+            &theme,
+            &view,
+            self.composer.clone().into_any_element(),
+            on_action,
+        )
     }
 }

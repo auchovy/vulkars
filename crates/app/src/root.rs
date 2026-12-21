@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, ClipboardItem, Context, Entity, Render, Subscription,
-    TitlebarOptions, Window, WindowBounds, WindowOptions, point, prelude::*, px, size,
+    TitlebarOptions, Window, WindowBounds, WindowOptions, div, point, prelude::*, px, size,
 };
 use protocol::event::Event;
 use protocol::id::SessionId;
@@ -15,6 +15,7 @@ use protocol::model::ModelRef;
 use protocol::permission::PermissionReply;
 use protocol::session::SessionInfo;
 use tokio::sync::mpsc;
+use ui::shell::resize::{PanelResize, ResizeEdge, ResizeEvent};
 use ui::shell::root::{ShellBanner, ShellView};
 use ui::theme::Theme;
 
@@ -34,7 +35,7 @@ use crate::session::commands::CommandId;
 use crate::session::requests::AutoApproveEffect;
 use crate::session::{self, Outgoing};
 use crate::settings::{self, SettingsCommand};
-use crate::shell::layout::LayoutState;
+use crate::shell::layout::{LayoutState, ResizeTarget};
 use crate::shell::menu_bar::MenuBar;
 use crate::shell::side_panel::SidePanel;
 use crate::shell::{sidebar, titlebar};
@@ -80,9 +81,18 @@ pub struct VulkarsApp {
 impl VulkarsApp {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let (backend, events) = backend::start(backend::server_url());
+        let theme = Theme::light();
+        let mut layout = LayoutState::default();
+        // 初始宽度与主题默认布局一致，之后由拖动手柄调整。
+        layout.set_sidebar_width(theme.layout.sidebar_width.as_f32());
+        layout.set_side_panel_width(theme.layout.side_panel_width.as_f32());
+        // 对应 Electron 的 appearance.sidebarOpen 默认开；右侧面板默认关闭。
+        layout.set_sidebar_opened(true);
+        let sidebar_width = px(layout.sidebar.width);
+        let side_panel_width = px(layout.side_panel_width);
         let navigation = cx.new(|_| Navigation::new());
         let sidebar_navigation = navigation.clone();
-        let sidebar = cx.new(|cx| sidebar::Sidebar::new(sidebar_navigation, cx));
+        let sidebar = cx.new(|cx| sidebar::Sidebar::new(sidebar_navigation, sidebar_width, cx));
         let session_navigation = navigation.clone();
         let session = cx.new(|cx| session::Screen::new(cx, session_navigation));
         let composer_navigation = navigation.clone();
@@ -90,7 +100,10 @@ impl VulkarsApp {
         let settings_navigation = navigation.clone();
         let settings = cx.new(|cx| settings::Screen::new(cx, settings_navigation));
         let new_session_navigation = navigation.clone();
-        let new_session = cx.new(|cx| new_session::Screen::new(cx, new_session_navigation));
+        let new_session_composer = composer.clone();
+        let new_session = cx.new(move |cx| {
+            new_session::Screen::new(cx, new_session_navigation, new_session_composer)
+        });
         let inbox_navigation = navigation.clone();
         let inbox = cx.new(|cx| inbox::Screen::new(cx, inbox_navigation));
         let scheduled_navigation = navigation.clone();
@@ -105,12 +118,7 @@ impl VulkarsApp {
         let plugin = cx.new(|cx| plugin::Screen::new(cx, plugin_navigation));
         let terminal = cx.new(terminal::Screen::new);
         let editor = cx.new(editor::Screen::new);
-        let side_panel = cx.new(|_| SidePanel::new());
-        let mut layout = LayoutState::default();
-        // 壳层尚无独立外观偏好；沿用现有界面初始左右栏可见，
-        // 再通过标题栏按钮与快捷键折叠。
-        layout.set_sidebar_opened(true);
-        layout.set_panel_opened(true);
+        let side_panel = cx.new(|_| SidePanel::new(side_panel_width));
 
         let mut app = Self {
             menu_bar: cx.new(|_| MenuBar::new()),
@@ -759,6 +767,45 @@ impl VulkarsApp {
         cx.notify();
     }
 
+    /// 处理左右面板的宽度拖动事件。
+    fn handle_resize(&mut self, target: ResizeTarget, event: ResizeEvent, cx: &mut Context<Self>) {
+        match event {
+            ResizeEvent::Start(x) => {
+                self.layout.begin_resize(target, x);
+                cx.notify();
+            }
+            ResizeEvent::Move(x) => {
+                if !self.resizing(target) {
+                    return;
+                }
+                if self.layout.update_resize(x) {
+                    self.sync_panel_widths(cx);
+                    cx.notify();
+                }
+            }
+            ResizeEvent::End => {
+                if self.resizing(target) && self.layout.end_resize() {
+                    cx.notify();
+                }
+            }
+        }
+    }
+
+    /// 当前拖动是否正是 `target` 这个手柄发起的。
+    fn resizing(&self, target: ResizeTarget) -> bool {
+        self.layout.resize_target() == Some(target)
+    }
+
+    /// 把布局中的面板宽度同步到侧栏与右侧面板实体。
+    fn sync_panel_widths(&mut self, cx: &mut Context<Self>) {
+        let sidebar_width = px(self.layout.sidebar.width);
+        self.sidebar
+            .update(cx, |sidebar, cx| sidebar.set_width(sidebar_width, cx));
+        let side_panel_width = px(self.layout.side_panel_width);
+        self.side_panel
+            .update(cx, |panel, cx| panel.set_width(side_panel_width, cx));
+    }
+
     pub(crate) fn new_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.layout.terminal.opened = true;
         let cwd = terminal_working_directory();
@@ -838,10 +885,35 @@ impl Render for VulkarsApp {
         } else {
             let composer = Some(self.composer.clone().into_any_element());
             match effective_route {
+                // 首页输入区位于页面垂直中心，由首页组件内部容纳，不再作为底部 footer。
                 Route::Home | Route::NewSession { .. } | Route::Settings { .. } => {
-                    (self.new_session.clone().into_any_element(), composer)
+                    (self.new_session.clone().into_any_element(), None)
                 }
-                Route::Session { .. } => (self.session.clone().into_any_element(), composer),
+                Route::Session { .. } => {
+                    let session = self.session.clone();
+                    let main = if cfg!(target_os = "windows") {
+                        let on_review = cx.listener(|app, _: &ClickEvent, _, cx| {
+                            app.toggle_side_panel(cx);
+                        });
+                        let head = ui::session::panel_head::render(
+                            &theme,
+                            &ui::session::panel_head::PanelHeadView {
+                                title: &title,
+                                workspace: None,
+                                branch: None,
+                                review_open: self.layout.panel_opened() && !settings_open,
+                            },
+                            on_review,
+                        );
+                        ui::shell::page::panel()
+                            .child(head)
+                            .child(div().flex_1().min_h(px(0.)).w_full().child(session))
+                            .into_any_element()
+                    } else {
+                        session.into_any_element()
+                    };
+                    (main, composer)
+                }
                 Route::Inbox => (self.inbox.clone().into_any_element(), None),
                 Route::Scheduled => (self.scheduled.clone().into_any_element(), None),
                 Route::Explore { .. } => (self.explore.clone().into_any_element(), None),
@@ -849,7 +921,14 @@ impl Render for VulkarsApp {
                 Route::Connect { .. } => (self.connect.clone().into_any_element(), None),
                 Route::Plugin { .. } => (self.plugin.clone().into_any_element(), None),
                 Route::Components => (
-                    ui::widgets::empty_state(&theme, "组件", "组件浏览页尚未接入。")
+                    ui::shell::page::panel()
+                        .items_center()
+                        .justify_center()
+                        .child(ui::widgets::empty_state(
+                            &theme,
+                            "组件",
+                            "组件浏览页尚未接入。",
+                        ))
                         .into_any_element(),
                     None,
                 ),
@@ -881,9 +960,52 @@ impl Render for VulkarsApp {
             .opened
             .then(|| self.terminal.clone().into_any_element());
         let sidebar_visible = self.layout.sidebar_visible_on(&route);
-        let sidebar = sidebar_visible.then(|| self.sidebar.clone().into_any_element());
-        let side_panel = (self.layout.panel_opened() && !settings_open)
-            .then(|| self.side_panel.clone().into_any_element());
+        let dragging = self.layout.resize_target();
+        let weak = cx.weak_entity();
+        let on_sidebar_resize = {
+            let weak = weak.clone();
+            move |event: ResizeEvent, _window: &mut Window, cx: &mut App| {
+                let _ = weak.update(cx, |app, cx| {
+                    app.handle_resize(ResizeTarget::Sidebar, event, cx);
+                });
+            }
+        };
+        let on_side_panel_resize = move |event: ResizeEvent, _window: &mut Window, cx: &mut App| {
+            let _ = weak.update(cx, |app, cx| {
+                app.handle_resize(ResizeTarget::SidePanel, event, cx);
+            });
+        };
+        let handles_enabled = true;
+        let sidebar = sidebar_visible.then(|| {
+            ui::shell::resize::panel(
+                &theme,
+                PanelResize {
+                    id: "sidebar-resize",
+                    width: px(self.layout.sidebar.width),
+                    edge: ResizeEdge::End,
+                    dragging: dragging == Some(ResizeTarget::Sidebar),
+                    enabled: handles_enabled,
+                },
+                on_sidebar_resize,
+                self.sidebar.clone(),
+            )
+            .into_any_element()
+        });
+        let side_panel = (self.layout.panel_opened() && !settings_open).then(|| {
+            ui::shell::resize::panel(
+                &theme,
+                PanelResize {
+                    id: "side-panel-resize",
+                    width: px(self.layout.side_panel_width),
+                    edge: ResizeEdge::Start,
+                    dragging: dragging == Some(ResizeTarget::SidePanel),
+                    enabled: handles_enabled,
+                },
+                on_side_panel_resize,
+                self.side_panel.clone(),
+            )
+            .into_any_element()
+        });
         let on_toggle_sidebar = cx.listener(|app, _: &ClickEvent, _, cx| app.toggle_sidebar(cx));
         let on_review = cx.listener(|app, _: &ClickEvent, _, cx| app.toggle_side_panel(cx));
         ui::shell::root::render(
@@ -928,6 +1050,8 @@ pub fn open_window(cx: &mut App) {
             ..Default::default()
         },
         |window, cx| {
+            #[cfg(target_os = "windows")]
+            clear_always_on_top(window);
             let app = cx.new(VulkarsApp::new);
             let weak = app.downgrade();
             window
@@ -939,4 +1063,36 @@ pub fn open_window(cx: &mut App) {
         },
     )
     .detach_and_log_err(cx);
+}
+
+/// Windows 下清掉窗口残留的置顶样式，让它能正常被其它窗口覆盖。
+#[cfg(target_os = "windows")]
+fn clear_always_on_top(window: &Window) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GWL_EXSTYLE, GetWindowLongPtrW, HWND_NOTOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SetWindowLongPtrW, SetWindowPos, WS_EX_TOPMOST,
+    };
+
+    let Ok(handle) = <Window as HasWindowHandle>::window_handle(window) else {
+        return;
+    };
+    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+        return;
+    };
+    let hwnd = HWND(handle.hwnd.get() as *mut core::ffi::c_void);
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style & !(WS_EX_TOPMOST.0 as isize));
+        let _ = SetWindowPos(
+            hwnd,
+            Some(HWND_NOTOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        );
+    }
 }

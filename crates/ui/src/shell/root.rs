@@ -46,12 +46,18 @@ pub fn render(
     } else {
         div().flex_1().min_h(px(0.)).w_full().child(main)
     };
+    let windows = cfg!(target_os = "windows");
     div()
         .relative()
         .size_full()
         .flex()
         .flex_col()
-        .bg(theme.colors.main_bg)
+        // Windows 下窗口底色是导航表面，工作区面板以左上圆角叠在其上。
+        .bg(if windows {
+            theme.colors.sidebar_bg
+        } else {
+            theme.colors.main_bg
+        })
         .text_color(theme.colors.text_base)
         .child(titlebar)
         .child(
@@ -69,6 +75,11 @@ pub fn render(
                         .h_full()
                         .flex()
                         .flex_col()
+                        .when(windows, |el| {
+                            el.bg(theme.colors.main_bg)
+                                .rounded_tl(theme.layout.radius_card)
+                                .overflow_hidden()
+                        })
                         .child(content)
                         .when_some(terminal, |el, terminal| {
                             el.child(
@@ -111,5 +122,20 @@ pub fn render(
                 )
                 .when_some(side_panel, |el, side_panel| el.child(side_panel)),
         )
-        .when_some(overlay, |el, overlay| el.child(overlay))
+        .when_some(overlay, |el, overlay| {
+            el.child(
+                div()
+                    // Windows 全窗层从标题栏下方开始，避免盖住右上角的系统窗口按钮。
+                    .absolute()
+                    .top(if windows {
+                        theme.layout.titlebar_base_height
+                    } else {
+                        px(0.)
+                    })
+                    .left(px(0.))
+                    .right(px(0.))
+                    .bottom(px(0.))
+                    .child(overlay),
+            )
+        })
 }

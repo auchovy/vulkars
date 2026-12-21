@@ -82,6 +82,53 @@ impl Draft {
         self.cursor = cursor.min(count);
     }
 
+    /// 选区锚点；没有选区时与光标重合。
+    pub fn selection_anchor(&self) -> usize {
+        self.anchor
+    }
+
+    /// 双击选中的词范围：连续字母数字、下划线或非 ASCII 字符。
+    pub fn word_range_at(&self, index: usize) -> Range<usize> {
+        let chars: Vec<char> = self.text.chars().collect();
+        if chars.is_empty() {
+            return 0..0;
+        }
+        let index = index.min(chars.len());
+        let probe = if index == chars.len() {
+            index - 1
+        } else {
+            index
+        };
+        if !is_word_char(chars[probe]) {
+            let start = index.min(probe);
+            return start..start + 1;
+        }
+        let mut start = probe;
+        while start > 0 && is_word_char(chars[start - 1]) {
+            start -= 1;
+        }
+        let mut end = probe + 1;
+        while end < chars.len() && is_word_char(chars[end]) {
+            end += 1;
+        }
+        start..end
+    }
+
+    /// 三击选中的整行范围（不含换行符）。
+    pub fn line_range_at(&self, index: usize) -> Range<usize> {
+        let chars: Vec<char> = self.text.chars().collect();
+        let index = index.min(chars.len());
+        let mut start = index;
+        while start > 0 && chars[start - 1] != '\n' {
+            start -= 1;
+        }
+        let mut end = index;
+        while end < chars.len() && chars[end] != '\n' {
+            end += 1;
+        }
+        start..end
+    }
+
     pub fn select_all(&mut self) {
         self.anchor = 0;
         self.cursor = self.char_count();
@@ -199,6 +246,10 @@ impl Draft {
             .position(|ch| ch == '\n')
             .map_or(self.char_count(), |offset| self.cursor + offset)
     }
+}
+
+fn is_word_char(ch: char) -> bool {
+    ch.is_alphanumeric() || ch == '_'
 }
 
 fn normalize_newlines(value: &str) -> String {

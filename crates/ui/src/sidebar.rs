@@ -8,8 +8,8 @@
 //! 数据投影和动作到路由的映射由 app 层负责。
 
 use gpui::{
-    AnyElement, App, BoxShadow, Div, FontWeight, SharedString, Stateful, Window, div, prelude::*,
-    px,
+    AnyElement, App, BoxShadow, Div, FontWeight, Pixels, SharedString, Stateful, Window, div,
+    prelude::*, px,
 };
 
 use crate::icons::{self, Icon};
@@ -84,6 +84,8 @@ pub trait SidebarProjectData {
 
 /// 侧栏视图数据；`projects` 直接借用调用方模型，不复制行。
 pub struct SidebarView<'a, P> {
+    /// 侧栏宽度，由调用方按布局状态给出。
+    pub width: Pixels,
     pub active_rail: Option<RailDestination>,
     pub active_project: Option<usize>,
     pub selected_session: Option<(usize, usize)>,
@@ -101,7 +103,7 @@ where
 {
     div()
         .relative()
-        .w(theme.layout.sidebar_width)
+        .w(view.width)
         .h_full()
         .flex_shrink_0()
         .flex()
@@ -114,7 +116,10 @@ where
         .child(workspace_head(theme))
         .child(scroll_area(theme, view, &on_action))
         .child(footer(theme, view, &on_action))
-        .child(sidebar_edge(theme))
+        // Electron 只在 macOS 的侧栏右缘画发丝分割线，Windows 保持无分割的表面。
+        .when(cfg!(target_os = "macos"), |el| {
+            el.child(sidebar_edge(theme))
+        })
         .into_any_element()
 }
 

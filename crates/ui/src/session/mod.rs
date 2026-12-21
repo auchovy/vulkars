@@ -7,6 +7,7 @@
 //! 请求停靠状态机由 app 层维护并投影成视图。
 
 pub mod header;
+pub mod panel_head;
 pub mod requests;
 pub mod screen;
 pub mod timeline;

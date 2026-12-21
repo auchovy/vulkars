@@ -175,11 +175,13 @@ dependencies = [
  "gpui_platform",
  "platform",
  "protocol",
+ "raw-window-handle",
  "serde",
  "serde_json",
  "terminal",
  "tokio",
  "ui",
+ "windows 0.62.2",
 ]
 
 [[package]]

@@ -52,13 +52,12 @@ pub fn render(
         on_follow,
     );
 
-    div()
+    crate::shell::page::panel()
         .relative()
-        .flex()
-        .flex_col()
-        .w_full()
-        .h_full()
-        .pt(theme.layout.titlebar_views_height)
+        // Windows 的视图标签位于面板头部内，非 Windows 仍为标题栏下溢预留 26px。
+        .when(!cfg!(target_os = "windows"), |el| {
+            el.pt(theme.layout.titlebar_views_height)
+        })
         .child(
             div()
                 .relative()

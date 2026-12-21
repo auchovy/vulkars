@@ -84,6 +84,10 @@ where
         .p(px(8.))
         .overflow_y_scroll()
         .bg(theme.colors.sidebar_bg)
+        // Windows 主区左上角为圆角，贴角的首页项目栏背景同样收圆角。
+        .when(cfg!(target_os = "windows"), |el| {
+            el.rounded_tl(theme.layout.radius_card)
+        })
         .border_r(px(1.))
         .border_color(theme.colors.hairline)
         .child(header(theme, &on_action));

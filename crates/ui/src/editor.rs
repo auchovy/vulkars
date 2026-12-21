@@ -36,12 +36,14 @@ pub struct EditorView<'a> {
 
 /// 没有打开文档时的空态。
 pub fn empty(colors: &EditorColors) -> Div {
-    div()
-        .size_full()
-        .flex()
+    crate::shell::page::panel()
         .items_center()
         .justify_center()
         .bg(colors.background)
+        // Windows 主区左上角为圆角，贴角的编辑区背景同样收圆角。
+        .when(cfg!(target_os = "windows"), |el| {
+            el.rounded_tl(crate::theme::Theme::light().layout.radius_card)
+        })
         .text_color(colors.foreground)
         .text_size(px(13.))
         .child("没有打开的文件")
@@ -54,11 +56,11 @@ pub fn render(
     on_close: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
     let colors = &view.colors;
-    div()
-        .size_full()
-        .flex()
-        .flex_col()
+    crate::shell::page::panel()
         .bg(colors.background)
+        .when(cfg!(target_os = "windows"), |el| {
+            el.rounded_tl(crate::theme::Theme::light().layout.radius_card)
+        })
         .text_color(colors.widget_foreground)
         .font_family(tokens::FONT_FAMILY)
         .text_size(px(12.))

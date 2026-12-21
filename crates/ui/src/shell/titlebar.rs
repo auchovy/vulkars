@@ -65,7 +65,11 @@ pub fn render(
         .child(main_segment(theme, view.streaming, on_restart))
         .child(side_segment(theme))
         .when(windows, |el| {
-            el.child(window_controls(theme, view.maximized))
+            el.child(window_controls(
+                theme,
+                view.maximized,
+                theme.layout.titlebar_height,
+            ))
         })
         .into_any_element()
 }
@@ -238,6 +242,9 @@ pub fn render_session(
     on_toggle_sidebar: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     on_review: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
+    if cfg!(target_os = "windows") {
+        return render_session_windows(theme, view, menu, on_toggle_sidebar);
+    }
     let macos = cfg!(target_os = "macos");
     let (sidebar_head, leading) = if view.sidebar_open {
         (
@@ -279,8 +286,84 @@ pub fn render_session(
         .when_some(sidebar_head, |el, head| el.child(head))
         .child(session_main_segment(theme, view, leading, on_review))
         .when(windows, |el| {
-            el.child(window_controls(theme, view.maximized))
+            el.child(window_controls(
+                theme,
+                view.maximized,
+                theme.layout.titlebar_base_height,
+            ))
         })
+        .into_any_element()
+}
+
+/// Windows 标题栏：40px caption strip 通栏铺 `sidebar_bg`。
+///
+/// 左侧段与侧栏同宽同色，承载侧栏开关与自绘菜单栏；主段在 Windows 上
+/// 只保留空条，侧栏折叠时在左端显示开关与菜单栏。会话的标题、工作区
+/// 徽章与视图标签已下移到工作区面板头部，系统按钮仍由 `window_controls`
+/// 覆盖在右上角 138px 区域。
+fn render_session_windows(
+    theme: &Theme,
+    view: &SessionTitlebarView<'_>,
+    menu: Option<AnyElement>,
+    on_toggle_sidebar: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    let (left, main_leading) = if view.sidebar_open {
+        let head = div()
+            .relative()
+            .w(view.sidebar_width)
+            .h(theme.layout.titlebar_base_height)
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .overflow_hidden()
+            // Electron Windows 标题栏左段的前导留白 6px。
+            .pl(px(6.))
+            .pr(px(8.))
+            .bg(theme.colors.sidebar_bg)
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
+            .child(sidebar_toggle_button(theme, on_toggle_sidebar))
+            .when_some(menu, |el, menu| el.child(menu));
+        (Some(head), None)
+    } else {
+        let controls = div()
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .child(sidebar_toggle_button(theme, on_toggle_sidebar))
+            .when_some(menu, |el, menu| el.child(menu));
+        (None, Some(controls))
+    };
+    div()
+        .relative()
+        .w_full()
+        .h(theme.layout.titlebar_base_height)
+        .flex_shrink_0()
+        .flex()
+        .flex_row()
+        .items_center()
+        .window_control_area(WindowControlArea::Drag)
+        .when_some(left, |el, left| el.child(left))
+        .child(
+            div()
+                .relative()
+                .flex_1()
+                .min_w(px(0.))
+                .h(theme.layout.titlebar_base_height)
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .when(!view.sidebar_open, |el| el.pl(px(6.)))
+                .bg(theme.colors.sidebar_bg)
+                .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
+                .when_some(main_leading, |el, leading| el.child(leading)),
+        )
+        .child(window_controls(
+            theme,
+            view.maximized,
+            theme.layout.titlebar_base_height,
+        ))
         .into_any_element()
 }
 
@@ -419,7 +502,7 @@ fn session_main_segment(
         )
 }
 
-fn history_button(theme: &Theme, icon: Icon) -> Div {
+pub(crate) fn history_button(theme: &Theme, icon: Icon) -> Div {
     div()
         .size(px(28.))
         .flex_shrink_0()
@@ -431,12 +514,12 @@ fn history_button(theme: &Theme, icon: Icon) -> Div {
         .child(icon.view(14., theme.colors.icon_secondary))
 }
 
-fn review_button(
+pub(crate) fn review_button(
     theme: &Theme,
     on_review: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     div()
-        .id("titlebar-restart")
+        .id("review-toggle")
         .size(px(28.))
         .flex_shrink_0()
         .rounded(px(8.))
@@ -454,7 +537,7 @@ fn review_button(
 }
 
 /// Windows 系统标题栏按钮：不绑定点击事件，命中测试交给平台原生处理。
-fn window_controls(theme: &Theme, maximized: bool) -> Div {
+fn window_controls(theme: &Theme, maximized: bool, height: Pixels) -> Div {
     let maximize_icon = if maximized {
         Icon::WindowRestore
     } else {
@@ -464,7 +547,7 @@ fn window_controls(theme: &Theme, maximized: bool) -> Div {
         .absolute()
         .top(px(0.))
         .right(px(0.))
-        .h(theme.layout.titlebar_height)
+        .h(height)
         .flex()
         .flex_row()
         .child(window_control_button(
@@ -509,7 +592,7 @@ fn window_control_button(
         .child(icon.view(WINDOW_CONTROL_ICON, theme.colors.icon_primary))
 }
 
-fn workspace_badge(theme: &Theme, workspace: &str, branch: Option<&str>) -> Div {
+pub(crate) fn workspace_badge(theme: &Theme, workspace: &str, branch: Option<&str>) -> Div {
     div()
         .h(px(22.))
         .max_w(px(360.))
@@ -546,7 +629,7 @@ fn workspace_badge(theme: &Theme, workspace: &str, branch: Option<&str>) -> Div 
         })
 }
 
-fn session_tab(theme: &Theme, label: &'static str, active: bool) -> Div {
+pub(crate) fn session_tab(theme: &Theme, label: &'static str, active: bool) -> Div {
     div()
         .relative()
         .h_full()
