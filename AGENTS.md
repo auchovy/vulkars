@@ -1,5 +1,21 @@
 # AGENTS.md
 
+## 模块边界
+
+### UI 模块（`crates/ui`）
+
+- `crates/ui` 是设计系统层，只放通用样式、主题 token、图标和可复用的基础控件与组件（如 `theme`、`icons`、`widgets`）。
+- 多个业务模块共用的 UI 组件抽到 `crates/ui` 复用，不要在业务模块里各写一套。
+- 业务页面及其布局不属于 `crates/ui`：定时任务、inbox、知识库、设置、会话、shell 布局等页面放在各自的业务模块（如 `app/src/<domain>`），用 `ui` 的通用组件组合实现。
+- 禁止在 `crates/ui` 下新增或扩展业务页面目录。
+- 业务模块不要直接写色值、尺寸等样式常量，也不要在 `ui` 之外直接编写通用控件。
+
+## 测试用例
+
+**严禁编写任何测试代码，一行都不要有！所有测试启动真实客户端验证！**
+
+> *傻逼 Rust 缓存编译内容动辄几十GB以上。惹毛了我将用 Rust 重写 Rust！*
+
 ## 代码风格
 
 本节抽取自 Linux 内核代码风格（<https://www.kernel.org/doc/html/v4.13/translations/zh_CN/coding-style.html>），只保留适用于本 Rust 工作区的部分；排版以 `cargo fmt` 与 Rust 官方约定为准，内核里针对 C 的规则（制表符缩进、typedef、宏、Kconfig、内联汇编等）不适用。
