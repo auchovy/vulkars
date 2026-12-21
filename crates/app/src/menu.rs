@@ -1,0 +1,223 @@
+//! 桌面菜单安装与动作分发（对应 `shell/commands/desktop-menu.ts` 与
+//! `main/native/menu.ts`）。
+//!
+//! macOS 使用 GPUI 的原生菜单栏，Windows 等平台在标题栏自绘，但两者共用同一份
+//! [`platform::menu`] 数据与 [`MenuAction`] 分发路径。
+
+use gpui::{Action, App, Context, KeyBinding, Menu, MenuItem, OsAction, Window};
+
+use platform::menu::{self, Entry, Platform, Role};
+
+/// 菜单项被选中或按下快捷键时派发的动作；`id` 对应菜单条目的键。
+#[derive(Clone, PartialEq, Eq, Action)]
+#[action(namespace = menu, no_json)]
+pub struct MenuAction {
+    pub id: &'static str,
+}
+
+/// 安装平台菜单与快捷键。macOS 先注册快捷键再设置原生菜单，因为菜单项的
+/// 快捷键文本由 keymap 反查得到。
+pub fn install(cx: &mut App) {
+    let host = Platform::host();
+    let mut bindings = menu::visible_menus(host)
+        .flat_map(|definition| definition.items)
+        .filter_map(|entry| match entry {
+            Entry::Item(item) => item
+                .accelerator(host)
+                // Windows 的编辑快捷键交给焦点编辑器处理，避免覆盖文本框行为。
+                .filter(|_| host != Platform::Windows || !item.key.starts_with("edit."))
+                .map(|keystroke| KeyBinding::new(keystroke, MenuAction { id: item.key }, None)),
+            Entry::Separator => None,
+        })
+        .collect::<Vec<_>>();
+    bindings.push(KeyBinding::new(
+        "ctrl-shift-`",
+        MenuAction { id: "terminal.new" },
+        None,
+    ));
+    // macOS 上 Shift+` 的按键字符是 `~`，且 GPUI 会清除 shift 修饰位。
+    bindings.push(KeyBinding::new(
+        "ctrl-~",
+        MenuAction { id: "terminal.new" },
+        None,
+    ));
+    if host == Platform::Windows {
+        bindings.push(KeyBinding::new(
+            "ctrl-`",
+            MenuAction {
+                id: "terminal.toggle",
+            },
+            None,
+        ));
+    }
+    // 菜单数据里还没有 file.save 条目，先注册保存快捷键。
+    bindings.push(KeyBinding::new(
+        if host == Platform::Macos {
+            "cmd-s"
+        } else {
+            "ctrl-s"
+        },
+        MenuAction { id: "file.save" },
+        None,
+    ));
+    // 侧栏与右侧面板折叠快捷键，与命令注册表里的 keybind 一致。
+    bindings.push(KeyBinding::new(
+        if host == Platform::Macos {
+            "cmd-shift-b"
+        } else {
+            "ctrl-shift-b"
+        },
+        MenuAction {
+            id: "sidebar.toggle",
+        },
+        None,
+    ));
+    bindings.push(KeyBinding::new(
+        if host == Platform::Macos {
+            "cmd-shift-r"
+        } else {
+            "ctrl-shift-r"
+        },
+        MenuAction {
+            id: "review.toggle",
+        },
+        None,
+    ));
+    cx.bind_keys(bindings);
+
+    if host == Platform::Macos {
+        let menus = menu::visible_menus(host).map(build_menu);
+        cx.set_menus(menus);
+    }
+
+    cx.on_action::<MenuAction>(perform);
+}
+
+fn build_menu(definition: &'static menu::Menu) -> Menu {
+    Menu::new(definition.label).items(definition.items.iter().map(build_item))
+}
+
+fn build_item(entry: &'static Entry) -> MenuItem {
+    match entry {
+        Entry::Separator => MenuItem::separator(),
+        Entry::Item(item) => {
+            let action = MenuAction { id: item.key };
+            match item.role.and_then(os_action) {
+                Some(os_action) => MenuItem::os_action(item.label, action, os_action),
+                None => MenuItem::action(item.label, action),
+            }
+        }
+    }
+}
+
+fn os_action(role: Role) -> Option<OsAction> {
+    match role {
+        Role::Undo => Some(OsAction::Undo),
+        Role::Redo => Some(OsAction::Redo),
+        Role::Cut => Some(OsAction::Cut),
+        Role::Copy => Some(OsAction::Copy),
+        Role::Paste => Some(OsAction::Paste),
+        Role::SelectAll => Some(OsAction::SelectAll),
+        _ => None,
+    }
+}
+
+fn perform(action: &MenuAction, cx: &mut App) {
+    // 终端快捷键动作不一定出现在菜单数据里，先于菜单项查找分发。
+    match action.id {
+        "file.open" => {
+            with_active_root(cx, |app, window, cx| app.open_file_dialog(window, cx));
+            cx.stop_propagation();
+            return;
+        }
+        "file.save" => {
+            with_active_root(cx, |app, _, cx| app.save_editor(cx));
+            cx.stop_propagation();
+            return;
+        }
+        "settings.open" => {
+            with_active_root(cx, |app, _, cx| app.open_settings(cx));
+            cx.stop_propagation();
+            return;
+        }
+        "terminal.toggle" => {
+            with_active_root(cx, |app, window, cx| {
+                app.toggle_terminal(window, cx);
+            });
+            cx.stop_propagation();
+            return;
+        }
+        "terminal.new" => {
+            with_active_root(cx, |app, window, cx| {
+                app.new_terminal(window, cx);
+            });
+            cx.stop_propagation();
+            return;
+        }
+        "terminal.clear" => {
+            with_active_root(cx, |app, _, cx| app.clear_terminal(cx));
+            cx.stop_propagation();
+            return;
+        }
+        "sidebar.toggle" => {
+            with_active_root(cx, |app, _, cx| app.toggle_sidebar(cx));
+            cx.stop_propagation();
+            return;
+        }
+        "review.toggle" => {
+            with_active_root(cx, |app, _, cx| app.toggle_side_panel(cx));
+            cx.stop_propagation();
+            return;
+        }
+        _ => {}
+    }
+    let Some(item) = menu::find(action.id) else {
+        return;
+    };
+    if let Some(href) = item.href {
+        cx.open_url(href);
+        return;
+    }
+    match action.id {
+        "app.relaunch" => cx.restart(),
+        "app.hide" => cx.hide(),
+        "app.hideOthers" => cx.hide_other_apps(),
+        "app.unhide" => cx.unhide_other_apps(),
+        "app.quit" => cx.quit(),
+        "window.new" => crate::root::open_window(cx),
+        "window.close" => with_active_window(cx, |window| window.remove_window()),
+        "window.minimize" => with_active_window(cx, |window| window.minimize_window()),
+        "window.toggleMaximize" => with_active_window(cx, |window| {
+            if !window.is_maximized() {
+                window.zoom_window();
+            }
+        }),
+        "view.toggleFullscreen" => with_active_window(cx, |window| window.toggle_fullscreen()),
+        _ => {}
+    }
+}
+
+fn with_active_window(cx: &mut App, run: impl FnOnce(&mut Window)) {
+    let Some(handle) = cx.active_window() else {
+        return;
+    };
+    let _ = handle.update(cx, |_, window, _| run(window));
+}
+
+fn with_active_root(
+    cx: &mut App,
+    run: impl FnOnce(&mut crate::root::VulkarsApp, &mut Window, &mut Context<crate::root::VulkarsApp>)
+    + 'static,
+) {
+    let Some(handle) = cx.active_window() else {
+        return;
+    };
+    let Some(handle) = handle.downcast::<crate::root::VulkarsApp>() else {
+        return;
+    };
+    // 菜单动作派发时窗口正被 update_window_erased 借出，立即更新根视图会命中
+    // "window not found"；推迟到本轮效果结束、窗口归还后再更新。
+    cx.defer(move |cx| {
+        let _ = handle.update(cx, |app, window, cx| run(app, window, cx));
+    });
+}

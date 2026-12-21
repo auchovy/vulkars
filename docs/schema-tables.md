@@ -1,0 +1,45 @@
+# SQLite 数据表
+
+来源：`packages/core/src/database/schema.gen.ts`。共 41 张表、33 个索引；迁移版本见 `packages/core/src/database/migration.gen.ts`。
+
+- `account_state` — id:integer, active_account_id:text, active_org_id:text
+- `account` — id:text, email:text, url:text, access_token:text, refresh_token:text, token_expiry:integer, time_created:integer, time_updated:integer
+- `control_account` — email:text, url:text, access_token:text, refresh_token:text, token_expiry:integer, active:integer, time_created:integer, time_updated:integer
+- `credential` — id:text, integration_id:text, label:text, value:text, connector_id:text, method_id:text, active:integer, time_created:integer, time_updated:integer
+- `event_sequence` — aggregate_id:text, seq:integer, owner_id:text
+- `event` — id:text, aggregate_id:text, seq:integer, created:integer, type:text, data:text
+- `job` — notification_id:text, id:text, session_id:text, child_session_id:text, kind:text, title:text, status:text, output:text, error:text, recovery:text, time_created:integer, time_updated:integer
+- `knowledge_chunk` — id:integer, library_id:text, path:text, ordinal:integer, text:text, embedding:blob, embed_version:text
+- `knowledge_discard` — library_id:text, reason:text, path:text, name:text, matched:text, time_created:integer, time_updated:integer
+- `knowledge_document` — library_id:text, path:text, name:text, kind:text, size:integer, hash:text, signature:text, length:integer, root:text, source:text, label:text, folder:text, favorite:integer, opened_at:integer, deleted_at:integer, flag_reason:text, time_created:integer, time_updated:integer
+- `knowledge_document_text` — library_id:text, path:text, text:text, time_created:integer, time_updated:integer
+- `knowledge_folder` — library_id:text, path:text, time_created:integer, time_updated:integer
+- `knowledge_library` — id:text, name:text, description:text, status:text, document_count:integer, chunk_count:integer, indexed_at:integer, favorite:integer, opened_at:integer, stat_scanned:integer, stat_kept:integer, stat_duplicates:integer, stat_similar:integer, stat_skipped:integer, time_created:integer, time_updated:integer
+- `knowledge_source` — library_id:text, path:text, time_created:integer, time_updated:integer
+- `project_knowledge` — project_id:text, library_id:text, time_created:integer
+- `kv` — key:text, value:text, time_created:integer, time_updated:integer
+- `memory_log` — seq:integer, session_id:text, scope:text, query:text, mode:text, channels:text, trigger_hits:text, vector_hits:text, lexical_hits:text, injected:text, skipped:text, injected_chars:integer, time_created:integer
+- `memory_source` — memory_id:text, kind:text, ref:text
+- `memory` — id:text, version:integer, scope:text, type:text, status:text, text:text, tags:text, tokens:text, text_hash:text, embedding:blob, embed_version:text, superseded_by:text, time_created:integer, time_updated:integer
+- `memory_token` — token:text, memory_id:text, scope:text
+- `memory_trigger` — text:text, memory_id:text
+- `permission` — id:text, project_id:text, action:text, resource:text, time_created:integer, time_updated:integer
+- `project_directory` — project_id:text, directory:text, type:text, strategy:text, time_created:integer
+- `project` — id:text, worktree:text, vcs:text, name:text, icon_url:text, icon_url_override:text, icon_color:text, time_created:integer, time_updated:integer, time_initialized:integer, time_active:integer, time_archived:integer, time_trashed:integer, sandboxes:text, commands:text, prompt:text
+- `schedule` — id:text, session_id:text, name:text, action:text, check:text, when:text, tz:text, status:text, next_due_at:integer, ends_at:integer, remaining_runs:integer, run_count:integer, checks:integer, failures:integer, last_fired_at:integer, last_message_id:text, last_outcome:text, retry_at:integer, state:text, time_created:integer, time_updated:integer
+- `blob_ref` — session_id:text, message_id:text, hash:text, seq:integer
+- `blob` — hash:text, mime:text, bytes:integer, width:integer, height:integer, data:blob, time_created:integer
+- `context_delivery` — session_id:text, entry:text, text_hash:text, epoch:integer, time_created:integer, time_updated:integer
+- `context_lineage` — session_id:text, epoch:integer, prefix_version:integer, parent_version:integer, bump_reason:text, time_created:integer, time_updated:integer
+- `context_snapshot` — session_id:text, epoch:integer, prefix_version:integer, parent_version:integer, bump_reason:text, baseline_epoch:integer, agent_id:text, model_id:text, pending_advance:integer, parts:text, tools:text, baseline:text
+- `instruction_blob` — hash:text, value:text
+- `instruction_entry` — session_id:text, key:text, value:text, removed:integer, time_created:integer, time_updated:integer
+- `instruction_state` — session_id:text, epoch_start:integer, through_seq:integer, initial_values:text, current_values:text, notified_values:text, notice_seq:text
+- `mcp_instruction` — session_id:text, server:text, time_created:integer, time_updated:integer
+- `session_inbox` — id:text, session_id:text, type:text, payload:text, delivery:text, enqueued_seq:integer, time_created:integer
+- `session_message` — id:text, session_id:text, type:text, seq:integer, time_created:integer, time_updated:integer, data:text
+- `session_part` — message_id:text, session_id:text, ordinal:integer, type:text, call_id:text, time_created:integer, time_updated:integer, data:text
+- `session` — id:text, project_id:text, workspace_id:text, parent_id:text, subagent:integer, fork_session_id:text, fork_boundary:text, slug:text, directory:text, path:text, title:text, version:text, share_url:text, summary_additions:integer, summary_deletions:integer, summary_files:integer, summary_diffs:text, metadata:text, cost:real, tokens_input:integer, tokens_output:integer, tokens_reasoning:integer, tokens_cache_read:integer, tokens_cache_write:integer, stat_turns:integer, stat_steps:integer, stat_model_time:integer, stat_tool_time:integer, stat_output_tokens:integer, stat_context_tokens:integer, revert:text, permission:text, prompt:text, agent:text, model:text, time_created:integer, time_updated:integer, time_busy:integer, time_idle:integer, time_viewed:integer, idle_outcome:text, time_compacting:integer, time_archived:integer, time_trashed:integer, time_pinned:integer, time_suspended:integer, resume_attempts:integer
+- `session_turn_diff` — session_id:text, from_message_id:text, time_created:integer, time_updated:integer, data:text
+- `workspace` — id:text, provider:text, binding:text, created_at:integer, last_used_at:integer
+- `worktree` — project_id:text, directory:text, strategy:text, time_created:integer

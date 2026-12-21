@@ -1,0 +1,11 @@
+//! 应用外壳布局：标题栏、左侧导航与右侧面板（对应 `packages/app/src/shell`）。
+
+pub mod commands;
+pub mod errors;
+pub mod layout;
+pub mod menu_bar;
+pub mod notifications;
+pub mod side_panel;
+pub mod sidebar;
+pub mod tabs;
+pub mod titlebar;

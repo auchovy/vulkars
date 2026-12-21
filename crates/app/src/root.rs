@@ -1,0 +1,939 @@
+//! 应用根视图：三栏壳层 + 会话页 + 输入区，经 `runtime::backend` 连接 `server`。
+
+use std::path::PathBuf;
+
+use gpui::{
+    AnyElement, App, Bounds, ClickEvent, ClipboardItem, Context, Entity, Render, Subscription,
+    TitlebarOptions, Window, WindowBounds, WindowOptions, point, prelude::*, px, size,
+};
+use protocol::event::Event;
+use protocol::id::SessionId;
+use protocol::model::ModelRef;
+use protocol::permission::PermissionReply;
+use protocol::session::SessionInfo;
+use tokio::sync::mpsc;
+use ui::shell::root::{ShellBanner, ShellView};
+use ui::theme::Theme;
+
+use crate::composer;
+use crate::editor;
+use crate::explore;
+use crate::inbox;
+use crate::knowledge;
+use crate::navigation::{Navigation, Route};
+use crate::new_session;
+use crate::plugin;
+use crate::runtime::backend::{self, Backend, BackendCommand, BackendEvent};
+use crate::scheduled;
+use crate::servers;
+use crate::servers::connect::{ServerConnectEffect, ServerConnectError, ServerConnectEvent};
+use crate::session::commands::CommandId;
+use crate::session::requests::AutoApproveEffect;
+use crate::session::{self, Outgoing};
+use crate::settings::{self, SettingsCommand};
+use crate::shell::layout::LayoutState;
+use crate::shell::menu_bar::MenuBar;
+use crate::shell::side_panel::SidePanel;
+use crate::shell::{sidebar, titlebar};
+use crate::terminal;
+
+enum Connection {
+    Connecting,
+    Connected,
+    Disconnected(String),
+}
+
+pub struct VulkarsApp {
+    menu_bar: Entity<MenuBar>,
+    navigation: Entity<Navigation>,
+    sidebar: Entity<sidebar::Sidebar>,
+    side_panel: Entity<SidePanel>,
+    session: Entity<session::Screen>,
+    composer: Entity<composer::Screen>,
+    new_session: Entity<new_session::Screen>,
+    inbox: Entity<inbox::Screen>,
+    scheduled: Entity<scheduled::Screen>,
+    explore: Entity<explore::Screen>,
+    knowledge: Entity<knowledge::Screen>,
+    connect: Entity<servers::ConnectScreen>,
+    plugin: Entity<plugin::Screen>,
+    settings: Entity<settings::Screen>,
+    editor: Entity<editor::Screen>,
+    layout: LayoutState,
+    terminal: Entity<terminal::Screen>,
+    backend: Backend,
+    connection: Connection,
+    current_session: Option<SessionId>,
+    pending_prompt: Option<String>,
+    creating: bool,
+    /// 最近一次观察到的输入区提交状态，用于识别用户点击中止按钮。
+    composer_submission: composer::SubmissionState,
+    error: Option<String>,
+    /// 最近一个非设置路由；设置弹窗关闭后恢复到该页面。
+    last_route: Route,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl VulkarsApp {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let (backend, events) = backend::start(backend::server_url());
+        let navigation = cx.new(|_| Navigation::new());
+        let sidebar_navigation = navigation.clone();
+        let sidebar = cx.new(|cx| sidebar::Sidebar::new(sidebar_navigation, cx));
+        let session_navigation = navigation.clone();
+        let session = cx.new(|cx| session::Screen::new(cx, session_navigation));
+        let composer_navigation = navigation.clone();
+        let composer = cx.new(|cx| composer::Screen::new(cx, composer_navigation));
+        let settings_navigation = navigation.clone();
+        let settings = cx.new(|cx| settings::Screen::new(cx, settings_navigation));
+        let new_session_navigation = navigation.clone();
+        let new_session = cx.new(|cx| new_session::Screen::new(cx, new_session_navigation));
+        let inbox_navigation = navigation.clone();
+        let inbox = cx.new(|cx| inbox::Screen::new(cx, inbox_navigation));
+        let scheduled_navigation = navigation.clone();
+        let scheduled = cx.new(|cx| scheduled::Screen::new(cx, scheduled_navigation));
+        let explore_navigation = navigation.clone();
+        let explore = cx.new(|cx| explore::Screen::new(cx, explore_navigation));
+        let knowledge_navigation = navigation.clone();
+        let knowledge = cx.new(|cx| knowledge::Screen::new(cx, knowledge_navigation));
+        let connect_navigation = navigation.clone();
+        let connect = cx.new(|cx| servers::ConnectScreen::new(cx, connect_navigation));
+        let plugin_navigation = navigation.clone();
+        let plugin = cx.new(|cx| plugin::Screen::new(cx, plugin_navigation));
+        let terminal = cx.new(terminal::Screen::new);
+        let editor = cx.new(editor::Screen::new);
+        let side_panel = cx.new(|_| SidePanel::new());
+        let mut layout = LayoutState::default();
+        // 壳层尚无独立外观偏好；沿用现有界面初始左右栏可见，
+        // 再通过标题栏按钮与快捷键折叠。
+        layout.set_sidebar_opened(true);
+        layout.set_panel_opened(true);
+
+        let mut app = Self {
+            menu_bar: cx.new(|_| MenuBar::new()),
+            navigation,
+            sidebar,
+            side_panel,
+            session,
+            composer,
+            new_session,
+            inbox,
+            scheduled,
+            explore,
+            knowledge,
+            connect,
+            plugin,
+            settings,
+            editor,
+            layout,
+            terminal,
+            backend,
+            connection: Connection::Connecting,
+            current_session: None,
+            pending_prompt: None,
+            creating: false,
+            composer_submission: composer::SubmissionState::Idle,
+            error: None,
+            last_route: Route::Home,
+            _subscriptions: Vec::new(),
+        };
+        app.seed_screen_data(cx);
+        app.subscribe(cx);
+        app.pump(events, cx);
+        app
+    }
+
+    fn subscribe(&mut self, cx: &mut Context<Self>) {
+        let composer = cx.observe(&self.composer, |this, composer, cx| {
+            let (submitted, model, submission) = composer.update(cx, |composer, _| {
+                (
+                    composer.take_submitted(),
+                    composer.take_model_request(),
+                    composer.submission,
+                )
+            });
+            let previous = this.composer_submission;
+            this.composer_submission = submission;
+            for text in submitted {
+                this.submit_prompt(text, cx);
+            }
+            if let Some(model) = model {
+                this.select_model(model, cx);
+            }
+            // 用户点击停止时输入区从流式/排队回到空闲；服务端仍在跑这一轮，
+            // 发出取消请求。所有程序性结束流与路由重置都会先同步 composer_submission，
+            // 所以这里只会是用户中止。
+            if matches!(
+                previous,
+                composer::SubmissionState::Streaming | composer::SubmissionState::Queued
+            ) && submission == composer::SubmissionState::Idle
+            {
+                if let Some(session_id) = &this.current_session {
+                    this.backend.send(BackendCommand::CancelTurn {
+                        session_id: session_id.clone(),
+                    });
+                }
+            }
+        });
+        let session = cx.observe(&self.session, |this, session, cx| {
+            let outgoing = session.update(cx, |screen, _| screen.drain_outgoing());
+            this.dispatch_outgoing(outgoing, cx);
+        });
+        let side_panel = cx.observe(&self.side_panel, |this, side_panel, cx| {
+            if side_panel.update(cx, |panel, _| panel.take_toggle_requested()) {
+                this.toggle_side_panel(cx);
+            }
+        });
+        let connect = cx.observe(&self.connect, |this, connect, cx| {
+            let effects = connect.update(cx, |screen, _| screen.take_effects());
+            if !effects.is_empty() {
+                this.handle_connect_effects(effects, cx);
+            }
+        });
+        let scheduled = cx.observe(&self.scheduled, |this, scheduled, cx| {
+            let rejected = scheduled.update(cx, |screen, cx| {
+                if screen.pending_create.take().is_some() {
+                    screen.finish_create(None, cx);
+                    true
+                } else {
+                    false
+                }
+            });
+            if rejected {
+                this.error = Some("定时任务命令尚未接入后端".to_owned());
+                cx.notify();
+            }
+        });
+        let navigation = cx.observe(&self.navigation, |this, navigation, cx| {
+            let route = navigation.read(cx).route().clone();
+            if !matches!(route, Route::Settings { .. }) {
+                let previous = std::mem::replace(&mut this.last_route, route.clone());
+                this.sync_route(previous, route, cx);
+            }
+            cx.notify();
+        });
+        let settings = cx.observe(&self.settings, |this, settings, cx| {
+            if settings.update(cx, |screen, _| screen.take_close_requested()) {
+                this.close_settings(cx);
+            }
+            let commands = settings.update(cx, |screen, _| screen.take_commands());
+            if !commands.is_empty() {
+                this.error = None;
+            }
+            for command in commands {
+                match command {
+                    SettingsCommand::UpdateConfig(patch) => {
+                        this.backend.send(BackendCommand::UpdateConfig { patch });
+                    }
+                    SettingsCommand::CreateCredential(input) => {
+                        this.backend
+                            .send(BackendCommand::CreateCredential { input });
+                    }
+                    SettingsCommand::ActivateCredential(id) => {
+                        this.backend.send(BackendCommand::ActivateCredential { id });
+                    }
+                    SettingsCommand::DeleteCredential(id) => {
+                        this.backend.send(BackendCommand::DeleteCredential { id });
+                    }
+                }
+            }
+        });
+        let editor = cx.observe(&self.editor, |_, editor, cx| {
+            if editor.update(cx, |screen, _| screen.take_close_requested()) {
+                editor.update(cx, |screen, cx| screen.close(cx));
+            }
+            cx.notify();
+        });
+        self._subscriptions = vec![
+            composer, session, side_panel, connect, scheduled, navigation, settings, editor,
+        ];
+    }
+
+    fn seed_screen_data(&mut self, cx: &mut Context<Self>) {
+        self.set_new_session_projects(cx);
+        let (name, directory) = working_project();
+        self.scheduled.update(cx, |screen, cx| {
+            screen.set_tasks(Vec::new(), cx);
+            screen.set_projects(vec![scheduled::model::ProjectOption { directory, name }]);
+            cx.notify();
+        });
+        self.knowledge
+            .update(cx, |screen, cx| screen.set_libraries(Vec::new(), cx));
+    }
+
+    fn set_new_session_projects(&mut self, cx: &mut Context<Self>) {
+        let (name, directory) = working_project();
+        self.new_session.update(cx, |screen, cx| {
+            screen.set_projects(vec![new_session::ProjectOption { name, directory }], cx);
+        });
+    }
+
+    fn pump(&mut self, mut events: mpsc::UnboundedReceiver<BackendEvent>, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            while let Some(event) = events.recv().await {
+                if this
+                    .update(cx, |app, cx| app.handle_event(event, cx))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn handle_event(&mut self, event: BackendEvent, cx: &mut Context<Self>) {
+        match event {
+            BackendEvent::Connecting => {
+                self.connection = Connection::Connecting;
+                self.error = None;
+                cx.notify();
+            }
+            BackendEvent::Connected { .. } => {
+                self.connection = Connection::Connected;
+                self.error = None;
+                self.set_new_session_projects(cx);
+                self.backend.send(BackendCommand::ListSessions);
+                self.backend.send(BackendCommand::ListModels);
+                self.backend.send(BackendCommand::LoadConfig);
+                self.backend.send(BackendCommand::ListProviders);
+                self.backend.send(BackendCommand::ListCredentials);
+                if let Some(current) = &self.current_session {
+                    // 重连后重新同步当前会话，补齐断线期间遗漏的事件。
+                    self.backend.send(BackendCommand::LoadSession {
+                        session_id: current.clone(),
+                    });
+                }
+                cx.notify();
+            }
+            BackendEvent::Disconnected { error } => {
+                self.connection = Connection::Disconnected(error);
+                cx.notify();
+            }
+            BackendEvent::Sessions { sessions } => {
+                self.set_sidebar_sessions(sessions, cx);
+            }
+            BackendEvent::Models { models, default } => {
+                self.settings.update(cx, |screen, cx| {
+                    screen.set_models(models.clone(), default.clone(), cx);
+                });
+                self.composer.update(cx, |composer, cx| {
+                    composer.set_models(models, default, cx);
+                });
+            }
+            BackendEvent::SessionCreated { session } => {
+                self.creating = false;
+                self.open_session(session.id, cx);
+                self.backend.send(BackendCommand::ListSessions);
+            }
+            BackendEvent::Snapshot { snapshot } => {
+                let session_id = snapshot.session.id.clone();
+                if self.current_session.as_ref() != Some(&session_id) {
+                    return;
+                }
+                self.session.update(cx, |screen, cx| {
+                    screen.load_snapshot(&snapshot);
+                    cx.notify();
+                });
+                self.error = None;
+                // 快照替换了会话，上一份流式/排队状态不再可信；程序性回到空闲。
+                if matches!(
+                    self.composer.read(cx).submission,
+                    composer::SubmissionState::Streaming | composer::SubmissionState::Queued
+                ) {
+                    self.composer_submission = composer::SubmissionState::Idle;
+                    self.composer.update(cx, |composer, cx| composer.stop(cx));
+                }
+                if let Some(text) = self.pending_prompt.take() {
+                    // 重试路径可能在失败时已把输入区恢复为空闲，发送提示词前重新置为提交中。
+                    if self.composer.read(cx).submission == composer::SubmissionState::Idle {
+                        self.composer_submission = composer::SubmissionState::Submitting;
+                        self.composer.update(cx, |composer, cx| {
+                            composer.submission = composer::SubmissionState::Submitting;
+                            cx.notify();
+                        });
+                    }
+                    self.backend
+                        .send(BackendCommand::SubmitPrompt { session_id, text });
+                }
+                cx.notify();
+            }
+            BackendEvent::PromptAccepted { session_id } => {
+                if self.current_session.as_ref() != Some(&session_id) {
+                    return;
+                }
+                self.error = None;
+                self.composer_submission = self.composer.read(cx).submission.on_accepted();
+                self.composer
+                    .update(cx, |composer, cx| composer.accept_submission(cx));
+            }
+            BackendEvent::ModelSwitched { session_id, model } => {
+                if self.current_session.as_ref() == Some(&session_id) {
+                    self.composer.update(cx, |composer, cx| {
+                        composer.apply_model(&model, cx);
+                    });
+                }
+            }
+            BackendEvent::Memory { memory } => {
+                self.settings
+                    .update(cx, |screen, cx| screen.set_memory(memory, cx));
+                cx.notify();
+            }
+            BackendEvent::Providers { providers } => {
+                self.settings
+                    .update(cx, |screen, cx| screen.set_providers(providers, cx));
+                cx.notify();
+            }
+            BackendEvent::Credentials { credentials } => {
+                self.settings
+                    .update(cx, |screen, cx| screen.set_credentials(credentials, cx));
+                cx.notify();
+            }
+            BackendEvent::Event(event) => self.apply_event(event, cx),
+            BackendEvent::Failed { message } => {
+                if self.creating {
+                    self.creating = false;
+                    self.pending_prompt = None;
+                }
+                self.error = Some(message);
+                // 提交失败时把输入区从“提交中”恢复，避免一直卡住；先同步观察值，
+                // 防止程序性恢复被输入区观察器误判为用户点击停止。
+                if self.composer.read(cx).submission == composer::SubmissionState::Submitting {
+                    self.composer_submission = composer::SubmissionState::Idle;
+                    self.composer.update(cx, |composer, cx| composer.stop(cx));
+                }
+                cx.notify();
+            }
+        }
+    }
+
+    fn apply_event(&mut self, event: Event, cx: &mut Context<Self>) {
+        let ended = match &event {
+            Event::TurnCompleted { session_id, .. }
+            | Event::TurnFailed { session_id, .. }
+            | Event::TurnCancelled { session_id, .. }
+            | Event::ExecutionSucceeded { session_id }
+            | Event::ExecutionFailed { session_id, .. }
+            | Event::ExecutionInterrupted { session_id, .. } => Some(session_id.clone()),
+            _ => None,
+        };
+        let outgoing = self.session.update(cx, |screen, cx| {
+            screen.push_event(&event);
+            cx.notify();
+            screen.drain_outgoing()
+        });
+        self.dispatch_outgoing(outgoing, cx);
+        if ended.as_ref().is_some() && ended == self.current_session {
+            self.composer_submission = self.composer.read(cx).submission.on_stream_finished();
+            self.composer.update(cx, |composer, cx| {
+                composer.finish_stream(cx);
+            });
+        }
+        if matches!(&event, Event::ModelUpdated {}) {
+            self.backend.send(BackendCommand::ListModels);
+        }
+    }
+
+    fn ensure_session(&mut self, cx: &mut Context<Self>) {
+        if self.current_session.is_some() || self.creating {
+            return;
+        }
+        self.creating = true;
+        let model = self.composer.read(cx).selected_model();
+        self.backend
+            .send(BackendCommand::CreateSession { title: None, model });
+    }
+
+    fn open_session(&mut self, session_id: SessionId, cx: &mut Context<Self>) {
+        let server = backend::server_url();
+        let route_id = session_id.as_str().to_owned();
+        self.current_session = Some(session_id.clone());
+        self.navigation.update(cx, |navigation, cx| {
+            navigation.navigate(
+                Route::Session {
+                    server,
+                    session_id: route_id,
+                },
+                cx,
+            );
+        });
+        self.backend
+            .send(BackendCommand::LoadSession { session_id });
+        cx.notify();
+    }
+
+    /// 侧栏等导航入口改变路由后，把会话状态与路由对齐。
+    ///
+    /// 新会话页与会话页共用同一个输入区；只有从一个不同域的路由进入
+    /// Home/NewSession 时才清空草稿，避免 Home 与 NewSession 之间切换或
+    /// 设置弹窗关闭时丢掉正在输入的内容。
+    fn sync_route(&mut self, previous: Route, route: Route, cx: &mut Context<Self>) {
+        match route {
+            Route::Home | Route::NewSession { .. } => {
+                self.current_session = None;
+                if matches!(previous, Route::Home | Route::NewSession { .. }) {
+                    return;
+                }
+                // 创建请求仍在途时不复位 creating，避免重复发出 CreateSession；
+                // 该标记由 SessionCreated 或 Failed 复位。
+                self.pending_prompt = None;
+                self.composer_submission = composer::SubmissionState::Idle;
+                self.composer.update(cx, |composer, cx| composer.reset(cx));
+            }
+            Route::Session { session_id, .. } => {
+                let session_id = SessionId::from(session_id);
+                if self.current_session.as_ref() == Some(&session_id) {
+                    return;
+                }
+                // 切换到另一个会话时丢弃上一会话的草稿、待发提示词与流式/排队状态，
+                // 避免旧提交发到新会话；同步观察值，避免这次程序性重置被停止检测误判为用户取消。
+                self.pending_prompt = None;
+                self.composer_submission = composer::SubmissionState::Idle;
+                self.composer.update(cx, |composer, cx| composer.reset(cx));
+                self.current_session = Some(session_id.clone());
+                self.backend
+                    .send(BackendCommand::LoadSession { session_id });
+            }
+            _ => {}
+        }
+    }
+
+    fn set_sidebar_sessions(&mut self, mut sessions: Vec<SessionInfo>, cx: &mut Context<Self>) {
+        sessions.sort_by(|left, right| right.updated_at.cmp(&left.updated_at));
+        let server = backend::server_url();
+        let label = server
+            .trim_start_matches("http://")
+            .trim_start_matches("https://")
+            .trim_end_matches('/')
+            .to_owned();
+        let rows: Vec<sidebar::SidebarSession> = sessions
+            .into_iter()
+            .map(|session| {
+                let title = session.title.unwrap_or_else(|| "新会话".to_owned());
+                sidebar::SidebarSession::new(server.clone(), session.id.as_str().to_owned(), title)
+            })
+            .collect();
+        let projects = if rows.is_empty() {
+            Vec::new()
+        } else {
+            vec![sidebar::SidebarProject::new(server, label).with_sessions(rows)]
+        };
+        let model = sidebar::SidebarModel {
+            account_name: None,
+            reconnecting: matches!(
+                self.connection,
+                Connection::Connecting | Connection::Disconnected(_)
+            ),
+            projects,
+        };
+        self.sidebar
+            .update(cx, |sidebar, cx| sidebar.set_model(model, cx));
+    }
+
+    fn submit_prompt(&mut self, text: String, cx: &mut Context<Self>) {
+        match &self.current_session {
+            Some(session_id) => {
+                self.backend.send(BackendCommand::SubmitPrompt {
+                    session_id: session_id.clone(),
+                    text,
+                });
+            }
+            None => {
+                self.pending_prompt = Some(text);
+                self.ensure_session(cx);
+                cx.notify();
+            }
+        }
+    }
+
+    fn select_model(&mut self, model: ModelRef, cx: &mut Context<Self>) {
+        match &self.current_session {
+            Some(session_id) => {
+                self.backend.send(BackendCommand::SwitchModel {
+                    session_id: session_id.clone(),
+                    model,
+                });
+            }
+            None => {
+                self.composer.update(cx, |composer, cx| {
+                    composer.apply_model(&model, cx);
+                });
+            }
+        }
+    }
+
+    fn dispatch_outgoing(&mut self, outgoing: Vec<Outgoing>, cx: &mut Context<Self>) {
+        for item in outgoing {
+            match item {
+                Outgoing::Permission(decision) => {
+                    self.backend.send(BackendCommand::ResolvePermission {
+                        session_id: decision.session_id,
+                        request_id: decision.request_id,
+                        reply: decision.reply,
+                    });
+                }
+                Outgoing::AutoApprove { request_id, effect } => match effect {
+                    AutoApproveEffect::Reply { session_id, .. } => {
+                        self.backend.send(BackendCommand::ResolvePermission {
+                            session_id,
+                            request_id,
+                            reply: PermissionReply::Once,
+                        });
+                    }
+                    AutoApproveEffect::ScheduleRetry { .. } => {
+                        // 后端尚未回传权限回复成功/失败结果，无法驱动自动审批重试状态机。
+                        self.error =
+                            Some("自动审批重试尚未接入：后端缺少权限回复结果事件".to_owned());
+                        cx.notify();
+                    }
+                    AutoApproveEffect::CancelRetry => {}
+                },
+                Outgoing::Form(_) => {
+                    self.error = Some("表单回复尚未接入后端（缺少 form.reply 命令）".to_owned());
+                    cx.notify();
+                }
+                Outgoing::Command(id) => match id {
+                    CommandId::New => {
+                        self.navigation.update(cx, |navigation, cx| {
+                            navigation.navigate(Route::NewSession { draft_id: None }, cx);
+                        });
+                    }
+                    CommandId::ToggleAutoApprove => {
+                        self.session.update(cx, |screen, cx| {
+                            let enabled = !screen.command_context().auto_approve;
+                            screen.set_auto_approve(enabled);
+                            cx.notify();
+                        });
+                    }
+                    CommandId::Pin => {
+                        self.session.update(cx, |screen, cx| {
+                            let pinned = !screen.command_context().pinned;
+                            screen.set_pinned(pinned);
+                            cx.notify();
+                        });
+                    }
+                    CommandId::CopySessionId => {
+                        let session_id = self
+                            .session
+                            .read(cx)
+                            .model()
+                            .session_id()
+                            .map(|session_id| session_id.as_str().to_owned());
+                        if let Some(session_id) = session_id {
+                            cx.write_to_clipboard(ClipboardItem::new_string(session_id));
+                        }
+                    }
+                    _ => {
+                        self.error = Some(format!("命令 {} 尚未接入后端命令", id.as_str()));
+                        cx.notify();
+                    }
+                },
+                Outgoing::CopyText(text) => {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                }
+            }
+        }
+    }
+
+    fn handle_connect_effects(
+        &mut self,
+        effects: Vec<ServerConnectEffect>,
+        cx: &mut Context<Self>,
+    ) {
+        for effect in effects {
+            match effect {
+                ServerConnectEffect::ConnectLink {
+                    attempt,
+                    fallback_url,
+                    ..
+                } => {
+                    self.error = Some("服务器连接命令尚未接入后端".to_owned());
+                    self.connect.update(cx, |screen, cx| {
+                        let _ = screen.dispatch(
+                            ServerConnectEvent::SubmitFailed {
+                                attempt,
+                                error: ServerConnectError::ConnectionFailed { url: fallback_url },
+                            },
+                            cx,
+                        );
+                    });
+                }
+                ServerConnectEffect::ConnectHttp { attempt, http } => {
+                    self.error = Some("服务器连接命令尚未接入后端".to_owned());
+                    self.connect.update(cx, |screen, cx| {
+                        let _ = screen.dispatch(
+                            ServerConnectEvent::SubmitFailed {
+                                attempt,
+                                error: ServerConnectError::ConnectionFailed { url: http.url },
+                            },
+                            cx,
+                        );
+                    });
+                }
+                ServerConnectEffect::Save { .. } => {
+                    self.error = Some("服务器保存命令尚未接入后端".to_owned());
+                    self.connect.update(cx, |screen, cx| screen.fail_save(cx));
+                }
+                ServerConnectEffect::TimerStart { .. }
+                | ServerConnectEffect::TimerStop
+                | ServerConnectEffect::Close { .. } => {}
+            }
+        }
+        cx.notify();
+    }
+
+    /// 打开设置弹窗；`Route::Settings` 作为弹窗打开状态，关闭后恢复到 `last_route`。
+    pub(crate) fn open_settings(&mut self, cx: &mut Context<Self>) {
+        self.navigation.update(cx, |navigation, cx| {
+            navigation.navigate(Route::Settings { page: None }, cx);
+        });
+    }
+
+    fn close_settings(&mut self, cx: &mut Context<Self>) {
+        let route = self.last_route.clone();
+        self.navigation
+            .update(cx, |navigation, cx| navigation.navigate(route, cx));
+    }
+
+    /// 弹出系统文件选择器并打开所选文件到编辑器。
+    pub(crate) fn open_file_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let receiver = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let content = match std::fs::read_to_string(&path) {
+                Ok(content) => content,
+                Err(error) => {
+                    let _ = this.update(cx, |app, cx| {
+                        app.error = Some(format!("无法打开 {}：{error}", path.display()));
+                        cx.notify();
+                    });
+                    return;
+                }
+            };
+            let _ = this.update_in(cx, |app, window, cx| {
+                app.editor.update(cx, |screen, cx| {
+                    screen.open(editor::OpenFile::new(path, content), window, cx);
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn toggle_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.layout.toggle_terminal() {
+            let cwd = terminal_working_directory();
+            self.terminal.update(cx, |screen, cx| {
+                screen.ensure_started(cwd, window, cx);
+                screen.focus(window, cx);
+            });
+        } else {
+            self.composer
+                .update(cx, |composer, cx| composer.focus(window, cx));
+        }
+        cx.notify();
+    }
+
+    /// 切换左侧导航栏开合；标题栏按钮与 `sidebar.toggle` 命令共用。
+    pub(crate) fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+        self.layout.toggle_sidebar();
+        cx.notify();
+    }
+
+    /// 切换右侧侧面板开合；标题栏 review 按钮、面板按钮与 `review.toggle` 命令共用。
+    pub(crate) fn toggle_side_panel(&mut self, cx: &mut Context<Self>) {
+        self.layout.toggle_panel();
+        cx.notify();
+    }
+
+    pub(crate) fn new_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.layout.terminal.opened = true;
+        let cwd = terminal_working_directory();
+        self.terminal.update(cx, |screen, cx| {
+            screen.restart(cwd, window, cx);
+            screen.focus(window, cx);
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn clear_terminal(&mut self, cx: &mut Context<Self>) {
+        self.terminal.update(cx, |screen, cx| screen.clear(cx));
+        cx.notify();
+    }
+
+    /// 把当前编辑器文档写回原路径；失败时显示到根横幅。
+    pub(crate) fn save_editor(&mut self, cx: &mut Context<Self>) {
+        let (path, text) = {
+            let editor = self.editor.read(cx);
+            if !editor.is_open() {
+                return;
+            }
+            let Some(path) = editor.path().map(PathBuf::from) else {
+                return;
+            };
+            let Some(text) = editor.text(cx) else {
+                return;
+            };
+            (path, text)
+        };
+        match std::fs::write(&path, text) {
+            Ok(()) => {
+                self.editor.update(cx, |screen, cx| screen.mark_saved(cx));
+                self.error = None;
+            }
+            Err(error) => {
+                self.error = Some(format!("保存 {} 失败：{error}", path.display()));
+            }
+        }
+        cx.notify();
+    }
+}
+
+fn terminal_working_directory() -> PathBuf {
+    std::env::current_dir()
+        .ok()
+        .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from("/"))
+}
+
+fn working_project() -> (String, String) {
+    let path = terminal_working_directory();
+    let directory = path.to_string_lossy().into_owned();
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| directory.clone());
+    (name, directory)
+}
+
+impl Render for VulkarsApp {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::from_appearance(window.appearance());
+        let busy = self.session.read(cx).model().is_busy();
+        let title = session::header::session_title(self.session.read(cx).model());
+        let route = self.navigation.read(cx).route().clone();
+        let settings_open = matches!(route, Route::Settings { .. });
+        let effective_route = if settings_open {
+            &self.last_route
+        } else {
+            &route
+        };
+
+        let (main, footer): (AnyElement, Option<AnyElement>) = if self.editor.read(cx).is_open() {
+            (self.editor.clone().into_any_element(), None)
+        } else {
+            let composer = Some(self.composer.clone().into_any_element());
+            match effective_route {
+                Route::Home | Route::NewSession { .. } | Route::Settings { .. } => {
+                    (self.new_session.clone().into_any_element(), composer)
+                }
+                Route::Session { .. } => (self.session.clone().into_any_element(), composer),
+                Route::Inbox => (self.inbox.clone().into_any_element(), None),
+                Route::Scheduled => (self.scheduled.clone().into_any_element(), None),
+                Route::Explore { .. } => (self.explore.clone().into_any_element(), None),
+                Route::Knowledge => (self.knowledge.clone().into_any_element(), None),
+                Route::Connect { .. } => (self.connect.clone().into_any_element(), None),
+                Route::Plugin { .. } => (self.plugin.clone().into_any_element(), None),
+                Route::Components => (
+                    ui::widgets::empty_state(&theme, "组件", "组件浏览页尚未接入。")
+                        .into_any_element(),
+                    None,
+                ),
+            }
+        };
+        let overlay = settings_open.then(|| self.settings.clone().into_any_element());
+
+        let banner = match &self.connection {
+            Connection::Connected => self
+                .error
+                .as_ref()
+                .map(|error| (format!("操作失败：{error}"), true)),
+            Connection::Connecting => Some(("正在连接后端服务…".to_owned(), false)),
+            Connection::Disconnected(error) => {
+                Some((format!("后端服务未连接（{error}），正在重试…"), true))
+            }
+        };
+        let banner = banner.as_ref().map(|(text, accent)| ShellBanner {
+            text,
+            accent: *accent,
+        });
+        let view = ShellView {
+            terminal_height: px(self.layout.terminal.height),
+            banner,
+        };
+        let terminal = self
+            .layout
+            .terminal
+            .opened
+            .then(|| self.terminal.clone().into_any_element());
+        let sidebar_visible = self.layout.sidebar_visible_on(&route);
+        let sidebar = sidebar_visible.then(|| self.sidebar.clone().into_any_element());
+        let side_panel = (self.layout.panel_opened() && !settings_open)
+            .then(|| self.side_panel.clone().into_any_element());
+        let on_toggle_sidebar = cx.listener(|app, _: &ClickEvent, _, cx| app.toggle_sidebar(cx));
+        let on_review = cx.listener(|app, _: &ClickEvent, _, cx| app.toggle_side_panel(cx));
+        ui::shell::root::render(
+            &theme,
+            &view,
+            titlebar::render_session(
+                &theme,
+                &title,
+                None,
+                None,
+                busy,
+                window.is_maximized(),
+                self.menu_bar.clone(),
+                px(self.layout.sidebar.width),
+                sidebar_visible,
+                on_toggle_sidebar,
+                on_review,
+            ),
+            sidebar,
+            main,
+            side_panel,
+            footer,
+            overlay,
+            terminal,
+        )
+    }
+}
+
+/// 打开一个应用窗口；启动流程与菜单里的“新建窗口”共用。
+pub fn open_window(cx: &mut App) {
+    let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
+    cx.open_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            window_min_size: Some(size(px(960.), px(600.))),
+            titlebar: Some(TitlebarOptions {
+                title: Some("vulkars".into()),
+                appears_transparent: true,
+                traffic_light_position: Some(point(px(14.), px(15.))),
+            }),
+            app_owns_titlebar_drag: true,
+            ..Default::default()
+        },
+        |window, cx| {
+            let app = cx.new(VulkarsApp::new);
+            let weak = app.downgrade();
+            window
+                .observe_window_appearance(move |_, cx| {
+                    let _ = weak.update(cx, |_, cx| cx.notify());
+                })
+                .detach();
+            app
+        },
+    )
+    .detach_and_log_err(cx);
+}

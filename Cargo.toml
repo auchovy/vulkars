@@ -1,0 +1,54 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# vendor/gpui-monaco 保持为独立 workspace，避免被 path 依赖隐式纳入主 workspace。
+exclude = ["vendor"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+gpui = "0.3.0"
+# runtime_shaders: 本机只装了 Command Line Tools、没有 xcrun metal，改在运行时编译 Metal 着色器。
+# font-kit: macOS 后端未启用它时会退化为 NoopTextSystem，界面不显示任何文字。
+gpui_platform = { version = "0.3.0", features = ["runtime_shaders", "font-kit"] }
+
+ui = { path = "crates/ui" }
+platform = { path = "crates/platform" }
+protocol = { path = "crates/protocol" }
+timeline = { path = "crates/timeline" }
+archive = { path = "crates/archive" }
+vkx = { path = "crates/vkx" }
+client = { path = "crates/client" }
+kernel = { path = "crates/kernel" }
+server = { path = "crates/server" }
+terminal = { path = "crates/terminal" }
+gpui-monaco = { path = "vendor/gpui-monaco/crates/gpui-monaco" }
+gpui-monaco-languages = { path = "vendor/gpui-monaco/crates/gpui-monaco-languages" }
+
+alacritty_terminal = "0.26"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
+thiserror = "2"
+futures-util = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+axum = "0.8"
+base64 = "0.22"
+getrandom = "0.3"
+hmac = "0.13"
+libc = "0.2"
+sha2 = "0.11"
+
+# 发布包使用薄 LTO 和单 codegen unit 换取运行时性能，并剥离符号以缩小体积。
+# 该 profile 只属于本 workspace；vendor/gpui-monaco 是独立 workspace 且不定义
+# profile，作为 path 依赖参与本 profile 编译。panic 保持默认 unwind，避免破坏
+# tokio/gpui 的 catch_unwind 行为。
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

@@ -1,0 +1,27 @@
+//! 终端面板外壳与错误提示覆盖层；画布与交互由调用方负责。
+
+use gpui::{Div, Stateful, div, prelude::*, px};
+
+use crate::theme::Theme;
+
+/// 终端屏幕容器：铺满、相对定位、终端底色与文本光标。
+pub fn screen(theme: &Theme) -> Stateful<Div> {
+    div()
+        .id("terminal-screen")
+        .relative()
+        .size_full()
+        .bg(theme.colors.terminal_bg)
+        .cursor_text()
+}
+
+/// 终端左上角错误提示。
+pub fn error_overlay(theme: &Theme, message: &str) -> Div {
+    div()
+        .absolute()
+        .top(px(8.))
+        .left(px(8.))
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .text_color(theme.colors.text_muted)
+        .child(message.to_owned())
+}

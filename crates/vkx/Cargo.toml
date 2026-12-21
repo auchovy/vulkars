@@ -1,0 +1,16 @@
+[package]
+name = "vkx"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+protocol.workspace = true
+archive.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+reqwest.workspace = true
+futures-util.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util"] }
+uuid = { version = "1", features = ["v4"] }

@@ -1,0 +1,551 @@
+//! 输入区纯状态模型：草稿、光标与选区、附件、历史、提交队列与模型选择。
+//!
+//! 对应 Electron 侧的 `packages/app/src/composer/history/entry.ts`、
+//! `attachments/attachments.ts`、`session/composer/queue-machine.ts` 与
+//! `composer/adapter.ts`。这里不依赖 GPUI，方便单测。
+
+use std::ops::Range;
+
+use protocol::model::{ModelInfo, ModelRef};
+
+/// 历史保留条数，对应 `history/entry.ts` 的 `MAX_HISTORY`。
+const MAX_HISTORY: usize = 100;
+
+/// 多行草稿文本与简化光标/选区；字符偏移按 Unicode 标量计数。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Draft {
+    text: String,
+    cursor: usize,
+    anchor: usize,
+}
+
+impl Draft {
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    pub fn cursor(&self) -> usize {
+        self.cursor
+    }
+
+    pub fn char_count(&self) -> usize {
+        self.text.chars().count()
+    }
+
+    pub fn line_count(&self) -> usize {
+        self.text.split('\n').count()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.text.is_empty()
+    }
+
+    /// 选区方向是否反向：插入点在锚点之前。
+    pub fn selection_reversed(&self) -> bool {
+        self.anchor > self.cursor
+    }
+
+    /// 非空选区；`anchor == cursor` 时为 `None`。
+    pub fn selection_range(&self) -> Option<Range<usize>> {
+        let (start, end) = if self.anchor <= self.cursor {
+            (self.anchor, self.cursor)
+        } else {
+            (self.cursor, self.anchor)
+        };
+        (start != end).then_some(start..end)
+    }
+
+    pub fn set_text(&mut self, text: impl Into<String>) {
+        self.text = normalize_newlines(&text.into());
+        self.cursor = self.char_count();
+        self.anchor = self.cursor;
+    }
+
+    pub fn clear(&mut self) {
+        self.text.clear();
+        self.cursor = 0;
+        self.anchor = 0;
+    }
+
+    pub fn set_cursor(&mut self, cursor: usize) {
+        let cursor = cursor.min(self.char_count());
+        self.cursor = cursor;
+        self.anchor = cursor;
+    }
+
+    pub fn set_selection(&mut self, anchor: usize, cursor: usize) {
+        let count = self.char_count();
+        self.anchor = anchor.min(count);
+        self.cursor = cursor.min(count);
+    }
+
+    pub fn select_all(&mut self) {
+        self.anchor = 0;
+        self.cursor = self.char_count();
+    }
+
+    /// 在光标处插入文本（有选区时先替换选区），并把光标移到插入内容末尾。
+    pub fn insert(&mut self, value: &str) {
+        let range = self
+            .selection_range()
+            .unwrap_or(self.cursor..self.cursor);
+        let normalized = normalize_newlines(value);
+        let start = byte_index(&self.text, range.start);
+        let end = byte_index(&self.text, range.end);
+        self.text.replace_range(start..end, &normalized);
+        let cursor = range.start + normalized.chars().count();
+        self.cursor = cursor;
+        self.anchor = cursor;
+    }
+
+    /// 用 `value` 替换字符区间 `[start, end)`，并把光标放到替换文本末尾。
+    pub fn replace_range(
+        &mut self,
+        start: usize,
+        end: usize,
+        value: &str,
+    ) -> bool {
+        if start > end || end > self.char_count() {
+            return false;
+        }
+        let normalized = normalize_newlines(value);
+        let byte_start = byte_index(&self.text, start);
+        let byte_end = byte_index(&self.text, end);
+        self.text.replace_range(byte_start..byte_end, &normalized);
+        let cursor = start + normalized.chars().count();
+        self.cursor = cursor;
+        self.anchor = cursor;
+        true
+    }
+
+    pub fn backspace(&mut self) -> bool {
+        if let Some(range) = self.selection_range() {
+            return self.replace_range(range.start, range.end, "");
+        }
+        if self.cursor == 0 {
+            return false;
+        }
+        self.replace_range(self.cursor - 1, self.cursor, "")
+    }
+
+    pub fn delete(&mut self) -> bool {
+        if let Some(range) = self.selection_range() {
+            return self.replace_range(range.start, range.end, "");
+        }
+        if self.cursor >= self.char_count() {
+            return false;
+        }
+        self.replace_range(self.cursor, self.cursor + 1, "")
+    }
+
+    pub fn move_left(&mut self, extend: bool) {
+        if !extend {
+            if let Some(range) = self.selection_range() {
+                self.cursor = range.start;
+                self.anchor = range.start;
+                return;
+            }
+        }
+        self.move_to(self.cursor.saturating_sub(1), extend);
+    }
+
+    pub fn move_right(&mut self, extend: bool) {
+        if !extend {
+            if let Some(range) = self.selection_range() {
+                self.cursor = range.end;
+                self.anchor = range.end;
+                return;
+            }
+        }
+        self.move_to(self.cursor + 1, extend);
+    }
+
+    pub fn move_home(&mut self, extend: bool) {
+        let target = self.line_start();
+        self.move_to(target, extend);
+    }
+
+    pub fn move_end(&mut self, extend: bool) {
+        let target = self.line_end();
+        self.move_to(target, extend);
+    }
+
+    fn move_to(&mut self, target: usize, extend: bool) {
+        let target = target.min(self.char_count());
+        self.cursor = target;
+        if !extend {
+            self.anchor = target;
+        }
+    }
+
+    fn line_start(&self) -> usize {
+        self.text
+            .chars()
+            .take(self.cursor)
+            .enumerate()
+            .filter(|(_, ch)| *ch == '\n')
+            .map(|(index, _)| index + 1)
+            .last()
+            .unwrap_or(0)
+    }
+
+    fn line_end(&self) -> usize {
+        self.text
+            .chars()
+            .skip(self.cursor)
+            .position(|ch| ch == '\n')
+            .map_or(self.char_count(), |offset| self.cursor + offset)
+    }
+}
+
+fn normalize_newlines(value: &str) -> String {
+    if !value.contains('\r') {
+        return value.to_string();
+    }
+    value.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+fn byte_index(text: &str, char_index: usize) -> usize {
+    text.char_indices()
+        .nth(char_index)
+        .map_or(text.len(), |(byte, _)| byte)
+}
+
+/// 已提交草稿的历史记录，索引 0 为最新一条。
+#[derive(Clone, Debug, Default)]
+pub struct History {
+    entries: Vec<String>,
+    cursor: Option<usize>,
+    stash: String,
+}
+
+impl History {
+    pub fn entries(&self) -> &[String] {
+        &self.entries
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// 记录一条已提交草稿；仅含空白时忽略，与最新一条重复时忽略，最多保留 100 条。
+    pub fn record(&mut self, text: &str) {
+        if text.trim().is_empty() {
+            return;
+        }
+        if self.entries.first().map(String::as_str) == Some(text) {
+            self.reset_navigation();
+            return;
+        }
+        self.entries.insert(0, text.to_string());
+        self.entries.truncate(MAX_HISTORY);
+        self.reset_navigation();
+    }
+
+    /// 上翻到更早一条；首次上翻暂存 `current`，已在最旧一条时返回 `None`。
+    pub fn previous(&mut self, current: &str) -> Option<String> {
+        if self.entries.is_empty() {
+            return None;
+        }
+        let index = match self.cursor {
+            None => {
+                self.stash = current.to_string();
+                0
+            }
+            Some(index) if index + 1 < self.entries.len() => index + 1,
+            Some(_) => return None,
+        };
+        self.cursor = Some(index);
+        Some(self.entries[index].clone())
+    }
+
+    /// 下翻到更近一条；翻过最新一条时恢复上翻前暂存的草稿。
+    pub fn next(&mut self) -> Option<String> {
+        let index = self.cursor?;
+        if index == 0 {
+            self.cursor = None;
+            return Some(std::mem::take(&mut self.stash));
+        }
+        self.cursor = Some(index - 1);
+        Some(self.entries[index - 1].clone())
+    }
+
+    fn reset_navigation(&mut self) {
+        self.cursor = None;
+        self.stash.clear();
+    }
+}
+
+/// 附件在输入区里的展示类别。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AttachmentKind {
+    File,
+    Image,
+    Document,
+}
+
+impl AttachmentKind {
+    /// 按扩展名划分：图片和文档使用占位样式，其余按普通文件展示。
+    pub fn from_name(name: &str) -> Self {
+        let extension = name
+            .rsplit_once('.')
+            .map(|(_, extension)| extension.to_lowercase());
+        match extension.as_deref() {
+            Some("png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" | "ico"
+                | "heic" | "tif" | "tiff") => Self::Image,
+            Some("pdf" | "doc" | "docx" | "md" | "txt" | "rtf" | "xls" | "xlsx"
+                | "csv" | "ppt" | "pptx") => Self::Document,
+            _ => Self::File,
+        }
+    }
+}
+
+/// 附件上传状态。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UploadState {
+    Ready,
+    Uploading(u8),
+    Failed,
+}
+
+/// 一条待随消息发送的附件。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Attachment {
+    pub id: u64,
+    pub name: String,
+    pub kind: AttachmentKind,
+    pub size: u64,
+    pub upload: UploadState,
+}
+
+/// 附件列表，按添加顺序保存并阻止同名重复。
+#[derive(Clone, Debug, Default)]
+pub struct Attachments {
+    items: Vec<Attachment>,
+    next_id: u64,
+}
+
+impl Attachments {
+    pub fn items(&self) -> &[Attachment] {
+        &self.items
+    }
+
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    /// 添加附件；名称为空或已存在时返回 `None`。
+    pub fn add(&mut self, name: &str, size: u64) -> Option<u64> {
+        let name = name.trim();
+        if name.is_empty() || self.items.iter().any(|item| item.name == name) {
+            return None;
+        }
+        self.next_id += 1;
+        let id = self.next_id;
+        self.items.push(Attachment {
+            id,
+            name: name.to_string(),
+            kind: AttachmentKind::from_name(name),
+            size,
+            upload: UploadState::Ready,
+        });
+        Some(id)
+    }
+
+    pub fn remove(&mut self, id: u64) -> bool {
+        let before = self.items.len();
+        self.items.retain(|item| item.id != id);
+        self.items.len() != before
+    }
+
+    /// 更新上传状态；百分比限制在 0..=100。
+    pub fn set_upload(&mut self, id: u64, upload: UploadState) -> bool {
+        let Some(item) = self.items.iter_mut().find(|item| item.id == id) else {
+            return false;
+        };
+        item.upload = match upload {
+            UploadState::Uploading(percent) => {
+                UploadState::Uploading(percent.min(100))
+            }
+            other => other,
+        };
+        true
+    }
+
+    pub fn complete(&mut self, id: u64) -> bool {
+        self.set_upload(id, UploadState::Ready)
+    }
+
+    pub fn clear(&mut self) {
+        self.items.clear();
+    }
+}
+
+/// 提交队列状态：空闲、提交中、流式输出与已排队。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SubmissionState {
+    #[default]
+    Idle,
+    Submitting,
+    Streaming,
+    Queued,
+}
+
+impl SubmissionState {
+    /// 发送键被按下后的状态：空闲进入提交，输出中或已排队则转入排队。
+    pub fn on_submit(self) -> Self {
+        match self {
+            Self::Idle => Self::Submitting,
+            Self::Streaming | Self::Queued => Self::Queued,
+            Self::Submitting => Self::Submitting,
+        }
+    }
+
+    /// 服务端接受提交后转入流式输出。
+    pub fn on_accepted(self) -> Self {
+        match self {
+            Self::Submitting => Self::Streaming,
+            other => other,
+        }
+    }
+
+    /// 本轮输出结束：排队的下一条接续提交，否则回到空闲。
+    pub fn on_stream_finished(self) -> Self {
+        match self {
+            Self::Streaming => Self::Idle,
+            Self::Queued => Self::Submitting,
+            other => other,
+        }
+    }
+
+    /// 用户中止后回到空闲。
+    pub fn on_stop(self) -> Self {
+        Self::Idle
+    }
+
+    /// 提交、输出或排队中。
+    pub fn is_active(self) -> bool {
+        !matches!(self, Self::Idle)
+    }
+
+    /// 输出进行中时发送键变为中止按钮。
+    pub fn can_stop(self) -> bool {
+        matches!(self, Self::Streaming | Self::Queued)
+    }
+}
+
+/// 输入框模型选择器中的一个候选模型。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModelOption {
+    pub provider_id: String,
+    pub id: String,
+    pub name: String,
+}
+
+impl ModelOption {
+    pub fn matches(&self, provider_id: &str, id: &str) -> bool {
+        self.provider_id == provider_id && self.id == id
+    }
+
+    pub fn display_name(&self) -> &str {
+        if self.name.is_empty() {
+            &self.id
+        } else {
+            &self.name
+        }
+    }
+
+    pub fn model_ref(&self) -> ModelRef {
+        ModelRef::new(self.provider_id.clone(), self.id.clone())
+    }
+}
+
+impl From<ModelInfo> for ModelOption {
+    fn from(model: ModelInfo) -> Self {
+        Self {
+            provider_id: model.provider_id.as_str().to_owned(),
+            id: model.id,
+            name: model.name,
+        }
+    }
+}
+
+/// 当前智能体、模型与变体，以及各自的可选项。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Controls {
+    pub agents: Vec<String>,
+    pub agent: String,
+    pub models: Vec<ModelOption>,
+    pub model: Option<ModelOption>,
+    pub variants: Vec<String>,
+    pub variant: String,
+}
+
+impl Default for Controls {
+    fn default() -> Self {
+        Self {
+            agents: vec!["Auto".into(), "计划".into(), "构建".into()],
+            agent: "Auto".into(),
+            models: Vec::new(),
+            model: None,
+            variants: vec!["默认".into(), "高".into(), "低".into()],
+            variant: "默认".into(),
+        }
+    }
+}
+
+impl Controls {
+    pub fn cycle_agent(&mut self) {
+        cycle(&self.agents, &mut self.agent);
+    }
+
+    pub fn cycle_variant(&mut self) {
+        cycle(&self.variants, &mut self.variant);
+    }
+
+    /// 用模型目录替换候选；当前选择仍可用时保留，否则回退到默认模型或首个候选。
+    pub fn set_models(
+        &mut self,
+        models: Vec<ModelOption>,
+        default: Option<ModelOption>,
+    ) {
+        let current = self.model.take();
+        self.models = models;
+        self.model = current
+            .and_then(|current| {
+                self.models
+                    .iter()
+                    .find(|model| model.matches(&current.provider_id, &current.id))
+                    .cloned()
+            })
+            .or_else(|| {
+                default.and_then(|default| {
+                    self.models
+                        .iter()
+                        .find(|model| model.matches(&default.provider_id, &default.id))
+                        .cloned()
+                })
+            })
+            .or_else(|| self.models.first().cloned());
+    }
+
+    /// 确认并选中模型。
+    pub fn select_model(&mut self, model: ModelOption) {
+        self.model = Some(model);
+    }
+}
+
+fn cycle(options: &[String], current: &mut String) {
+    let Some(index) = options.iter().position(|option| option == current) else {
+        if let Some(first) = options.first() {
+            *current = first.clone();
+        }
+        return;
+    };
+    let next = (index + 1) % options.len();
+    *current = options[next].clone();
+}

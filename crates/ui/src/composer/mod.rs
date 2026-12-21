@@ -1,0 +1,6 @@
+//! 输入区视觉组件：附件条、补全下拉、编辑器外壳与工具栏。
+
+pub mod attachments;
+pub mod control;
+pub mod editor;
+pub mod suggestions;
