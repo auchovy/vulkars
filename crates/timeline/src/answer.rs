@@ -358,10 +358,7 @@ fn injected_context(message: &SessionMessageInfo) -> Option<Vec<ContextSource>> 
 }
 
 fn context_body(source: &ContextSource) -> Option<&str> {
-    source
-        .text
-        .as_deref()
-        .or(source.hash.as_deref())
+    source.text.as_deref().or(source.hash.as_deref())
 }
 
 fn context_item_body(item: &ContextItem) -> Option<&str> {
@@ -598,11 +595,6 @@ fn turn_has_work(draft: &TurnDraft) -> bool {
     })
 }
 
-struct StepTitle {
-    title: String,
-    streaming: bool,
-}
-
 #[derive(Default)]
 struct NodeMeta {
     key: String,
@@ -647,7 +639,7 @@ struct Projector<'a> {
     previous: Option<&'a Snapshot>,
     drafts: Vec<TurnDraft>,
     current: Option<usize>,
-    step_titles: HashMap<String, StepTitle>,
+    step_titles: HashMap<String, String>,
     injected: Option<HashMap<String, ContextSource>>,
     next_node_id: usize,
     pending_input_ids: Option<&'a HashSet<String>>,
@@ -863,9 +855,7 @@ pub fn project_timeline(
                 projector.drafts[draft_index].completed_at = Some(completed);
             }
             if let Some(title) = step_title_of(message) {
-                projector
-                    .step_titles
-                    .insert(message_id.clone(), StepTitle { title, streaming });
+                projector.step_titles.insert(message_id.clone(), title);
             }
             let mut text_ordinal = 0u32;
             let mut reasoning_ordinal = 0u32;
@@ -1097,7 +1087,7 @@ fn push_tool_content(
 fn build_snapshot(
     previous: Option<&Snapshot>,
     drafts: Vec<TurnDraft>,
-    step_titles: &HashMap<String, StepTitle>,
+    step_titles: &HashMap<String, String>,
 ) -> Snapshot {
     let mut entries: Vec<TimelineEntry> = Vec::new();
     let mut nodes: HashMap<String, Shared<TimelineNode>> = HashMap::new();
@@ -1258,7 +1248,7 @@ fn finish_turn(
     previous: Option<&Snapshot>,
     draft: &TurnDraft,
     last_turn: bool,
-    step_titles: &HashMap<String, StepTitle>,
+    step_titles: &HashMap<String, String>,
     entries: &mut Vec<TimelineEntry>,
 ) -> FinishedTurn {
     let nodes = &draft.nodes;
@@ -1513,31 +1503,31 @@ fn finish_turn(
 fn resolve_group_titles(
     layout: &TurnLayout,
     nodes: &[StoredNode],
-    step_titles: &HashMap<String, StepTitle>,
+    step_titles: &HashMap<String, String>,
 ) -> HashMap<String, String> {
     let mut titles: HashMap<String, String> = HashMap::new();
-    let mut seen: HashSet<String> = HashSet::new();
-    let mut title_steps: Vec<(String, &StepTitle)> = Vec::new();
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut title_steps: Vec<(&str, &str)> = Vec::new();
     for slot in nodes {
-        let Some(message_id) = &slot.node.message_id else {
+        let Some(message_id) = slot.node.message_id.as_deref() else {
             continue;
         };
-        if !seen.insert(message_id.clone()) {
+        if !seen.insert(message_id) {
             continue;
         }
-        if let Some(step) = step_titles.get(message_id) {
-            title_steps.push((message_id.clone(), step));
+        if let Some(title) = step_titles.get(message_id) {
+            title_steps.push((message_id, title.as_str()));
         }
     }
-    for (message_id, step) in title_steps {
+    for (message_id, title) in title_steps {
         let containing: Vec<usize> = layout
             .runs
             .iter()
             .enumerate()
             .filter(|(_, run)| {
-                run.members.iter().any(|&index| {
-                    nodes[index].node.message_id.as_deref() == Some(message_id.as_str())
-                })
+                run.members
+                    .iter()
+                    .any(|&index| nodes[index].node.message_id.as_deref() == Some(message_id))
             })
             .map(|(index, _)| index)
             .collect();
@@ -1550,34 +1540,23 @@ fn resolve_group_titles(
             .find(|&&index| leading_thought_group(&layout.runs[index], nodes))
             .copied();
         let target = by_leading_thought.or_else(|| {
-            if step.streaming {
-                containing
-                    .iter()
-                    .rev()
-                    .find(|&&index| {
-                        layout.runs[index].members.iter().any(|&member| {
-                            nodes[member].node.group_tree == Some(GroupTree::Process)
-                                && matches!(nodes[member].node.payload, NodePayload::Tool { .. })
-                        })
-                    })
-                    .copied()
-            } else {
-                containing
-                    .iter()
-                    .rev()
-                    .find(|&&index| {
-                        layout.runs[index].members.iter().any(|&member| {
-                            nodes[member].node.group_tree == Some(GroupTree::Process)
-                        })
-                    })
-                    .copied()
-                    .or_else(|| containing.last().copied())
-            }
+            // 标题属于这一步在消息开头的过程组；该消息的首个工作并入了已有组时，
+            // 标题也落在那个组上，不能取消息末尾的分组，否则会渲染到正文后面。
+            containing
+                .iter()
+                .find(|&&index| {
+                    layout.runs[index]
+                        .members
+                        .iter()
+                        .any(|&member| nodes[member].node.group_tree == Some(GroupTree::Process))
+                })
+                .copied()
+                .or_else(|| containing.first().copied())
         });
         if let Some(index) = target {
             let key = &layout.runs[index].key;
             if !titles.contains_key(key) {
-                titles.insert(key.clone(), step.title.clone());
+                titles.insert(key.clone(), title.to_owned());
             }
         }
     }
