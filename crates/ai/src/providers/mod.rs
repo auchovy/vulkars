@@ -8,14 +8,14 @@
 
 use std::collections::BTreeMap;
 
+use protocol::model::{ProviderActivation, ProviderId, ProviderInfo, ProviderRequest};
 use serde_json::Value;
 
 use crate::select::Vendor;
 
-/// 在一个提供商模块内定义预设、协议标记与 SDK 客户端别名。
+/// 在一个提供商模块内定义内置预设与 SDK 客户端。
 macro_rules! define_provider {
     (
-        marker: $marker:ident,
         id: $id:literal,
         name: $name:literal,
         description: $description:literal,
@@ -27,34 +27,88 @@ macro_rules! define_provider {
         recommended: $recommended:expr $(,)?
     ) => {
         /// 内置提供商预设。
-        pub const PRESET: $crate::providers::ProviderPreset = $crate::providers::ProviderPreset {
-            id: $id,
-            name: $name,
-            description: $description,
-            package: concat!("@vulkara/ai/providers/", $id),
-            base_url: $base_url,
-            models_url: $models_url,
-            env: $env,
-            models: $models,
-            popular: $popular,
-            recommended: $recommended,
-        };
-
-        /// 该提供商的协议标记。
-        pub struct $marker;
-
-        impl $crate::providers::client::ProviderSpec for $marker {
-            const PRESET: &'static $crate::providers::ProviderPreset = &PRESET;
-        }
+        pub(crate) const PRESET: $crate::providers::ProviderPreset =
+            $crate::providers::ProviderPreset::new(
+                $id,
+                $name,
+                $description,
+                concat!("@vulkara/ai/providers/", $id),
+                $base_url,
+                $models_url,
+                $env,
+                $models,
+                $popular,
+                $recommended,
+            );
 
         /// 用 API 密钥初始化的该提供商 SDK 客户端。
-        pub type Client = $crate::providers::client::Client<$marker>;
+        pub struct Client {
+            inner: $crate::providers::client::SdkClient,
+        }
+
+        impl Client {
+            /// 以 API 密钥实例化客户端，默认端点取自提供商预设。
+            pub fn new(api_key: impl Into<String>) -> Self {
+                Self {
+                    inner: $crate::providers::client::SdkClient::new(&PRESET, api_key),
+                }
+            }
+
+            /// 从预设声明的环境变量读取第一个非空密钥；全部缺失返回 `None`。
+            pub fn from_env() -> Option<Self> {
+                $crate::providers::client::SdkClient::from_env(&PRESET).map(|inner| Self { inner })
+            }
+
+            /// 不带凭据实例化；适合本地服务或无需认证的自建网关。
+            pub fn without_key() -> Self {
+                Self {
+                    inner: $crate::providers::client::SdkClient::without_key(&PRESET),
+                }
+            }
+
+            /// 覆盖默认端点（例如代理或自建网关）。
+            pub fn with_endpoint(mut self, endpoint: impl Into<String>) -> Self {
+                self.inner = self.inner.with_endpoint(endpoint);
+                self
+            }
+
+            /// 绑定访问凭据。
+            pub fn with_credential(mut self, credential: $crate::Credential) -> Self {
+                self.inner = self.inner.with_credential(credential);
+                self
+            }
+
+            /// 构造一次携带客户端默认生成参数的推理请求。
+            pub fn request(
+                &self,
+                model: impl Into<String>,
+                system_prompt: impl Into<String>,
+                messages: Vec<protocol::message::Message>,
+                tools: Vec<$crate::ToolDefinition>,
+            ) -> $crate::ModelRequest {
+                self.inner.request(model, system_prompt, messages, tools)
+            }
+
+            /// 发起流式推理。
+            pub fn stream(&self, request: $crate::ModelRequest) -> $crate::ProviderStream<'_> {
+                self.inner.stream(request)
+            }
+
+            /// 探测当前提供商可用模型。
+            pub async fn list_models(
+                &self,
+            ) -> Result<Vec<protocol::provider::ProviderModelsEntry>, $crate::ProviderFailure> {
+                self.inner.list_models().await
+            }
+        }
     };
 }
 
 mod client;
+mod connection;
 
-pub use client::{Client as SdkClient, Provider, ProviderSpec};
+pub use client::Provider;
+pub(crate) use connection::{Connection, Invocation};
 
 pub mod alibaba;
 pub mod alibaba_cn;
@@ -67,14 +121,30 @@ pub mod mistral;
 pub mod moonshotai;
 pub mod moonshotai_cn;
 pub mod openai;
+pub mod openai_compatible;
 pub mod opencode_go;
 pub mod openrouter;
 pub mod vercel;
 pub mod xai;
 pub mod zhipuai;
 
-/// 未声明 package 的自定义提供商使用的默认包（OpenAI 兼容协议）。
-pub const DEFAULT_PACKAGE: &str = "@vulkara/ai/providers/openai-compatible";
+/// 未声明 protocol package 的自定义提供商使用的默认包（OpenAI 兼容协议）。
+pub(crate) const DEFAULT_PACKAGE: &str = "@vulkara/ai/providers/openai-compatible";
+
+/// 自定义提供商（OpenAI 兼容协议）的默认目录配置。
+pub fn default_provider_info(id: &str) -> ProviderInfo {
+    ProviderInfo {
+        id: ProviderId::new(id),
+        name: id.to_owned(),
+        canonical: None,
+        integration_id: None,
+        activation: ProviderActivation::Auto,
+        package: Some(DEFAULT_PACKAGE.to_owned()),
+        env: Vec::new(),
+        compatibility: None,
+        overlays: ProviderRequest::default(),
+    }
+}
 
 /// 内置提供商预设里的常用模型。
 #[derive(Clone, Copy, Debug)]
@@ -91,7 +161,7 @@ pub struct ModelPreset {
 }
 
 /// 构造一条预设模型记录。
-pub const fn model(
+pub(crate) const fn model(
     id: &'static str,
     name: &'static str,
     family: Option<&'static str>,
@@ -109,33 +179,58 @@ pub const fn model(
     }
 }
 
-/// 一家内置提供商的接入描述。
+/// 一家内置提供商的目录描述；接入地址、包名与环境变量由实现内部持有。
 #[derive(Clone, Copy, Debug)]
 pub struct ProviderPreset {
     pub id: &'static str,
     pub name: &'static str,
     pub description: &'static str,
-    /// 协议包名；协议族由它推导，见 [`ProviderPreset::vendor`]。
-    pub package: &'static str,
-    pub base_url: &'static str,
-    /// 模型列表探测地址；为 `None` 时使用 `{base_url}/models`。
-    pub models_url: Option<&'static str>,
-    pub env: &'static [&'static str],
     pub models: &'static [ModelPreset],
     /// 是否在设置页置顶展示。
     pub popular: bool,
     /// 是否在置顶区标记推荐。
     pub recommended: bool,
+    package: &'static str,
+    base_url: &'static str,
+    /// 模型列表探测地址；为 `None` 时使用 `{base_url}/models`。
+    models_url: Option<&'static str>,
+    env: &'static [&'static str],
 }
 
 impl ProviderPreset {
+    pub(crate) const fn new(
+        id: &'static str,
+        name: &'static str,
+        description: &'static str,
+        package: &'static str,
+        base_url: &'static str,
+        models_url: Option<&'static str>,
+        env: &'static [&'static str],
+        models: &'static [ModelPreset],
+        popular: bool,
+        recommended: bool,
+    ) -> Self {
+        Self {
+            id,
+            name,
+            description,
+            models,
+            popular,
+            recommended,
+            package,
+            base_url,
+            models_url,
+            env,
+        }
+    }
+
     /// 该预设使用的协议族，由 package 推导以保证单一来源。
-    pub fn vendor(&self) -> Vendor {
+    pub(crate) fn vendor(&self) -> Vendor {
         crate::select::vendor_for(Some(self.package))
     }
 
     /// 默认请求设置（携带 `baseURL`）。
-    pub fn settings(&self) -> BTreeMap<String, Value> {
+    pub(crate) fn settings(&self) -> BTreeMap<String, Value> {
         let mut settings = BTreeMap::new();
         settings.insert(
             "baseURL".to_owned(),
@@ -145,11 +240,34 @@ impl ProviderPreset {
     }
 
     /// 模型列表探测地址。
-    pub fn models_endpoint(&self) -> String {
+    pub(crate) fn models_endpoint(&self) -> String {
         match self.models_url {
             Some(url) => url.to_owned(),
             None => format!("{}/models", self.base_url.trim_end_matches('/')),
         }
+    }
+
+    /// 将预设展开为配置层的提供商目录条目。
+    pub fn provider_info(&self) -> ProviderInfo {
+        ProviderInfo {
+            id: ProviderId::new(self.id),
+            name: self.name.to_owned(),
+            canonical: None,
+            integration_id: None,
+            activation: ProviderActivation::Auto,
+            package: Some(self.package.to_owned()),
+            env: self.env.iter().map(|name| (*name).to_owned()).collect(),
+            compatibility: None,
+            overlays: ProviderRequest {
+                settings: self.settings(),
+                ..ProviderRequest::default()
+            },
+        }
+    }
+
+    /// 集成页展示的环境变量名。
+    pub fn env_names(&self) -> &'static [&'static str] {
+        self.env
     }
 }
 
@@ -184,7 +302,7 @@ pub fn provider(id: &str) -> Option<&'static ProviderPreset> {
 }
 
 /// 按协议包名查找内置提供商预设（兼容旧版 `aisdk:` 前缀）。
-pub fn provider_for_package(package: &str) -> Option<&'static ProviderPreset> {
+pub(crate) fn provider_for_package(package: &str) -> Option<&'static ProviderPreset> {
     let name = package.strip_prefix("aisdk:").unwrap_or(package);
     PRESETS.iter().find(|preset| preset.package == name)
 }
@@ -237,7 +355,7 @@ pub fn connect(id: &str, api_key: impl Into<String>) -> Option<Provider> {
 }
 
 /// package 是否使用 API key 认证（内置预设包名或旧版 AI SDK 包名）。
-pub fn uses_api_key_auth(package: Option<&str>) -> bool {
+pub(crate) fn uses_api_key_auth(package: Option<&str>) -> bool {
     let Some(name) = package else {
         return false;
     };
@@ -251,7 +369,10 @@ pub fn uses_api_key_auth(package: Option<&str>) -> bool {
 }
 
 /// OAuth 访问令牌按包名落到 `auth_token` 还是 `api_key`。
-pub fn token_settings(package: Option<&str>, token: String) -> (Option<String>, Option<String>) {
+pub(crate) fn token_settings(
+    package: Option<&str>,
+    token: String,
+) -> (Option<String>, Option<String>) {
     let name = package
         .map(|value| value.strip_prefix("aisdk:").unwrap_or(value))
         .unwrap_or_default();

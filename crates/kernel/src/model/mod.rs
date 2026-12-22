@@ -28,18 +28,8 @@ impl ResolvedModel {
         messages: Vec<Message>,
         tools: Vec<ToolDefinition>,
     ) -> ModelRequest {
-        ModelRequest {
-            api_model_id: self.api_model_id(),
-            system_prompt,
-            messages,
-            tools,
-            settings: self.settings.clone(),
-            headers: self.headers.clone(),
-            body: self.body.clone(),
-            compatibility: self.compatibility(),
-            api_key: self.api_key.clone(),
-            auth_token: self.auth_token.clone(),
-        }
+        self.client
+            .request(self.api_model_id(), system_prompt, messages, tools)
     }
 
     /// 用解析后的提供商客户端发起流式推理。

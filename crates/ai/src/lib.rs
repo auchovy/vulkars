@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-//! 模型供应商适配层：统一请求与流事件格式，所有供应商 API 请求都由这里发出。
+//! 模型供应商适配层：统一凭据、请求、流事件与失败协议；所有供应商 API 请求都由这里发出。
 
-use std::collections::BTreeMap;
 use std::pin::Pin;
 
 use futures_util::Stream;
 use protocol::message::Message;
-use protocol::model::{Compatibility, TokenUsage};
+use protocol::model::TokenUsage;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -22,15 +21,13 @@ pub mod providers;
 mod select;
 mod sse;
 
-pub use error::{ProviderFailure, ProviderFailureKind, ProviderModelsError};
-pub use models::list_models;
-pub use overlays::{merge_compatibility, merge_headers, merge_json, merge_overlay, model_settings};
+pub use error::{ProviderFailure, ProviderFailureKind};
+pub(crate) use providers::Invocation;
 pub use providers::{
-    DEFAULT_PACKAGE, ModelPreset, Provider, ProviderPreset, connect, is_popular_provider,
-    is_recommended_provider, popular_providers, provider, provider_description,
-    provider_for_package, provider_rank, providers, token_settings, uses_api_key_auth,
+    ModelPreset, Provider, ProviderPreset, connect, default_provider_info,
+    filters_zero_cost_models, is_popular_provider, is_recommended_provider, popular_providers,
+    provider, provider_description, provider_rank, providers,
 };
-pub use select::{Vendor, adapter, vendor_for};
 
 /// 提供给模型选用的工具定义。
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -41,20 +38,32 @@ pub struct ToolDefinition {
     pub parameters: Value,
 }
 
-/// 传给供应商适配器的一次推理请求；已携带解析后的运行时配置。
+/// 提供商访问凭据：API 密钥、OAuth 访问令牌或外部集成凭据。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Credential {
+    ApiKey(String),
+    AccessToken(String),
+    External,
+}
+
+/// 传给供应商适配器的一次推理请求，只包含标准输入。
 #[derive(Clone, Debug)]
 pub struct ModelRequest {
-    /// 发给上游的供应商 API 模型 ID（可能不同于目录 ID）。
-    pub api_model_id: String,
+    /// 本次请求使用的模型 ID。
+    pub model: String,
     pub system_prompt: String,
     pub messages: Vec<Message>,
     pub tools: Vec<ToolDefinition>,
-    pub settings: BTreeMap<String, Value>,
-    pub headers: BTreeMap<String, String>,
-    pub body: BTreeMap<String, Value>,
-    pub compatibility: Option<Compatibility>,
-    pub api_key: Option<String>,
-    pub auth_token: Option<String>,
+    pub options: GenerationOptions,
+}
+
+/// 标准生成参数；未设置的项使用适配器默认值或省略。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GenerationOptions {
+    pub max_tokens: Option<u64>,
+    pub temperature: Option<f64>,
+    pub top_p: Option<f64>,
+    pub reasoning_effort: Option<String>,
 }
 
 /// 所有供应商适配器统一折叠后的流事件。
@@ -87,6 +96,6 @@ pub type ProviderStream<'a> =
     Pin<Box<dyn Stream<Item = Result<ModelStreamEvent, ProviderFailure>> + Send + 'a>>;
 
 /// 流式模型推理接口；所有供应商适配器都实现这一契约。
-pub trait ModelProvider: Send + Sync {
-    fn stream<'a>(&'a self, request: ModelRequest) -> ProviderStream<'a>;
+pub(crate) trait ModelProvider: Send + Sync {
+    fn stream<'a>(&'a self, invocation: Invocation) -> ProviderStream<'a>;
 }

@@ -7,8 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use protocol::model::{ModelInfo, ModelRef, ModelStatus, ProviderId};
 
-use crate::provider::{
-    ProviderCatalog, merge_compatibility, merge_headers, merge_overlay, model_settings,
+use crate::provider::ProviderCatalog;
+use crate::provider::overlays::{
+    merge_compatibility, merge_headers, merge_overlay, model_settings,
 };
 
 const SMALL_FAMILIES: [&str; 4] = [

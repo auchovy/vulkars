@@ -6,7 +6,6 @@
 use super::model;
 
 define_provider! {
-    marker: AlibabaCnSpec,
     id: "alibaba-cn",
     name: "Alibaba (China)",
     description: "阿里云百炼中国站的 Qwen 等模型",

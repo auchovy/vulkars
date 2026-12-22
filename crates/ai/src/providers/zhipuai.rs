@@ -6,7 +6,6 @@
 use super::model;
 
 define_provider! {
-    marker: ZhipuAiSpec,
     id: "zhipuai",
     name: "Zhipu AI",
     description: "智谱 GLM 系列模型",

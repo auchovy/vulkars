@@ -6,7 +6,6 @@
 use super::model;
 
 define_provider! {
-    marker: MoonshotAiSpec,
     id: "moonshotai",
     name: "Moonshot AI",
     description: "月之暗面的 Kimi 系列模型",

@@ -6,7 +6,6 @@
 use super::model;
 
 define_provider! {
-    marker: DeepSeekSpec,
     id: "deepseek",
     name: "DeepSeek",
     description: "高性价比的 DeepSeek 模型",

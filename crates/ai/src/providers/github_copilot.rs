@@ -6,7 +6,6 @@
 use super::model;
 
 define_provider! {
-    marker: GitHubCopilotSpec,
     id: "github-copilot",
     name: "GitHub Copilot",
     description: "通过 GitHub Copilot 使用辅助编程 AI 模型",

@@ -73,11 +73,21 @@ pub enum KernelError {
     ServiceUnavailable(String),
 }
 
-impl From<ai::ProviderModelsError> for KernelError {
-    fn from(error: ai::ProviderModelsError) -> Self {
+impl KernelError {
+    /// 按 `ai` 的标准失败分类解析模型探测失败，生成供客户端本地化的稳定分类。
+    pub(crate) fn provider_models(failure: ProviderFailure) -> Self {
+        let kind = match &failure.kind {
+            ProviderFailureKind::Status {
+                status: 401 | 403, ..
+            } => "provider.models.auth",
+            ProviderFailureKind::Status { status: 404, .. } => "provider.models.address",
+            ProviderFailureKind::Transport { timeout: true, .. } => "provider.models.timeout",
+            ProviderFailureKind::Transport { timeout: false, .. } => "provider.models.connection",
+            _ => "provider.models",
+        };
         Self::ProviderModels {
-            message: error.message,
-            kind: error.kind,
+            message: failure.message,
+            kind: kind.to_owned(),
         }
     }
 }

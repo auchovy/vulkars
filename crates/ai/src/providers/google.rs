@@ -6,7 +6,6 @@
 use super::model;
 
 define_provider! {
-    marker: GoogleSpec,
     id: "google",
     name: "Google",
     description: "可快速生成结构化回复的 Gemini 模型",

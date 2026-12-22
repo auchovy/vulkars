@@ -6,7 +6,6 @@
 use super::model;
 
 define_provider! {
-    marker: OpencodeGoSpec,
     id: "opencode-go",
     name: "OpenCode Go",
     description: "适合所有人的低成本订阅",

@@ -6,7 +6,6 @@
 use super::model;
 
 define_provider! {
-    marker: GroqSpec,
     id: "groq",
     name: "Groq",
     description: "Groq 高速推理托管模型",

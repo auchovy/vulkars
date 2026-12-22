@@ -4,7 +4,6 @@
 //! Anthropic Messages `/messages` 流式适配器。
 
 use std::collections::BTreeMap;
-use std::time::Duration;
 
 use futures_util::StreamExt;
 use protocol::message::{ContentPart, Message, Role};
@@ -14,11 +13,10 @@ use tokio::sync::mpsc;
 
 use crate::error::{ProviderFailure, closed};
 use crate::http;
-use crate::overlays::{
-    DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_HEADER_TIMEOUT_MS, duration_ms, merge_json,
-};
+use crate::overlays::merge_json;
+use crate::providers::Connection;
 use crate::sse::SseDecoder;
-use crate::{ModelProvider, ModelRequest, ModelStreamEvent, ProviderStream};
+use crate::{Invocation, ModelProvider, ModelRequest, ModelStreamEvent, ProviderStream};
 
 pub(crate) const ANTHROPIC_VERSION: &str = "2023-06-01";
 const DEFAULT_MAX_TOKENS: u64 = 8192;
@@ -26,10 +24,10 @@ const DEFAULT_MAX_TOKENS: u64 = 8192;
 pub(crate) struct AnthropicProvider;
 
 impl ModelProvider for AnthropicProvider {
-    fn stream<'a>(&'a self, request: ModelRequest) -> ProviderStream<'a> {
+    fn stream<'a>(&'a self, invocation: Invocation) -> ProviderStream<'a> {
         let (sender, receiver) = mpsc::channel(32);
         tokio::spawn(async move {
-            if let Err(error) = pump(request, &sender).await {
+            if let Err(error) = pump(invocation, &sender).await {
                 let _ = sender.send(Err(error)).await;
             }
         });
@@ -41,44 +39,40 @@ impl ModelProvider for AnthropicProvider {
 }
 
 async fn pump(
-    request: ModelRequest,
+    invocation: Invocation,
     sender: &mpsc::Sender<Result<ModelStreamEvent, ProviderFailure>>,
 ) -> Result<(), ProviderFailure> {
-    let base_url = base_url(&request)?;
+    let connection = &invocation.connection;
+    let request = &invocation.request;
+    let base_url = connection.endpoint()?;
     let url = format!("{}/messages", base_url.trim_end_matches('/'));
-    let header_timeout = Duration::from_millis(
-        duration_ms(&request.settings, "headerTimeout").unwrap_or(DEFAULT_HEADER_TIMEOUT_MS),
-    );
-    let chunk_timeout = Duration::from_millis(
-        duration_ms(&request.settings, "chunkTimeout").unwrap_or(DEFAULT_CHUNK_TIMEOUT_MS),
-    );
-    let total_timeout = duration_ms(&request.settings, "timeout").map(Duration::from_millis);
+    let (header_timeout, chunk_timeout, total_timeout) = connection.timeouts();
 
     let client = reqwest::Client::builder()
         .build()
-        .map_err(|error| ProviderFailure::transport(false, true, None, error.to_string()))?;
+        .map_err(|error| ProviderFailure::transport(false, true, error.to_string()))?;
     let mut builder = client
         .post(&url)
         .header("anthropic-version", ANTHROPIC_VERSION)
-        .json(&request_body(&request));
-    for (key, value) in &request.headers {
+        .json(&request_body(request, connection));
+    for (key, value) in &connection.headers {
         builder = builder.header(key, value);
     }
-    let has_api_key_header = request
+    let has_api_key_header = connection
         .headers
         .keys()
         .any(|key| key.eq_ignore_ascii_case("x-api-key"));
-    let has_authorization = request
+    let has_authorization = connection
         .headers
         .keys()
         .any(|key| key.eq_ignore_ascii_case("authorization"));
     if !has_api_key_header {
-        if let Some(key) = request.api_key.as_deref().filter(|key| !key.is_empty()) {
+        if let Some(key) = connection.api_key.as_deref().filter(|key| !key.is_empty()) {
             builder = builder.header("x-api-key", key);
         }
     }
     if !has_authorization {
-        if let Some(token) = request
+        if let Some(token) = connection
             .auth_token
             .as_deref()
             .filter(|token| !token.is_empty())
@@ -103,13 +97,12 @@ async fn pump(
         let next = tokio::time::timeout(chunk_timeout, stream.next()).await;
         let chunk = match next {
             Ok(Some(Ok(chunk))) => chunk,
-            Ok(Some(Err(error))) => return Err(http::stream_failure(error)),
+            Ok(Some(Err(error))) => return Err(http::transport_failure(error)),
             Ok(None) => break,
             Err(_) => {
                 return Err(ProviderFailure::transport(
                     true,
                     false,
-                    None,
                     "provider stream timed out while waiting for the next chunk",
                 ));
             }
@@ -392,17 +385,7 @@ async fn send_event(
     sender.send(Ok(event)).await.map_err(|_| closed())
 }
 
-fn base_url(request: &ModelRequest) -> Result<String, ProviderFailure> {
-    request
-        .settings
-        .get("baseURL")
-        .and_then(Value::as_str)
-        .filter(|base| !base.is_empty())
-        .map(str::to_owned)
-        .ok_or_else(|| ProviderFailure::protocol("provider baseURL is not configured"))
-}
-
-fn request_body(request: &ModelRequest) -> Value {
+fn request_body(request: &ModelRequest, connection: &Connection) -> Value {
     let system_parts: Vec<&str> = request
         .messages
         .iter()
@@ -422,14 +405,9 @@ fn request_body(request: &ModelRequest) -> Value {
         system_blocks.push(json!({ "type": "text", "text": text }));
     }
 
-    let max_tokens = request
-        .settings
-        .get("maxTokens")
-        .or_else(|| request.settings.get("maxOutputTokens"))
-        .and_then(Value::as_u64)
-        .unwrap_or(DEFAULT_MAX_TOKENS);
+    let max_tokens = request.options.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS);
     let mut body = json!({
-        "model": request.api_model_id,
+        "model": request.model,
         "stream": true,
         "max_tokens": max_tokens,
         "messages": encode_messages(request),
@@ -437,10 +415,10 @@ fn request_body(request: &ModelRequest) -> Value {
     if !system_blocks.is_empty() {
         body["system"] = Value::Array(system_blocks);
     }
-    if let Some(temperature) = request.settings.get("temperature").and_then(Value::as_f64) {
+    if let Some(temperature) = request.options.temperature {
         body["temperature"] = json!(temperature);
     }
-    if let Some(top_p) = request.settings.get("topP").and_then(Value::as_f64) {
+    if let Some(top_p) = request.options.top_p {
         body["top_p"] = json!(top_p);
     }
     if !request.tools.is_empty() {
@@ -459,7 +437,7 @@ fn request_body(request: &ModelRequest) -> Value {
         body["tool_choice"] = json!({ "type": "auto" });
     }
     let object = body.as_object_mut().expect("request body is an object");
-    for (key, value) in &request.body {
+    for (key, value) in &connection.body {
         let overlay = match object.get(key) {
             Some(existing) => merge_json(existing.clone(), value.clone()),
             None => value.clone(),

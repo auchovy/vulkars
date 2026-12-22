@@ -974,9 +974,16 @@ impl Runtime {
             }
             Command::ListProviderModels { input, reply } => {
                 tokio::spawn(async move {
-                    let result = ai::list_models(&input.base_url, input.api_key.as_deref())
+                    let client = ai::providers::openai_compatible::Client::without_key()
+                        .with_endpoint(input.base_url);
+                    let client = match input.api_key.filter(|key| !key.is_empty()) {
+                        Some(key) => client.with_credential(ai::Credential::ApiKey(key)),
+                        None => client,
+                    };
+                    let result = client
+                        .list_models()
                         .await
-                        .map_err(KernelError::from);
+                        .map_err(KernelError::provider_models);
                     respond(reply, result);
                 });
             }

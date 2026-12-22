@@ -9,7 +9,6 @@
 
 use std::collections::BTreeMap;
 
-use ai::DEFAULT_PACKAGE;
 use protocol::config::{
     ConfigInfo, ModelCapabilitiesOverride, ModelConfig, ModelCostList,
     ProviderConfig as ConfiguredProvider,
@@ -20,7 +19,7 @@ use protocol::model::{
 };
 use serde_json::Value;
 
-use super::{merge_compatibility, merge_headers, merge_overlay};
+use super::overlays::{merge_compatibility, merge_headers, merge_overlay};
 use crate::config::KernelConfig;
 
 /// 一个 provider 及其原始模型定义（尚未应用 provider 级合并）。
@@ -115,12 +114,8 @@ fn available(info: &ProviderInfo) -> bool {
 fn preset_records() -> BTreeMap<ProviderId, ProviderRecord> {
     let mut records = BTreeMap::new();
     for preset in ai::providers() {
-        let id = ProviderId::new(preset.id);
-        let mut info = empty_provider(id.clone());
-        info.name = preset.name.to_owned();
-        info.package = Some(preset.package.to_owned());
-        info.env = preset.env.iter().map(|name| (*name).to_owned()).collect();
-        info.overlays.settings = preset.settings();
+        let info = preset.provider_info();
+        let id = info.id.clone();
         let mut models = BTreeMap::new();
         for model in preset.models {
             let mut entry = empty_model(&id, model.id);
@@ -143,17 +138,9 @@ fn preset_records() -> BTreeMap<ProviderId, ProviderRecord> {
 }
 
 fn empty_provider(id: ProviderId) -> ProviderInfo {
-    ProviderInfo {
-        name: id.to_string(),
-        id,
-        canonical: None,
-        integration_id: None,
-        activation: ProviderActivation::Auto,
-        package: Some(DEFAULT_PACKAGE.to_owned()),
-        env: Vec::new(),
-        compatibility: None,
-        overlays: ProviderRequest::default(),
-    }
+    let mut info = ai::default_provider_info(id.as_str());
+    info.id = id;
+    info
 }
 
 fn empty_model(provider_id: &ProviderId, model_id: &str) -> ModelInfo {

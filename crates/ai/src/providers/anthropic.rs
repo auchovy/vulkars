@@ -6,7 +6,6 @@
 use super::model;
 
 define_provider! {
-    marker: AnthropicSpec,
     id: "anthropic",
     name: "Anthropic",
     description: "通过 API 密钥直接使用 Claude 模型",

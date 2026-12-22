@@ -1534,7 +1534,7 @@ impl Screen {
             } else {
                 draft.name.trim().to_owned()
             }),
-            package: Some(ai::DEFAULT_PACKAGE.to_owned()),
+            package: ai::default_provider_info(&id).package,
             settings: Some(settings),
             models: Some(models),
             ..ProviderPatch::default()

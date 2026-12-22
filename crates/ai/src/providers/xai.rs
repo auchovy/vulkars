@@ -6,7 +6,6 @@
 use super::model;
 
 define_provider! {
-    marker: XaiSpec,
     id: "xai",
     name: "xAI",
     description: "xAI 的 Grok 系列模型",

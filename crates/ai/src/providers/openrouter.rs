@@ -6,7 +6,6 @@
 use super::model;
 
 define_provider! {
-    marker: OpenRouterSpec,
     id: "openrouter",
     name: "OpenRouter",
     description: "通过一个提供商使用所有受支持的模型",

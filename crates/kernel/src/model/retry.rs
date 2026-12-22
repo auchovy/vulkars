@@ -15,7 +15,6 @@ const MAX_TIMEOUT_RETRIES: u32 = 3;
 const ONE_SHOT_RETRIES: u32 = 3;
 const BASE_DELAY_MS: u64 = 2_000;
 const MAX_DELAY_MS: u64 = 10_000;
-const NOT_SENT_CODES: [&str; 3] = ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"];
 
 /// 一次重试决策。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,12 +129,7 @@ fn not_run(failure: &ProviderFailure) -> bool {
             Some(false) => false,
             None => *status == 429 || *status == 503 || *status == 529,
         },
-        ProviderFailureKind::Transport { not_sent, code, .. } => {
-            *not_sent
-                || code
-                    .as_deref()
-                    .is_some_and(|code| NOT_SENT_CODES.contains(&code))
-        }
+        ProviderFailureKind::Transport { not_sent, .. } => *not_sent,
         ProviderFailureKind::Protocol => false,
     }
 }

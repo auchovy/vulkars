@@ -23,7 +23,6 @@ pub(crate) async fn send(
             Err(_) => Err(ProviderFailure::transport(
                 true,
                 false,
-                None,
                 "provider request timed out while waiting for response headers",
             )),
         }
@@ -35,7 +34,6 @@ pub(crate) async fn send(
                 return Err(ProviderFailure::transport(
                     true,
                     false,
-                    None,
                     "provider request timed out",
                 ));
             }
@@ -51,18 +49,9 @@ pub(crate) async fn send(
     Err(status_failure(status, &headers, &body))
 }
 
-/// 读取响应体阶段失败映射。
-pub(crate) fn stream_failure(error: reqwest::Error) -> ProviderFailure {
-    transport_failure(error)
-}
-
-fn transport_failure(error: reqwest::Error) -> ProviderFailure {
-    ProviderFailure::transport(
-        error.is_timeout(),
-        error.is_connect(),
-        None,
-        error.to_string(),
-    )
+/// 传输层失败映射（连接、读取响应体等）。
+pub(crate) fn transport_failure(error: reqwest::Error) -> ProviderFailure {
+    ProviderFailure::transport(error.is_timeout(), error.is_connect(), error.to_string())
 }
 
 fn status_failure(status: StatusCode, headers: &HeaderMap, body: &str) -> ProviderFailure {

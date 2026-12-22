@@ -6,7 +6,6 @@
 use super::model;
 
 define_provider! {
-    marker: MoonshotAiCnSpec,
     id: "moonshotai-cn",
     name: "Moonshot AI (China)",
     description: "月之暗面中国站的 Kimi 系列模型",

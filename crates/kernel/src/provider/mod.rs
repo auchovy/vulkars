@@ -10,8 +10,8 @@ use protocol::model::ProviderId;
 use crate::config::{KernelConfig, ProviderConfig};
 
 mod catalog;
+pub(crate) mod overlays;
 
-pub(crate) use ai::{merge_compatibility, merge_headers, merge_overlay, model_settings};
 pub(crate) use catalog::ProviderCatalog;
 
 /// 旧版启动配置里的 provider 密钥；只在解析运行时凭据时使用。

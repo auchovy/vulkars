@@ -6,7 +6,6 @@
 use super::model;
 
 define_provider! {
-    marker: MistralSpec,
     id: "mistral",
     name: "Mistral",
     description: "Mistral 的 Mistral 系列模型",

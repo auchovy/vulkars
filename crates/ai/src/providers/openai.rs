@@ -6,7 +6,6 @@
 use super::model;
 
 define_provider! {
-    marker: OpenAiSpec,
     id: "openai",
     name: "OpenAI",
     description: "适合快速处理各类 AI 任务的 GPT 模型",

@@ -6,7 +6,6 @@
 use super::model;
 
 define_provider! {
-    marker: VercelSpec,
     id: "vercel",
     name: "Vercel AI Gateway",
     description: "通过智能路由统一使用 AI 模型",

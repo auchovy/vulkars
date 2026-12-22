@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-//! 供应商调用失败的统一分类：供内核重试策略、错误映射与模型探测共用。
-
+//! 供应商调用失败的标准协议：推理流与模型探测共用同一套失败类型与分类。
 use std::fmt;
 
 /// provider 失败的分类，供重试策略与错误映射判断。
@@ -15,11 +14,7 @@ pub enum ProviderFailureKind {
         should_retry: Option<bool>,
     },
     /// 网络或传输层失败。
-    Transport {
-        timeout: bool,
-        not_sent: bool,
-        code: Option<String>,
-    },
+    Transport { timeout: bool, not_sent: bool },
     /// 上游响应无法解析（流分块损坏等）。
     Protocol,
 }
@@ -32,6 +27,7 @@ pub struct ProviderFailure {
 }
 
 impl ProviderFailure {
+    /// 上游返回非 2xx 状态。
     pub fn status(
         status: u16,
         retry_after_ms: Option<u64>,
@@ -48,22 +44,15 @@ impl ProviderFailure {
         }
     }
 
-    pub fn transport(
-        timeout: bool,
-        not_sent: bool,
-        code: Option<String>,
-        message: impl Into<String>,
-    ) -> Self {
+    /// 网络或传输层失败。
+    pub fn transport(timeout: bool, not_sent: bool, message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
-            kind: ProviderFailureKind::Transport {
-                timeout,
-                not_sent,
-                code,
-            },
+            kind: ProviderFailureKind::Transport { timeout, not_sent },
         }
     }
 
+    /// 上游响应或流分块无法解析。
     pub fn protocol(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
@@ -83,12 +72,4 @@ impl std::error::Error for ProviderFailure {}
 /// 流接收方已关闭时的内部中止错误；调用方已不再消费，不会有外部可见结果。
 pub(crate) fn closed() -> ProviderFailure {
     ProviderFailure::protocol("provider stream closed")
-}
-
-/// 端点模型列表探测失败。
-#[derive(Clone, Debug, thiserror::Error)]
-#[error("{message}")]
-pub struct ProviderModelsError {
-    pub message: String,
-    pub kind: String,
 }

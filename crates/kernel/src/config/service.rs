@@ -6,7 +6,6 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use ai::{merge_compatibility, merge_json};
 use protocol::config::{ConfigEntry, ConfigInfo, ConfigPatch, ModelConfig, ProviderConfig};
 use protocol::model::ModelLimit;
 
@@ -15,6 +14,7 @@ use super::jsonc;
 use super::update;
 use super::variable;
 use crate::error::KernelError;
+use crate::provider::overlays::{merge_compatibility, merge_json};
 
 /// 配置服务：按发现规则加载 JSONC 文档并合并出当前生效配置。
 #[derive(Clone, Debug)]

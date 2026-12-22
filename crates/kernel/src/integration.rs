@@ -86,7 +86,13 @@ pub(crate) fn build_catalog(config: &KernelConfig, info: &ConfigInfo) -> Vec<Int
         apply(
             preset.id.to_owned(),
             Some(preset.name.to_owned()),
-            Some(preset.env.iter().map(|name| (*name).to_owned()).collect()),
+            Some(
+                preset
+                    .env_names()
+                    .iter()
+                    .map(|name| (*name).to_owned())
+                    .collect(),
+            ),
         );
     }
     for legacy in &config.providers {

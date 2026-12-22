@@ -4,7 +4,6 @@
 //! OpenAI 兼容 `/chat/completions` 流式适配器。
 
 use std::collections::BTreeMap;
-use std::time::Duration;
 
 use futures_util::StreamExt;
 use protocol::message::{ContentPart, Message, Role};
@@ -14,19 +13,18 @@ use tokio::sync::mpsc;
 
 use crate::error::{ProviderFailure, closed};
 use crate::http;
-use crate::overlays::{
-    DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_HEADER_TIMEOUT_MS, duration_ms, merge_json,
-};
+use crate::overlays::merge_json;
+use crate::providers::Connection;
 use crate::sse::SseDecoder;
-use crate::{ModelProvider, ModelRequest, ModelStreamEvent, ProviderStream};
+use crate::{Invocation, ModelProvider, ModelRequest, ModelStreamEvent, ProviderStream};
 
 pub(crate) struct OpenAiProvider;
 
 impl ModelProvider for OpenAiProvider {
-    fn stream<'a>(&'a self, request: ModelRequest) -> ProviderStream<'a> {
+    fn stream<'a>(&'a self, invocation: Invocation) -> ProviderStream<'a> {
         let (sender, receiver) = mpsc::channel(32);
         tokio::spawn(async move {
-            if let Err(error) = pump(request, &sender).await {
+            if let Err(error) = pump(invocation, &sender).await {
                 let _ = sender.send(Err(error)).await;
             }
         });
@@ -38,35 +36,31 @@ impl ModelProvider for OpenAiProvider {
 }
 
 async fn pump(
-    request: ModelRequest,
+    invocation: Invocation,
     sender: &mpsc::Sender<Result<ModelStreamEvent, ProviderFailure>>,
 ) -> Result<(), ProviderFailure> {
-    let base_url = base_url(&request)?;
+    let connection = &invocation.connection;
+    let request = &invocation.request;
+    let base_url = connection.endpoint()?;
     let url = format!("{}/chat/completions", base_url.trim_end_matches('/'));
-    let header_timeout = Duration::from_millis(
-        duration_ms(&request.settings, "headerTimeout").unwrap_or(DEFAULT_HEADER_TIMEOUT_MS),
-    );
-    let chunk_timeout = Duration::from_millis(
-        duration_ms(&request.settings, "chunkTimeout").unwrap_or(DEFAULT_CHUNK_TIMEOUT_MS),
-    );
-    let total_timeout = duration_ms(&request.settings, "timeout").map(Duration::from_millis);
+    let (header_timeout, chunk_timeout, total_timeout) = connection.timeouts();
 
     let client = reqwest::Client::builder()
         .build()
-        .map_err(|error| ProviderFailure::transport(false, true, None, error.to_string()))?;
-    let mut builder = client.post(&url).json(&request_body(&request));
-    for (key, value) in &request.headers {
+        .map_err(|error| ProviderFailure::transport(false, true, error.to_string()))?;
+    let mut builder = client.post(&url).json(&request_body(request, connection));
+    for (key, value) in &connection.headers {
         builder = builder.header(key, value);
     }
-    let has_authorization = request
+    let has_authorization = connection
         .headers
         .keys()
         .any(|key| key.eq_ignore_ascii_case("authorization"));
     if !has_authorization {
-        if let Some(key) = request
+        if let Some(key) = connection
             .api_key
             .as_deref()
-            .or(request.auth_token.as_deref())
+            .or(connection.auth_token.as_deref())
             .filter(|key| !key.is_empty())
         {
             builder = builder.bearer_auth(key);
@@ -84,13 +78,12 @@ async fn pump(
         let next = tokio::time::timeout(chunk_timeout, stream.next()).await;
         let chunk = match next {
             Ok(Some(Ok(chunk))) => chunk,
-            Ok(Some(Err(error))) => return Err(http::stream_failure(error)),
+            Ok(Some(Err(error))) => return Err(http::transport_failure(error)),
             Ok(None) => break,
             Err(_) => {
                 return Err(ProviderFailure::transport(
                     true,
                     false,
-                    None,
                     "provider stream timed out while waiting for the next chunk",
                 ));
             }
@@ -110,7 +103,7 @@ async fn pump(
                     .unwrap_or("provider returned a stream error");
                 return Err(ProviderFailure::protocol(message));
             }
-            handle_chunk(&request, &value, sender, &mut calls, &mut usage).await?;
+            handle_chunk(connection, &value, sender, &mut calls, &mut usage).await?;
         }
     }
 
@@ -122,16 +115,6 @@ async fn pump(
     Ok(())
 }
 
-fn base_url(request: &ModelRequest) -> Result<String, ProviderFailure> {
-    request
-        .settings
-        .get("baseURL")
-        .and_then(Value::as_str)
-        .filter(|base| !base.is_empty())
-        .map(str::to_owned)
-        .ok_or_else(|| ProviderFailure::protocol("provider baseURL is not configured"))
-}
-
 #[derive(Default)]
 struct PendingCall {
     id: String,
@@ -141,7 +124,7 @@ struct PendingCall {
 }
 
 async fn handle_chunk(
-    request: &ModelRequest,
+    connection: &Connection,
     value: &Value,
     sender: &mpsc::Sender<Result<ModelStreamEvent, ProviderFailure>>,
     calls: &mut BTreeMap<usize, PendingCall>,
@@ -197,7 +180,7 @@ async fn handle_chunk(
             .await
             .map_err(|_| closed())?;
     }
-    let reasoning_field = request
+    let reasoning_field = connection
         .compatibility
         .as_ref()
         .and_then(|compatibility| compatibility.reasoning_field.as_deref());
@@ -314,9 +297,9 @@ async fn flush_calls(
     Ok(())
 }
 
-fn request_body(request: &ModelRequest) -> Value {
+fn request_body(request: &ModelRequest, connection: &Connection) -> Value {
     let mut body = json!({
-        "model": request.api_model_id,
+        "model": request.model,
         "stream": true,
         "messages": encode_messages(request),
     });
@@ -338,34 +321,25 @@ fn request_body(request: &ModelRequest) -> Value {
         body["tools"] = Value::Array(tools);
         body["tool_choice"] = json!("auto");
     }
-    if let Some(max_tokens) = request
-        .settings
-        .get("maxTokens")
-        .or_else(|| request.settings.get("maxOutputTokens"))
-        .and_then(Value::as_u64)
-    {
-        let field = request
+    if let Some(max_tokens) = request.options.max_tokens {
+        let field = connection
             .compatibility
             .as_ref()
             .and_then(|compatibility| compatibility.max_tokens_field.as_deref())
             .unwrap_or("max_tokens");
         body[field] = json!(max_tokens);
     }
-    if let Some(temperature) = request.settings.get("temperature").and_then(Value::as_f64) {
+    if let Some(temperature) = request.options.temperature {
         body["temperature"] = json!(temperature);
     }
-    if let Some(top_p) = request.settings.get("topP").and_then(Value::as_f64) {
+    if let Some(top_p) = request.options.top_p {
         body["top_p"] = json!(top_p);
     }
-    if let Some(effort) = request
-        .settings
-        .get("reasoningEffort")
-        .and_then(Value::as_str)
-    {
+    if let Some(effort) = &request.options.reasoning_effort {
         body["reasoning_effort"] = json!(effort);
     }
     let object = body.as_object_mut().expect("request body is an object");
-    for (key, value) in &request.body {
+    for (key, value) in &connection.body {
         let overlay = match object.get(key) {
             Some(existing) => merge_json(existing.clone(), value.clone()),
             None => value.clone(),
