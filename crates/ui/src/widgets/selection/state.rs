@@ -7,8 +7,8 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    Bounds, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
-    SharedString, TextLayout, point, px, size,
+    Bounds, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString,
+    TextLayout, point, px, size,
 };
 
 /// 文本块内的字节位置。
@@ -247,7 +247,8 @@ impl SelectionHandle {
 
     pub fn clear(&self) -> bool {
         let mut state = self.0.borrow_mut();
-        let changed = state.anchor.is_some() || state.focus.is_some() || state.all || state.dragging;
+        let changed =
+            state.anchor.is_some() || state.focus.is_some() || state.all || state.dragging;
         state.anchor = None;
         state.focus = None;
         state.all = false;
@@ -448,10 +449,7 @@ impl SelectionHandle {
     }
 }
 
-fn selection_text(
-    blocks: &[RegisteredBlock],
-    selection: &OrderedSelection,
-) -> Option<String> {
+fn selection_text(blocks: &[RegisteredBlock], selection: &OrderedSelection) -> Option<String> {
     let mut output = String::new();
     for index in selection.start_ix..=selection.end_ix {
         let Some(range) = block_range(blocks, selection, index) else {
@@ -477,7 +475,9 @@ fn resolve_block_index(blocks: &[RegisteredBlock], block_id: &str, index: usize)
     {
         return Some(index);
     }
-    blocks.iter().position(|block| block.id.as_ref() == block_id)
+    blocks
+        .iter()
+        .position(|block| block.id.as_ref() == block_id)
 }
 
 fn block_range(

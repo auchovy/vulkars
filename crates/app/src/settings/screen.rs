@@ -106,6 +106,19 @@ pub struct Screen {
     credentials_loaded: bool,
     focus_subscriptions: Vec<Subscription>,
     input_states: HashMap<InputField, TextInputState>,
+    dropdown: Option<GeneralDropdown>,
+}
+
+/// 通用页当前展开的下拉选择器。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GeneralDropdown {
+    FontSize,
+    ReduceMotion,
+    TranscriptView,
+    TimelineWidth,
+    CollapseTiming,
+    DefaultDestination,
+    FollowUpBehavior,
 }
 
 /// 设置页中可接收系统输入法文本的聚焦字段。
@@ -146,6 +159,7 @@ impl Screen {
             credentials_loaded: false,
             focus_subscriptions: Vec::new(),
             input_states: HashMap::new(),
+            dropdown: None,
         };
 
         cx.observe(&screen.navigation, |this, navigation, cx| {
@@ -334,10 +348,30 @@ impl Screen {
         });
     }
 
+    /// 通用页当前展开的下拉项。
+    pub(crate) fn open_dropdown(&self) -> Option<GeneralDropdown> {
+        self.dropdown
+    }
+
+    /// 切换通用页下拉项：同一项再次触发时收起，否则展开该项。
+    pub(crate) fn toggle_dropdown(&mut self, dropdown: GeneralDropdown) {
+        self.dropdown = if self.dropdown == Some(dropdown) {
+            None
+        } else {
+            Some(dropdown)
+        };
+    }
+
+    /// 收起通用页当前展开的下拉项。
+    pub(crate) fn close_dropdown(&mut self) {
+        self.dropdown = None;
+    }
+
     /// 切换到指定设置分页，并把路由同步为 `Route::Settings { page: Some(page) }`。
     pub fn navigate(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
         self.page = page;
         self.query.clear();
+        self.dropdown = None;
         self.navigation.update(cx, |navigation, cx| {
             navigation.navigate(Route::Settings { page: Some(page) }, cx);
         });
@@ -357,6 +391,7 @@ impl Screen {
         if self.page != next {
             self.page = next;
             self.query.clear();
+            self.dropdown = None;
             cx.notify();
         }
     }

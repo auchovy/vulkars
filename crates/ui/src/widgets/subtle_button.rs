@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-use gpui::{
-    App, ClickEvent, Div, ElementId, SharedString, Stateful, Window, div, prelude::*, px,
-};
+use gpui::{App, ClickEvent, Div, ElementId, SharedString, Stateful, Window, div, prelude::*, px};
 
 use theme::Theme;
 

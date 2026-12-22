@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
 use gpui::{
-    App, ClickEvent, CursorStyle, Div, ElementId, FontWeight, SharedString, Stateful, Window,
-    div, prelude::*, px,
+    App, ClickEvent, CursorStyle, Div, ElementId, FontWeight, SharedString, Stateful, Window, div,
+    prelude::*, px,
 };
 
 use theme::Theme;

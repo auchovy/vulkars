@@ -14,6 +14,8 @@ mod list;
 
 use gpui::{AnyElement, App, ClickEvent, Div, FocusHandle, KeyDownEvent, Window, prelude::*};
 
+use ui::widgets;
+
 use crate::module;
 use theme::Theme;
 
@@ -85,7 +87,7 @@ where
         .iter()
         .map(|filter| {
             let filter = *filter;
-            module::chip(
+            widgets::chip(
                 theme,
                 format!("inbox-filter-{}", filter.label()),
                 filter.label(),
@@ -96,7 +98,7 @@ where
         })
         .collect();
     let mut children = vec![header.into_any_element()];
-    children.push(module::chip_group(theme, chips).into_any_element());
+    children.push(widgets::chip_group(theme, chips).into_any_element());
     children.push(list::render(theme, view, &on_action).into_any_element());
     crate::shell::page::panel().child(module::page("inbox-page", false, children))
 }

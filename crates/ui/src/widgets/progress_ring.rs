@@ -5,9 +5,7 @@
 
 use std::f32::consts::{PI, TAU};
 
-use gpui::{
-    Bounds, IntoElement, PathBuilder, Pixels, Rgba, Styled, Window, canvas, point, px,
-};
+use gpui::{Bounds, IntoElement, PathBuilder, Pixels, Rgba, Styled, Window, canvas, point, px};
 
 const STROKE_WIDTH: f32 = 1.5;
 /// 每段圆弧的步进角度，足够小以保证 14px 圆环视觉平滑。
@@ -29,29 +27,16 @@ pub fn progress_ring(
     .flex_shrink_0()
 }
 
-fn paint_ring(
-    window: &mut Window,
-    bounds: Bounds<Pixels>,
-    percent: u32,
-    track: Rgba,
-    fill: Rgba,
-) {
+fn paint_ring(window: &mut Window, bounds: Bounds<Pixels>, percent: u32, track: Rgba, fill: Rgba) {
     let center_x = bounds.origin.x.as_f32() + bounds.size.width.as_f32() / 2.0;
     let center_y = bounds.origin.y.as_f32() + bounds.size.height.as_f32() / 2.0;
-    let radius = ((bounds.size.width.as_f32().min(bounds.size.height.as_f32())) - STROKE_WIDTH) / 2.0;
+    let radius =
+        ((bounds.size.width.as_f32().min(bounds.size.height.as_f32())) - STROKE_WIDTH) / 2.0;
     if radius <= 0.0 {
         return;
     }
     // 从 12 点方向顺时针绘制。
-    paint_arc(
-        window,
-        center_x,
-        center_y,
-        radius,
-        -PI / 2.0,
-        TAU,
-        track,
-    );
+    paint_arc(window, center_x, center_y, radius, -PI / 2.0, TAU, track);
     if percent > 0 {
         let sweep = TAU * percent as f32 / 100.0;
         paint_arc(window, center_x, center_y, radius, -PI / 2.0, sweep, fill);

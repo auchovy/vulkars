@@ -3,12 +3,15 @@
 
 //! 通用设置分页：外观、字体字号、工作步骤展示与常规偏好。
 
-use gpui::{AnyElement, ClickEvent, Context, Div, IntoElement, Stateful, div, prelude::*, px};
+use gpui::{
+    AnyElement, ClickEvent, Context, Div, IntoElement, MouseDownEvent, Stateful, div, prelude::*,
+    px,
+};
 
 use theme::Theme;
+use ui::icons::Icon;
 use ui::widgets::{
-    BadgeVariant, SegmentedEvent, TextInputView, badge, segmented, subtle_button, switch,
-    text_input,
+    BadgeVariant, TextInputView, badge, choice_card, select, subtle_button, switch, text_input,
 };
 
 use crate::settings::Screen;
@@ -16,6 +19,7 @@ use crate::settings::model::{
     CollapseTiming, ColorScheme, FollowUpBehavior, ReduceMotion, Settings, TimelineWidth,
     TranscriptView, WorkspaceDefaultDestination,
 };
+use crate::settings::screen::GeneralDropdown;
 use crate::settings::view::{divider, group_title, setting_row};
 
 pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -> AnyElement {
@@ -23,20 +27,9 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
     let general = screen.settings().general.clone();
     let workspaces = screen.settings().workspaces.clone();
     let permissions = screen.settings().permissions.clone();
+    let opened = screen.open_dropdown();
 
-    let color_scheme =
-        setting_row(theme, "外观", "选择浅色、深色，或跟随系统外观。").child(segmented_setting(
-            theme,
-            "settings-color-scheme",
-            &[
-                ("浅色", ColorScheme::Light),
-                ("深色", ColorScheme::Dark),
-                ("跟随系统", ColorScheme::System),
-            ],
-            appearance.color_scheme,
-            cx,
-            |settings, value| settings.appearance.color_scheme = value,
-        ));
+    let color_scheme = appearance_cards(theme, appearance.color_scheme, cx);
 
     let interface_font = setting_row(
         theme,
@@ -46,25 +39,29 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
     .child(font_control(screen, theme, &appearance.sans, cx));
 
     let font_size =
-        setting_row(theme, "正文字号", "调整对话正文的文字大小。").child(segmented_setting(
+        setting_row(theme, "正文字号", "调整对话正文的文字大小。").child(select_setting(
             theme,
             "settings-font-size",
+            GeneralDropdown::FontSize,
             &[("12", 12.0), ("13", 13.0), ("14", 14.0), ("16", 16.0)],
             appearance.font_size,
+            opened == Some(GeneralDropdown::FontSize),
             cx,
             |settings, value| settings.appearance.font_size = value,
         ));
 
     let reduce_motion =
-        setting_row(theme, "减少动态效果", "减少动画，或跟随系统设置。").child(segmented_setting(
+        setting_row(theme, "减少动态效果", "减少动画，或跟随系统设置。").child(select_setting(
             theme,
             "settings-reduce-motion",
+            GeneralDropdown::ReduceMotion,
             &[
                 ("跟随系统", ReduceMotion::System),
                 ("总是减少", ReduceMotion::Always),
                 ("不减少", ReduceMotion::Never),
             ],
             appearance.reduce_motion,
+            opened == Some(GeneralDropdown::ReduceMotion),
             cx,
             |settings, value| settings.appearance.reduce_motion = value,
         ));
@@ -74,9 +71,10 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
         "工作步骤展示",
         "选择每轮工作展开前显示的步骤内容量。",
     )
-    .child(segmented_setting(
+    .child(select_setting(
         theme,
         "settings-transcript-view",
+        GeneralDropdown::TranscriptView,
         &[
             ("精简", TranscriptView::Compact),
             ("标准", TranscriptView::Standard),
@@ -84,20 +82,23 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
             ("完整", TranscriptView::Verbose),
         ],
         general.transcript_view,
+        opened == Some(GeneralDropdown::TranscriptView),
         cx,
         |settings, value| settings.general.transcript_view = value,
     ));
 
     let timeline_width =
-        setting_row(theme, "时间轴宽度", "控制对话时间轴的列宽。").child(segmented_setting(
+        setting_row(theme, "时间轴宽度", "控制对话时间轴的列宽。").child(select_setting(
             theme,
             "settings-timeline-width",
+            GeneralDropdown::TimelineWidth,
             &[
                 ("聚焦", TimelineWidth::Focused),
                 ("舒适", TimelineWidth::Comfortable),
                 ("宽屏", TimelineWidth::Wide),
             ],
             general.timeline_width,
+            opened == Some(GeneralDropdown::TimelineWidth),
             cx,
             |settings, value| settings.general.timeline_width = value,
         ));
@@ -107,14 +108,16 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
         "折叠工作",
         "已结束的一轮何时折叠其工作：完成时立即折叠，或在你发送下一条消息时折叠。",
     )
-    .child(segmented_setting(
+    .child(select_setting(
         theme,
         "settings-collapse-timing",
+        GeneralDropdown::CollapseTiming,
         &[
             ("完成时", CollapseTiming::Completion),
             ("下一条", CollapseTiming::NextInput),
         ],
         general.collapse_timing,
+        opened == Some(GeneralDropdown::CollapseTiming),
         cx,
         |settings, value| settings.general.collapse_timing = value,
     ));
@@ -139,14 +142,16 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
     ));
 
     let default_destination =
-        setting_row(theme, "默认环境", "选择新会话的启动位置。").child(segmented_setting(
+        setting_row(theme, "默认环境", "选择新会话的启动位置。").child(select_setting(
             theme,
             "settings-workspace-destination",
+            GeneralDropdown::DefaultDestination,
             &[
                 ("本地目录", WorkspaceDefaultDestination::Local),
                 ("新工作区", WorkspaceDefaultDestination::New),
             ],
             workspaces.default_destination,
+            opened == Some(GeneralDropdown::DefaultDestination),
             cx,
             |settings, value| settings.workspaces.default_destination = value,
         ));
@@ -169,14 +174,16 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
         "后续消息行为",
         "智能体工作时，新消息是加入队列还是立即引导。",
     )
-    .child(segmented_setting(
+    .child(select_setting(
         theme,
         "settings-follow-up-behavior",
+        GeneralDropdown::FollowUpBehavior,
         &[
             ("加入队列", FollowUpBehavior::Kinbox),
             ("引导", FollowUpBehavior::Steer),
         ],
         general.follow_up_behavior,
+        opened == Some(GeneralDropdown::FollowUpBehavior),
         cx,
         |settings, value| settings.general.follow_up_behavior = value,
     ));
@@ -240,32 +247,88 @@ fn section(theme: &Theme, title: &'static str, rows: Vec<AnyElement>) -> AnyElem
         .into_any_element()
 }
 
-fn segmented_setting<T: Copy + PartialEq + 'static>(
+/// 外观选择：三张等宽大卡片，图标在上、标签在下，整卡可点击。
+fn appearance_cards(theme: &Theme, current: ColorScheme, cx: &mut Context<Screen>) -> Div {
+    let items = [
+        (
+            "settings-color-light",
+            Icon::Sun,
+            "浅色",
+            ColorScheme::Light,
+        ),
+        ("settings-color-dark", Icon::Moon, "深色", ColorScheme::Dark),
+        (
+            "settings-color-system",
+            Icon::NewMonitor,
+            "跟随系统",
+            ColorScheme::System,
+        ),
+    ];
+    div()
+        .w_full()
+        .flex()
+        .gap(px(12.))
+        .py(px(14.))
+        .children(items.into_iter().map(|(id, icon, label, value)| {
+            choice_card(
+                theme,
+                id,
+                icon,
+                label,
+                current == value,
+                cx.listener(move |screen, _: &ClickEvent, _, cx| {
+                    screen.edit_settings(|settings| {
+                        settings.appearance.color_scheme = value;
+                    });
+                    cx.notify();
+                }),
+            )
+        }))
+}
+
+fn select_setting<T: Copy + PartialEq + 'static>(
     theme: &Theme,
     id: &'static str,
+    dropdown: GeneralDropdown,
     options: &[(&str, T)],
     current: T,
+    open: bool,
     cx: &mut Context<Screen>,
     apply: fn(&mut Settings, T),
 ) -> Stateful<Div> {
-    let labels: Vec<&str> = options.iter().map(|(label, _)| *label).collect();
     let selected = options
         .iter()
         .position(|(_, value)| *value == current)
         .unwrap_or(0);
+    let labels: Vec<&str> = options.iter().map(|(label, _)| *label).collect();
     let values: Vec<T> = options.iter().map(|(_, value)| *value).collect();
     let weak = cx.weak_entity();
-    segmented(theme, id, &labels, selected, None, move |event, _, cx| {
-        if let SegmentedEvent::Commit(index) = event {
+    select(
+        theme,
+        id,
+        labels.get(selected).copied().unwrap_or(""),
+        open,
+        &labels,
+        selected,
+        cx.listener(move |screen, _: &MouseDownEvent, _, cx| {
+            screen.toggle_dropdown(dropdown);
+            cx.notify();
+        }),
+        move |index, _, cx| {
             let Some(value) = values.get(index).copied() else {
                 return;
             };
             let _ = weak.update(cx, |screen, cx| {
                 screen.edit_settings(|settings| apply(settings, value));
+                screen.close_dropdown();
                 cx.notify();
             });
-        }
-    })
+        },
+        cx.listener(|screen, _: &MouseDownEvent, _, cx| {
+            screen.close_dropdown();
+            cx.notify();
+        }),
+    )
 }
 
 fn switch_setting(

@@ -5,10 +5,10 @@
 
 use gpui::{App, Div, Window, prelude::*};
 
-use ui::icons::Icon;
 use crate::module::{self, Tone};
 use crate::time::relative_time;
 use theme::Theme;
+use ui::icons::Icon;
 
 use super::detail;
 use super::{InboxAction, click};

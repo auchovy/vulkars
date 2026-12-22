@@ -252,7 +252,7 @@ fn place_fields<F>(
     ];
     for (index, project) in view.projects.iter().enumerate() {
         project_choices.push(
-            module::option_row(
+            widgets::option_row(
                 theme,
                 format!("scheduled-project-{index}"),
                 project.name,
@@ -271,7 +271,7 @@ fn place_fields<F>(
         vec![widgets::field_label(theme, "权限范围").into_any_element()];
     for (index, permission) in view.permissions.iter().enumerate() {
         permission_choices.push(
-            module::option_card(
+            widgets::option_card(
                 theme,
                 format!("scheduled-permission-{}", permission.label),
                 permission.label,
@@ -293,7 +293,7 @@ where
         .iter()
         .enumerate()
         .map(|(index, kind)| {
-            module::chip(
+            widgets::chip(
                 theme,
                 format!("scheduled-frequency-{}", kind.label),
                 kind.label,
@@ -303,5 +303,5 @@ where
             .into_any_element()
         })
         .collect();
-    module::chip_group(theme, chips).into_any_element()
+    widgets::chip_group(theme, chips).into_any_element()
 }

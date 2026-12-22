@@ -7,6 +7,8 @@ use gpui::prelude::*;
 use gpui::{AnyElement, App, Div, Stateful, Window, div, px};
 
 use ui::icons::Icon;
+use ui::widgets;
+
 use crate::module::{self, Tone};
 use theme::Theme;
 
@@ -238,7 +240,7 @@ where
             StatusTab::Busy => format!("处理中 {count}"),
             StatusTab::Flag => format!("失败 {count}"),
         };
-        module::chip(
+        widgets::chip(
             theme,
             format!("kb-status-{}", tab.id()),
             label,
@@ -247,7 +249,7 @@ where
         )
         .into_any_element()
     });
-    module::chip_group(theme, chips.collect())
+    widgets::chip_group(theme, chips.collect())
 }
 
 fn chapter_row<F>(
