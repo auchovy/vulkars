@@ -17,7 +17,8 @@ use std::path::PathBuf;
 
 use protocol::model::{ModelRef, ProviderId};
 
-pub(crate) use service::{ConfigService, global_directory};
+pub(crate) use service::ConfigService;
+pub use service::global_directory;
 
 /// 内核启动配置。
 #[derive(Clone, Debug)]

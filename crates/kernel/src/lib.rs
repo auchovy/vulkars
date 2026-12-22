@@ -40,7 +40,7 @@ mod title;
 mod tool;
 
 pub use bus::LogEvent;
-pub use config::{KernelConfig, ProviderConfig, variable};
+pub use config::{KernelConfig, ProviderConfig, global_directory, variable};
 pub use error::KernelError;
 pub use kernel::Kernel;
 pub use protocol::event::Event;

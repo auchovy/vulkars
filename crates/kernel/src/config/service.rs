@@ -62,7 +62,9 @@ impl ConfigService {
     }
 }
 
-pub(crate) fn global_directory() -> PathBuf {
+/// Vulkara 全局配置目录：`VULKARS_CONFIG_DIR`、`XDG_CONFIG_HOME` 优先，
+/// 否则落到用户主目录下的 `.config/vulkars`。
+pub fn global_directory() -> PathBuf {
     if let Some(dir) = std::env::var_os("VULKARS_CONFIG_DIR").filter(|value| !value.is_empty()) {
         return PathBuf::from(dir);
     }

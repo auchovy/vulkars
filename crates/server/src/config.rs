@@ -5,6 +5,8 @@
 //!
 //! 配置文件里的 `{env:VAR}` 与 `{file:path}` 会在解析前替换为对应值，
 //! 便于把密钥留给环境变量或独立文件；环境变量覆盖优先级高于配置文件。
+//! 未显式配置数据库时，默认落盘到 Vulkara 配置目录下的 `vulkars.db`，
+//! 避免会话与凭据在服务重启后丢失。
 
 use std::collections::BTreeMap;
 use std::env;
@@ -12,7 +14,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use kernel::variable::{self, MissingFile};
-use kernel::{KernelConfig, ModelRef, ProviderConfig, ProviderId};
+use kernel::{KernelConfig, ModelRef, ProviderConfig, ProviderId, global_directory};
 use serde::Deserialize;
 
 /// 未配置 host 时只监听本机回环地址。
@@ -90,9 +92,8 @@ struct ProviderEntry {
     api_key_file: Option<PathBuf>,
 }
 
-/// 读取配置：显式路径优先，其次 `VULKARS_CONFIG`，最后
-/// `~/.config/vulkars/config.json`；默认文件不存在时视为空配置，
-/// 完全由环境变量提供。
+/// 读取配置：显式路径优先，其次 `VULKARS_CONFIG`，最后 Vulkara 配置目录下的
+/// `config.json`；默认文件不存在时视为空配置，完全由环境变量提供。
 pub fn load(explicit: Option<&Path>) -> Result<ServerConfig, ConfigError> {
     let path = resolve_config_path(explicit)?;
     match path {
@@ -108,7 +109,7 @@ fn resolve_config_path(explicit: Option<&Path>) -> Result<Option<PathBuf>, Confi
     if let Some(raw) = env_nonempty("VULKARS_CONFIG") {
         return Ok(Some(resolve_path(&raw, None)?));
     }
-    let default = home_dir()?.join(".config/vulkars/config.json");
+    let default = global_directory().join("config.json");
     if default.exists() {
         return Ok(Some(default));
     }
@@ -162,9 +163,10 @@ fn build(file: FileConfig, base_dir: Option<&Path>) -> Result<ServerConfig, Conf
     };
     let database_path = match env_path("VULKARS_DATABASE")? {
         Some(path) => Some(path),
-        None => database
-            .map(|path| resolve_declared_path(path, base_dir))
-            .transpose()?,
+        None => match database {
+            Some(path) => Some(resolve_declared_path(path, base_dir)?),
+            None => Some(global_directory().join("vulkars.db")),
+        },
     };
     let system_prompt = env_nonempty("VULKARS_SYSTEM_PROMPT")
         .or(system_prompt)
