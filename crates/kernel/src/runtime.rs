@@ -3,7 +3,7 @@
 
 //! 内核常驻任务：持有内核状态，分派命令，管理进行中的回合。
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -16,7 +16,7 @@ use protocol::inbox::{CompactionPayload, InboxDelivery, InboxInfo, InboxItem, Us
 use protocol::message::{
     Message, MessageCursor, MessageOrder, SessionMessagesQuery, SessionMessagesResponse,
 };
-use protocol::model::{ModelRef, ProviderId, ProviderInfo};
+use protocol::model::{ModelInfo, ModelRef, ProviderActivation, ProviderId, ProviderInfo};
 use protocol::permission::{
     PermissionAskRequest, PermissionAskResponse, PermissionEffect, PermissionReply,
     PermissionRequest, PermissionRule, PermissionSavedInfo, PermissionSavedUpdate,
@@ -988,10 +988,10 @@ impl Runtime {
                 });
             }
             Command::ListModels { types, reply } => {
-                respond(reply, Ok(self.models.available(types.as_deref())));
+                respond(reply, self.available_models(types.as_deref()));
             }
             Command::DefaultModel { reply } => {
-                respond(reply, Ok(self.models.default().cloned()));
+                respond(reply, self.default_model());
             }
             Command::ListCredentials { reply } => {
                 respond(reply, self.credentials.list());
@@ -1188,6 +1188,42 @@ impl Runtime {
         self.bus.publish(Event::ModelUpdated {});
         self.bus.publish(Event::IntegrationUpdated {});
         Ok(true)
+    }
+
+    /// 已连接的提供商：集成有凭据或环境变量连接，或在配置里显式声明启用。
+    fn connected_providers(&self) -> Result<BTreeSet<ProviderId>, KernelError> {
+        let connected: BTreeSet<String> = self
+            .integrations
+            .list()?
+            .into_iter()
+            .filter(|integration| !integration.connections.is_empty())
+            .map(|integration| integration.id)
+            .collect();
+        let records = self.providers.records.values().filter(|record| {
+            let integration_id = record
+                .info
+                .integration_id
+                .as_deref()
+                .unwrap_or(record.info.id.as_str());
+            record.info.activation == ProviderActivation::Enabled
+                || connected.contains(integration_id)
+        });
+        Ok(records.map(|record| record.info.id.clone()).collect())
+    }
+
+    /// `/api/model`：只返回已连接提供商支持的模型。
+    fn available_models(
+        &self,
+        types: Option<&[String]>,
+    ) -> Result<Vec<ModelInfo>, KernelError> {
+        let providers = self.connected_providers()?;
+        Ok(self.models.available_in(types, &providers))
+    }
+
+    /// `/api/model/default`：默认模型同样限制在已连接提供商内。
+    fn default_model(&self) -> Result<Option<ModelInfo>, KernelError> {
+        let providers = self.connected_providers()?;
+        Ok(self.models.default_in(&providers).cloned())
     }
 
     fn get_provider(&self, provider_id: &ProviderId) -> Result<ProviderInfo, KernelError> {

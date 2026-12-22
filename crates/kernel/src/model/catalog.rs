@@ -129,14 +129,42 @@ impl ModelCatalog {
 
     /// `Model.default()`：已配置且启用的默认模型优先，否则取首个支持文本的可用模型。
     pub(crate) fn default(&self) -> Option<&ModelInfo> {
-        if let Some(requested) = &self.requested_default {
-            if let Some(model) = self.get(&requested.provider, &requested.model) {
-                if model.enabled {
-                    return Some(model);
-                }
-            }
+        self.pick_default(|_| true)
+    }
+
+    /// 在给定提供商集合内选默认模型。
+    pub(crate) fn default_in(&self, providers: &BTreeSet<ProviderId>) -> Option<&ModelInfo> {
+        self.pick_default(|provider| providers.contains(provider))
+    }
+
+    /// `Model.available(types)` 的提供商过滤版本。
+    pub(crate) fn available_in(
+        &self,
+        types: Option<&[String]>,
+        providers: &BTreeSet<ProviderId>,
+    ) -> Vec<ModelInfo> {
+        self.available(types)
+            .into_iter()
+            .filter(|model| providers.contains(&model.provider_id))
+            .collect()
+    }
+
+    fn pick_default(&self, allowed: impl Fn(&ProviderId) -> bool) -> Option<&ModelInfo> {
+        if let Some(model) = self.requested_default_model(allowed) {
+            return Some(model);
         }
-        self.available.iter().find(|model| supports_text(model))
+        self.available
+            .iter()
+            .find(|model| allowed(&model.provider_id) && supports_text(model))
+    }
+
+    fn requested_default_model(&self, allowed: impl Fn(&ProviderId) -> bool) -> Option<&ModelInfo> {
+        let requested = self.requested_default.as_ref()?;
+        if !allowed(&requested.provider) {
+            return None;
+        }
+        let model = self.get(&requested.provider, &requested.model)?;
+        model.enabled.then_some(model)
     }
 
     /// `Model.small(providerID)`：按家族优先顺序找活跃文本小模型。

@@ -865,6 +865,7 @@ impl VulkarsApp {
                 self.backend.send(BackendCommand::ListProviders);
                 self.backend.send(BackendCommand::ListCredentials);
                 self.backend.send(BackendCommand::ListIntegrations);
+                self.backend.send(BackendCommand::ListModels);
             }
             _ => {}
         }
