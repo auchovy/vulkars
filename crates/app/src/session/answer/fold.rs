@@ -38,7 +38,7 @@ fn leading_slot(group: SharedString, icon: AnyElement, open: bool, color: Rgba) 
     let chevron = if open {
         Icon::NewChevronDown
     } else {
-        Icon::NewChevronLeft
+        Icon::NewChevronRight
     };
     div()
         .relative()
@@ -409,7 +409,7 @@ fn run_header(
         let chevron = if open {
             Icon::NewChevronDown
         } else {
-            Icon::NewChevronLeft
+            Icon::NewChevronRight
         };
         row = row
             .cursor_pointer()
