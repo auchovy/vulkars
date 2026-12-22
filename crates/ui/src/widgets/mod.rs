@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 Luo Tiansheng
+
+//! 基础控件库：纯 GPUI `div` 样式组合，颜色全部来自 [`theme::Theme`]，
+//! 尺寸、圆角与字号注明所对应的 CSS 控件规则或 token。
+//!
+//! 每个组件在独立子模块中实现，这里只做模块声明与统一导出。
+
+mod accent_button;
+mod badge;
+mod button;
+mod card;
+mod checkbox;
+mod dialog;
+mod empty_state;
+mod field_label;
+mod input_box;
+mod list_row;
+mod popover;
+mod search_input;
+mod section_label;
+mod segmented;
+mod selection;
+mod sidebar_toggle;
+mod slider;
+mod spinner;
+mod stat;
+mod step_chip;
+mod subtle_button;
+mod suggestion_row;
+mod surface;
+mod switch;
+mod tab_chip;
+
+pub use accent_button::accent_button;
+pub use badge::{BadgeVariant, badge};
+pub use button::{ButtonVariant, button};
+pub use card::card;
+pub use checkbox::checkbox;
+pub use dialog::dialog;
+pub use empty_state::empty_state;
+pub use field_label::field_label;
+pub use input_box::input_box;
+pub use list_row::list_row;
+pub use popover::popover;
+pub use search_input::search_input;
+pub use section_label::section_label;
+pub use segmented::{SegmentedDrag, SegmentedEvent, segmented};
+pub use selection::{SelectableText, SelectionHandle, TextPosition};
+pub use sidebar_toggle::sidebar_toggle;
+pub use slider::{SliderDrag, SliderEvent, slider};
+pub use spinner::spinner;
+pub use stat::stat;
+pub use step_chip::step_chip;
+pub use subtle_button::subtle_button;
+pub use suggestion_row::suggestion_row;
+pub use surface::surface;
+pub use switch::switch;
+pub use tab_chip::tab_chip;

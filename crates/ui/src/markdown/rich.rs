@@ -12,7 +12,7 @@ use gpui::{
 
 use super::MarkdownKind;
 use super::ast::Inline;
-use crate::selection::{SelectableText, SelectionHandle};
+use crate::widgets::{SelectableText, SelectionHandle};
 use theme::Theme;
 use theme::typography::MONO_FAMILY;
 

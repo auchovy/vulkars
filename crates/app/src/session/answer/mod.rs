@@ -22,10 +22,9 @@ use gpui::{
 use timeline::types::{
     NodePayload, Snapshot, TimelineChild, TimelineEntry, TimelineNode, TurnStatus,
 };
-use ui::icons::Icon;
-use ui::selection::SelectionHandle;
 use theme::Theme;
-use ui::widgets;
+use ui::icons::Icon;
+use ui::widgets::{self, SelectionHandle};
 
 /// 回答页抛给会话屏幕的动作。
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -1,21 +1,13 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-//! 可选中文本与跨块选区：登记文本块布局并绘制选区高亮。
-//!
-//! 时间线里的每个 Markdown 文本块在 `prepaint` 阶段把布局注册到
-//! [`SelectionHandle`]，绘制时先画选区高亮再画文本。
-
 use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    App, Bounds, CursorStyle, Element, ElementId, GlobalElementId, HighlightStyle, Hitbox,
-    HitboxBehavior, InspectorElementId, LayoutId, Pixels, Rgba, SharedString, StyledText,
-    TextLayout, Window, fill, point, px, size,
+    Bounds, Pixels, Rgba, SharedString, TextLayout, Window, fill, point, px, size,
 };
-
 
 /// 文本块内的字节位置。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,7 +73,6 @@ impl SelectionState {
     fn resolve(&self) -> Option<OrderedSelection> {
         self.resolve_in(self.active_blocks())
     }
-
 }
 
 /// 选择状态句柄；`ui` 层内部通过 `Rc<RefCell<_>>` 共享，不依赖 app 类型。
@@ -191,109 +182,6 @@ impl SelectionHandle {
             window.paint_quad(fill(rect, color));
         }
     }
-
-}
-
-/// 可注册到选择系统的文本元素：绘制选区高亮、提供文本光标并上报布局。
-pub struct SelectableText {
-    block_id: SharedString,
-    text: SharedString,
-    styled: StyledText,
-    selection: SelectionHandle,
-    highlight: Rgba,
-}
-
-impl SelectableText {
-    pub fn new(
-        block_id: impl Into<SharedString>,
-        text: impl Into<SharedString>,
-        selection: SelectionHandle,
-        highlight: Rgba,
-    ) -> Self {
-        let text = text.into();
-        Self {
-            block_id: block_id.into(),
-            styled: StyledText::new(text.clone()),
-            text,
-            selection,
-            highlight,
-        }
-    }
-
-    pub fn with_highlights(
-        mut self,
-        highlights: impl IntoIterator<Item = (Range<usize>, HighlightStyle)>,
-    ) -> Self {
-        self.styled = self.styled.with_highlights(highlights);
-        self
-    }
-
-    pub fn with_font_family_overrides(
-        mut self,
-        overrides: impl IntoIterator<Item = (Range<usize>, SharedString)>,
-    ) -> Self {
-        self.styled = self.styled.with_font_family_overrides(overrides);
-        self
-    }
-}
-
-impl Element for SelectableText {
-    type RequestLayoutState = ();
-    type PrepaintState = Hitbox;
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _id: Option<&GlobalElementId>,
-        inspector_id: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, Self::RequestLayoutState) {
-        self.styled.request_layout(None, inspector_id, window, cx)
-    }
-
-    fn prepaint(
-        &mut self,
-        _id: Option<&GlobalElementId>,
-        inspector_id: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        state: &mut Self::RequestLayoutState,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Hitbox {
-        self.styled
-            .prepaint(None, inspector_id, bounds, state, window, cx);
-        let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
-        self.selection.register(self.block_id.clone(), self.text.clone());
-        hitbox
-    }
-
-    fn paint(
-        &mut self,
-        _id: Option<&GlobalElementId>,
-        _inspector_id: Option<&InspectorElementId>,
-        _bounds: Bounds<Pixels>,
-        _state: &mut Self::RequestLayoutState,
-        hitbox: &mut Hitbox,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let layout = self.styled.layout().clone();
-        let _ = layout.paint_background(window, cx);
-        self.selection
-            .paint_highlight(&self.block_id, &layout, window, self.highlight);
-        if hitbox.is_hovered(window) {
-            window.set_cursor_style(CursorStyle::IBeam, hitbox);
-        }
-        let _ = layout.paint_foreground(window, cx);
-    }
 }
 
 fn block_range(
@@ -376,4 +264,3 @@ fn range_rects(layout: &TextLayout, range: Range<usize>) -> Vec<Bounds<Pixels>> 
     }
     rects
 }
-

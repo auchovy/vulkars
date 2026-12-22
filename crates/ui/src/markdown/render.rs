@@ -8,7 +8,7 @@ use gpui::{AnyElement, Div, FontWeight, Rgba, SharedString, TextAlign, div, prel
 use super::MarkdownKind;
 use super::ast::{Alignment, Block, Inline};
 use super::rich::{Fonts, InlineBase, render_rich_text};
-use crate::selection::{SelectableText, SelectionHandle};
+use crate::widgets::{SelectableText, SelectionHandle};
 use theme::Theme;
 
 #[derive(Clone)]

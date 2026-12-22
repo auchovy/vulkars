@@ -33,7 +33,7 @@ use protocol::id::PermissionId;
 use protocol::permission::PermissionReply;
 use protocol::session::SessionSnapshot;
 use theme::Theme;
-use ui::selection::SelectionHandle;
+use ui::widgets::SelectionHandle;
 
 use crate::navigation::{Navigation, Route};
 use crate::session::view::requests::{DockAction, PermissionReplyView};
