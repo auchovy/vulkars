@@ -21,6 +21,11 @@
 - 禁止写出任何编译 warning：每次改完都必须让构建零 warning，弃用 API 直接迁移，不得用 `#[allow(...)]` 掩盖。
 - 禁止编写重复代码：同一逻辑或控件出现多处时抽到公共位置复用，不要复制粘贴。
 
+## 提交规范
+
+- 提交信息必须使用中文，禁止纯英文提交信息。
+- 采用 `<类型>: <简短中文说明>` 格式，类型用 `feat`、`fix`、`refactor` 等。
+
 ## 代码风格
 
 本节抽取自 Linux 内核代码风格（<https://www.kernel.org/doc/html/v4.13/translations/zh_CN/coding-style.html>），只保留适用于本 Rust 工作区的部分；排版以 `cargo fmt` 与 Rust 官方约定为准，内核里针对 C 的规则（制表符缩进、typedef、宏、Kconfig、内联汇编等）不适用。
