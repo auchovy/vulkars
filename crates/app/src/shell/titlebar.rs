@@ -5,6 +5,7 @@
 
 use gpui::{AnyElement, App, ClickEvent, Entity, Pixels, Window, prelude::*};
 
+use crate::shell::layout::MainView;
 use crate::shell::menu_bar::MenuBar;
 use crate::shell::view::titlebar::SessionTitlebarView;
 use theme::Theme;
@@ -23,8 +24,10 @@ pub fn render_session(
     sidebar_open: bool,
     empty: bool,
     session: bool,
+    main_view: &MainView,
     on_toggle_sidebar: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     on_review: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    on_main_view: impl Fn(MainView, &mut Window, &mut App) + Clone + 'static,
 ) -> AnyElement {
     let view = SessionTitlebarView {
         sidebar_width,
@@ -36,6 +39,7 @@ pub fn render_session(
         maximized,
         empty,
         session,
+        main_view,
     };
     crate::shell::view::titlebar::render_session(
         theme,
@@ -43,5 +47,6 @@ pub fn render_session(
         Some(menu_bar.into_any_element()),
         on_toggle_sidebar,
         on_review,
+        on_main_view,
     )
 }

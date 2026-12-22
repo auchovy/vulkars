@@ -32,15 +32,16 @@ use protocol::event::Event;
 use protocol::id::PermissionId;
 use protocol::permission::PermissionReply;
 use protocol::session::SessionSnapshot;
-use ui::selection::SelectionHandle;
-use crate::session::view::requests::{DockAction, PermissionReplyView};
 use theme::Theme;
+use ui::selection::SelectionHandle;
 
 use crate::navigation::{Navigation, Route};
+use crate::session::view::requests::{DockAction, PermissionReplyView};
+use crate::shell::layout::MainView;
 
 use self::answer::{AnswerAction, AnswerView};
 use self::commands::{CommandAction, CommandContext, CommandId};
-use self::model::SessionModel;
+use self::model::{MessagePart, SessionModel};
 use self::requests::{
     AutoApproveEffect, AutoApproveEvent, FormReply, PermissionDecision, RequestDock,
 };
@@ -86,6 +87,7 @@ pub struct Screen {
     auto_run: u64,
     last_scroll_top: f32,
     last_max_scroll: f32,
+    main_view: MainView,
 }
 
 impl Screen {
@@ -112,7 +114,22 @@ impl Screen {
             auto_run: 0,
             last_scroll_top: 0.,
             last_max_scroll: 0.,
+            main_view: MainView::Chat,
         }
+    }
+
+    /// 当前主区域视图：对话或上下文。
+    pub fn main_view(&self) -> &MainView {
+        &self.main_view
+    }
+
+    /// 切换主区域视图。
+    pub fn set_main_view(&mut self, view: MainView, cx: &mut Context<Self>) {
+        if self.main_view == view {
+            return;
+        }
+        self.main_view = view;
+        cx.notify();
     }
 
     /// 当前会话所属的导航实体。
@@ -464,6 +481,32 @@ impl Screen {
 impl Render for Screen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::from_appearance(window.appearance());
+        if matches!(self.main_view, MainView::Context) {
+            let title = header::session_title(&self.model);
+            let (status_label, status_variant) = header::status_badge(&self.model);
+            let model =
+                self.model.messages.iter().rev().find_map(|message| {
+                    message.step.as_ref().map(|step| step.model.model.as_str())
+                });
+            let message_count = self.model.visible_messages().count();
+            let tool_count = self
+                .model
+                .visible_messages()
+                .flat_map(|message| message.parts.iter())
+                .filter(|part| matches!(part, MessagePart::Tool(_)))
+                .count();
+            let view = crate::session::view::context::ContextView {
+                title: &title,
+                status_label: &status_label,
+                status_variant,
+                model,
+                input_tokens: self.model.usage.input_tokens,
+                output_tokens: self.model.usage.output_tokens,
+                message_count,
+                tool_count,
+            };
+            return crate::session::view::context::render(&theme, &view);
+        }
         self.sync_scroll_follow();
 
         let projected = self::timeline::project_answer(&self.model, self.last_snapshot.as_ref());

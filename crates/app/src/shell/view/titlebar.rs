@@ -11,6 +11,7 @@ use gpui::{
     Window, WindowControlArea, div, prelude::*, px,
 };
 
+use crate::shell::layout::MainView;
 use ui::icons::Icon;
 use theme::Theme;
 use ui::widgets;
@@ -42,6 +43,8 @@ pub struct SessionTitlebarView<'a> {
     pub empty: bool,
     /// 只有会话路由显示标题行与视图标签行；其他页面保留 40px 基础条。
     pub session: bool,
+    /// 会话主区域当前视图，决定「对话 / 上下文」标签的选中态。
+    pub main_view: &'a MainView,
 }
 
 /// 会话页标题栏：左侧段高 48px（导航列的头），右侧段高 74px 并向下
@@ -63,6 +66,7 @@ pub fn render_session(
     menu: Option<AnyElement>,
     on_toggle_sidebar: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     on_review: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    on_main_view: impl Fn(MainView, &mut Window, &mut App) + Clone + 'static,
 ) -> AnyElement {
     if cfg!(target_os = "windows") {
         return render_session_windows(theme, view, menu, on_toggle_sidebar);
@@ -143,7 +147,7 @@ pub fn render_session(
             el.window_control_area(WindowControlArea::Drag)
         })
         .when_some(sidebar_head, |el, head| el.child(head))
-        .child(session_main_segment(theme, view, leading, on_review))
+        .child(session_main_segment(theme, view, leading, on_main_view))
         .when(view.side_panel_width > px(0.5), |el| {
             el.child(side_panel_segment(theme, view.side_panel_width))
         })
@@ -154,6 +158,23 @@ pub fn render_session(
                 theme.layout.titlebar_base_height,
             ))
         })
+        // 右侧面板关闭时，开关停在窗口右上角固定位置；面板打开后由面板头部
+        // 同一坐标的开关接管，避免出现两个按钮或随主区域收窄而左移。
+        .when(
+            !windows && view.session && view.side_panel_width <= px(0.5),
+            |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .top(px(0.))
+                        .right(px(SESSION_HEADER_PADDING))
+                        .h(px(44.))
+                        .flex()
+                        .items_center()
+                        .child(review_button(theme, on_review)),
+                )
+            },
+        )
         .when_some(fixed_toggle, |el, toggle| el.child(toggle))
         .into_any_element()
 }
@@ -352,7 +373,7 @@ fn session_main_segment(
     theme: &Theme,
     view: &SessionTitlebarView<'_>,
     leading: Option<Div>,
-    on_review: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    on_main_view: impl Fn(MainView, &mut Window, &mut App) + Clone + 'static,
 ) -> Div {
     if !view.session {
         return div()
@@ -425,8 +446,7 @@ fn session_main_segment(
                         .when_some(view.workspace, |el, workspace| {
                             el.child(workspace_badge(theme, workspace, view.branch))
                         }),
-                )
-                .child(review_button(theme, on_review)),
+                ),
         )
         .child(
             div()
@@ -439,8 +459,27 @@ fn session_main_segment(
                 .gap(px(20.))
                 .pl(session_tabs_padding(view.sidebar_width))
                 .pr(px(SESSION_HEADER_PADDING))
-                .child(session_tab(theme, "对话", true))
-                .child(session_tab(theme, "上下文", false)),
+                .child(session_tab(
+                    theme,
+                    0,
+                    "对话",
+                    !matches!(view.main_view, MainView::Context),
+                    {
+                        let on_main_view = on_main_view.clone();
+                        move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                            on_main_view(MainView::Chat, window, cx)
+                        }
+                    },
+                ))
+                .child(session_tab(
+                    theme,
+                    1,
+                    "上下文",
+                    matches!(view.main_view, MainView::Context),
+                    move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                        on_main_view(MainView::Context, window, cx)
+                    },
+                )),
         )
         .child(
             div()
@@ -580,8 +619,16 @@ pub(crate) fn workspace_badge(theme: &Theme, workspace: &str, branch: Option<&st
         })
 }
 
-pub(crate) fn session_tab(theme: &Theme, label: &'static str, active: bool) -> Div {
+pub(crate) fn session_tab(
+    theme: &Theme,
+    index: usize,
+    label: &'static str,
+    active: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let colors = theme.colors;
     div()
+        .id(("session-tab", index))
         .relative()
         .h_full()
         .flex()
@@ -590,10 +637,19 @@ pub(crate) fn session_tab(theme: &Theme, label: &'static str, active: bool) -> D
         .line_height(px(20.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(if active {
-            theme.colors.text_main
+            colors.text_main
         } else {
-            theme.colors.text_tertiary
+            colors.text_tertiary
         })
+        .when(!active, |el| {
+            el.hover(move |style| style.text_color(colors.text_secondary))
+        })
+        .cursor_pointer()
+        // 交互控件要挡住标题栏的 Drag 命中区，Windows 才会给客户区事件。
+        .occlude()
+        // 不让标题栏的拖窗处理吞掉标签点击。
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(on_click)
         .child(label)
         .when(active, |el| {
             el.child(
@@ -603,7 +659,7 @@ pub(crate) fn session_tab(theme: &Theme, label: &'static str, active: bool) -> D
                     .left(px(0.))
                     .right(px(0.))
                     .h(px(2.))
-                    .bg(theme.colors.text_main),
+                    .bg(colors.text_main),
             )
         })
 }

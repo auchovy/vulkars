@@ -6,6 +6,7 @@
 //! 组件只接收借用视图与 `Window`/`App` 级回调；会话状态、时间线模型与
 //! 请求停靠状态机由 app 层维护并投影成视图。
 
+pub mod context;
 pub mod header;
 pub mod panel_head;
 pub mod requests;

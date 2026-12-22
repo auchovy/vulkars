@@ -10,6 +10,7 @@
 use gpui::{App, ClickEvent, Div, FontWeight, Window, div, prelude::*, px};
 
 use ui::icons::Icon;
+use crate::shell::layout::MainView;
 use crate::shell::view::titlebar::{history_button, review_button, session_tab, workspace_badge};
 use theme::Theme;
 
@@ -20,6 +21,8 @@ pub struct PanelHeadView<'a> {
     pub branch: Option<&'a str>,
     /// 右侧面板是否已打开；打开时开关移入侧面板头部，这里不再重复渲染。
     pub review_open: bool,
+    /// 会话主区域当前视图，决定「对话 / 上下文」标签的选中态。
+    pub main_view: &'a MainView,
 }
 
 /// 渲染 Windows 会话面板头部。
@@ -27,6 +30,7 @@ pub fn render(
     theme: &Theme,
     view: &PanelHeadView<'_>,
     on_review: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    on_main_view: impl Fn(MainView, &mut Window, &mut App) + Clone + 'static,
 ) -> Div {
     div()
         .w_full()
@@ -91,8 +95,26 @@ pub fn render(
                 .flex()
                 .items_center()
                 .gap(px(20.))
-                // 上下文摘要在右侧面板单独呈现，会话内没有独立的上下文视图，
-                // 因此这里只保留真实的对话标签。
-                .child(session_tab(theme, "对话", true)),
+                .child(session_tab(
+                    theme,
+                    0,
+                    "对话",
+                    !matches!(view.main_view, MainView::Context),
+                    {
+                        let on_main_view = on_main_view.clone();
+                        move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                            on_main_view(MainView::Chat, window, cx)
+                        }
+                    },
+                ))
+                .child(session_tab(
+                    theme,
+                    1,
+                    "上下文",
+                    matches!(view.main_view, MainView::Context),
+                    move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                        on_main_view(MainView::Context, window, cx)
+                    },
+                )),
         )
 }

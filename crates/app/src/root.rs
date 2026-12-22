@@ -52,7 +52,7 @@ use crate::session::commands::CommandId;
 use crate::session::requests::AutoApproveEffect;
 use crate::session::{self, Outgoing};
 use crate::settings::{self, SettingsCommand};
-use crate::shell::layout::{LayoutState, ResizeTarget};
+use crate::shell::layout::{LayoutState, MainView, ResizeTarget};
 use crate::shell::menu_bar::MenuBar;
 use crate::shell::panel_motion::PanelMotion;
 use crate::shell::side_panel::SidePanel;
@@ -1720,6 +1720,15 @@ impl Render for VulkarsApp {
         let theme = self.theme(window.appearance());
         let busy = self.session.read(cx).model().is_busy();
         let title = session::header::session_title(self.session.read(cx).model());
+        let main_view = self.session.read(cx).main_view().clone();
+        let weak_main_view = cx.weak_entity();
+        let on_main_view = move |view: MainView, _window: &mut Window, cx: &mut App| {
+            let _ = weak_main_view.update(cx, |app, cx| {
+                app.session
+                    .update(cx, |screen, cx| screen.set_main_view(view, cx));
+                cx.notify();
+            });
+        };
         let route = self.navigation.read(cx).route().clone();
         let settings_open = matches!(route, Route::Settings { .. });
         let effective_route = if settings_open {
@@ -1750,8 +1759,10 @@ impl Render for VulkarsApp {
                                 workspace: None,
                                 branch: None,
                                 review_open: self.layout.side_panel_visible_on(&route),
+                                main_view: &main_view,
                             },
                             on_review,
+                            on_main_view.clone(),
                         );
                         let header = {
                             let screen = self.session.read(cx);
@@ -1958,8 +1969,10 @@ impl Render for VulkarsApp {
                 sidebar_visible,
                 empty,
                 session,
+                &main_view,
                 on_toggle_sidebar,
                 on_review,
+                on_main_view,
             ),
             Some(sidebar),
             main,
