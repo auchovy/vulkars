@@ -20,7 +20,7 @@ use timeline::types::{
 };
 use ui::icons::Icon;
 use ui::markdown::{self, MarkdownKind};
-use ui::widgets::{SpinnerState, hairline};
+use ui::widgets::{SelectableText, SpinnerState, hairline};
 
 use crate::composer::QuoteSelection;
 
@@ -255,7 +255,12 @@ fn input_bubble(
                     format!("{key}:input"),
                 ));
             } else {
-                content = content.child(div().min_w(px(0.)).child(text.to_string()));
+                content = content.child(div().min_w(px(0.)).child(SelectableText::new(
+                    SharedString::from(format!("{key}:input")),
+                    text.to_string(),
+                    ctx.selection.clone(),
+                    colors.quote_highlight_bg,
+                )));
             }
         }
         if !links.is_empty() {
