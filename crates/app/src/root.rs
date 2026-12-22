@@ -2001,6 +2001,9 @@ pub fn open_window(cx: &mut App) {
             ..Default::default()
         },
         |window, cx| {
+            let theme = Theme::from_appearance(window.appearance());
+            // GPUI 默认 1rem 为 16px；让 rem 单位也跟随主题默认字号。
+            window.set_rem_size(px(theme.typography.base_size));
             #[cfg(target_os = "windows")]
             clear_always_on_top(window);
             let app = cx.new(VulkarsApp::new);

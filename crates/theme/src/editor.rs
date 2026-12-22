@@ -6,7 +6,7 @@
 //! 配色配套内嵌的 VS Code Dark+ 编辑器主题；应用层组件不直接写字面色值。
 
 /// 编辑器与状态栏字体。
-pub const FONT_FAMILY: &str = "Menlo";
+pub const FONT_FAMILY: &str = super::typography::MONO_FAMILY;
 /// 编辑区字号与行高。
 pub const FONT_SIZE: f32 = 13.;
 pub const LINE_HEIGHT: f32 = 21.;

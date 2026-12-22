@@ -6,19 +6,15 @@
 use std::ops::Range;
 
 use gpui::{
-    Div, Font, FontFallbacks, FontStyle, FontWeight, HighlightStyle, Hsla, Rgba, SharedString,
-    StrikethroughStyle, StyledText, div, prelude::*, px,
+    Div, Font, FontStyle, FontWeight, HighlightStyle, Hsla, Rgba, SharedString, StrikethroughStyle,
+    StyledText, div, prelude::*, px,
 };
 
 use super::MarkdownKind;
 use super::ast::Inline;
 use crate::selection::{SelectableText, SelectionHandle};
 use theme::Theme;
-
-/// 等宽字体族；CSS 的 `--font-family-mono-default` 以 Menlo 开头。
-const MONO_FONT_FAMILY: &str = "Menlo";
-/// 与 CSS mono 栈一致的 CJK 回退字体，避免代码中的中文显示为缺字。
-const CJK_FALLBACKS: [&str; 2] = ["PingFang SC", "Microsoft YaHei"];
+use theme::typography::MONO_FAMILY;
 
 pub(super) struct Fonts {
     pub(super) sans: Font,
@@ -26,26 +22,12 @@ pub(super) struct Fonts {
 }
 
 impl Fonts {
-    pub(super) fn new() -> Self {
-        let fallbacks = Some(cjk_fallbacks());
+    pub(super) fn new(theme: &Theme) -> Self {
         Self {
-            sans: Font {
-                family: ".SystemUIFont".into(),
-                fallbacks: fallbacks.clone(),
-                ..Default::default()
-            },
-            mono: Font {
-                family: MONO_FONT_FAMILY.into(),
-                fallbacks,
-                ..Default::default()
-            },
+            sans: theme.typography.sans_font(),
+            mono: theme.typography.mono_font(),
         }
     }
-}
-
-fn cjk_fallbacks() -> FontFallbacks {
-    let fonts = CJK_FALLBACKS.iter().map(|s| (*s).to_owned()).collect();
-    FontFallbacks::from_fonts(fonts)
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -165,8 +147,7 @@ impl LayoutBuilder {
         };
         self.highlights.push((start..end, highlight));
         if style.code {
-            self.font_overrides
-                .push((start..end, MONO_FONT_FAMILY.into()));
+            self.font_overrides.push((start..end, MONO_FAMILY.into()));
         }
     }
 }

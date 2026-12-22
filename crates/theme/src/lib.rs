@@ -7,6 +7,7 @@
 
 pub mod editor;
 pub mod themes;
+pub mod typography;
 
 mod colors;
 mod layout;
@@ -16,12 +17,14 @@ use gpui::{BoxShadow, WindowAppearance, px, rgba};
 pub use colors::Colors;
 pub use layout::Layout;
 pub use themes::{ThemeDefinition, ThemeMode, Vk};
+pub use typography::Typography;
 
 /// 当前生效的主题快照。
 #[derive(Clone, Copy)]
 pub struct Theme {
     pub colors: Colors,
     pub layout: Layout,
+    pub typography: Typography,
     pub is_dark: bool,
 }
 
@@ -35,6 +38,7 @@ impl Theme {
         Self {
             colors,
             layout: Layout::default(),
+            typography: Typography::default(),
             is_dark: mode.is_dark(),
         }
     }

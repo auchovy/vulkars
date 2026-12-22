@@ -11,22 +11,20 @@ use std::sync::Arc;
 
 use ::terminal::{CursorShapeView, KeyInput, Palette, Rgb, Snapshot, Terminal, TerminalEvent};
 use gpui::{
-    App, BorderStyle, Bounds, ClickEvent, ClipboardItem, Context, FocusHandle, Font, FontFallbacks,
-    FontStyle, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, Rgba, ScrollDelta, ScrollEvent,
-    SharedString, StrikethroughStyle, TextAlign, TextRun, UnderlineStyle, Window, canvas, fill,
-    outline, point, prelude::*, px, size,
+    App, BorderStyle, Bounds, ClickEvent, ClipboardItem, Context, FocusHandle, Font, FontStyle,
+    FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, Pixels, Point, Render, Rgba, ScrollDelta, ScrollEvent, SharedString,
+    StrikethroughStyle, TextAlign, TextRun, UnderlineStyle, Window, canvas, fill, outline, point,
+    prelude::*, px, size,
 };
 use tokio::sync::mpsc;
-use theme::Theme;
+use theme::{Theme, Typography};
 
 pub(crate) mod view;
 
 const FONT_SIZE: f32 = 13.;
 const LINE_HEIGHT: f32 = 18.;
 const MIN_CELL_WIDTH: f32 = 6.;
-const MONO_FONT_FAMILY: &str = "Menlo";
-const CJK_FALLBACKS: [&str; 2] = ["PingFang SC", "Microsoft YaHei"];
 
 /// 终端面板实体。
 pub struct Screen {
@@ -788,13 +786,6 @@ fn rgb_hsla(rgb: Rgb) -> Hsla {
 
 fn mono_font(bold: bool, italic: bool) -> Font {
     Font {
-        family: MONO_FONT_FAMILY.into(),
-        fallbacks: Some(FontFallbacks::from_fonts(
-            CJK_FALLBACKS
-                .iter()
-                .map(|font| (*font).to_owned())
-                .collect(),
-        )),
         weight: if bold {
             FontWeight::BOLD
         } else {
@@ -805,7 +796,7 @@ fn mono_font(bold: bool, italic: bool) -> Font {
         } else {
             FontStyle::Normal
         },
-        ..Default::default()
+        ..Typography::default().mono_font()
     }
 }
 

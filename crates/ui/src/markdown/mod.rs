@@ -68,7 +68,7 @@ fn render_with_selection(
         MarkdownKind::Answer => theme.colors.answer_ink,
         MarkdownKind::Input => theme.colors.text_base,
     };
-    let fonts = rich::Fonts::new();
+    let fonts = rich::Fonts::new(theme);
     let ctx = render::RenderCtx {
         kind,
         ink,
@@ -83,8 +83,8 @@ fn render_with_selection(
         .flex()
         .flex_col()
         .font(fonts.sans.clone())
-        .text_size(px(14.))
-        .line_height(px(22.))
+        .text_size(px(theme.typography.base_size))
+        .line_height(px(theme.typography.base_line_height))
         .text_color(ctx.ink)
         .children(render::render_blocks(theme, &blocks, &ctx))
         .into_any_element()

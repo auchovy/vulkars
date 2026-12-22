@@ -145,6 +145,9 @@ pub fn render(
         } else {
             theme.colors.main_bg
         })
+        .font(theme.typography.sans_font())
+        .text_size(px(theme.typography.base_size))
+        .line_height(px(theme.typography.base_line_height))
         .text_color(theme.colors.text_base)
         .child(titlebar)
         .child(row)

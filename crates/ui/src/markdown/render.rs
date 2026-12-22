@@ -84,8 +84,8 @@ fn render_block<'a>(
             },
             ctx.fonts,
             ctx.kind,
-            14.,
-            22.,
+            theme.typography.base_size,
+            theme.typography.base_line_height,
             select_target(ctx, path),
         )
         .mt(px(mt))
@@ -124,7 +124,12 @@ fn render_heading<'a>(
         1 => (20., 28., FontWeight::SEMIBOLD, theme.colors.text_base),
         2 => (18., 24., FontWeight::SEMIBOLD, theme.colors.text_base),
         3 => (16., 24., FontWeight::SEMIBOLD, theme.colors.text_base),
-        _ => (14., 24., FontWeight::MEDIUM, theme.colors.text_secondary),
+        _ => (
+            theme.typography.base_size,
+            24.,
+            FontWeight::MEDIUM,
+            theme.colors.text_secondary,
+        ),
     };
     render_rich_text(
         theme,
@@ -219,8 +224,8 @@ fn render_list<'a>(
             .justify_end()
             .pr(px(4.))
             .whitespace_nowrap()
-            .text_size(px(14.))
-            .line_height(px(22.))
+            .text_size(px(theme.typography.base_size))
+            .line_height(px(theme.typography.base_line_height))
             .text_color(theme.colors.text_secondary);
         let marker = if ordered {
             marker.child(format!("{}.", start + index as u64))
@@ -368,7 +373,7 @@ fn table_row<'a>(
             base,
             ctx.fonts,
             MarkdownKind::Answer,
-            14.,
+            theme.typography.base_size,
             20.,
             select,
         );
