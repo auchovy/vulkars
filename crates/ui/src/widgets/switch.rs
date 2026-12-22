@@ -6,7 +6,7 @@ use gpui::{
     prelude::*, px,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 开关：轨道 24×16、内边距 2px、全圆角（--radius-pill 999px），
 /// 关闭态底色 --v2-background-bg-layer-04（send_bg），开启态 --v2-background-bg-accent；
@@ -59,8 +59,8 @@ pub fn switch(
         .child(control)
         .child(
             div()
-                .text_size(px(12.))
-                .line_height(px(18.))
+                .text_size(ui_rem(12.))
+                .line_height(ui_rem(18.))
                 .font_weight(FontWeight::NORMAL)
                 .text_color(colors.text_muted)
                 .child(label),

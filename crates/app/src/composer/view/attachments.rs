@@ -5,7 +5,7 @@
 
 use gpui::{App, ClickEvent, Div, Rgba, SharedString, Stateful, Window, div, prelude::*, px};
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 附件类型，决定左侧图标的字形与颜色。
 #[derive(Clone, Copy)]
@@ -57,8 +57,8 @@ fn chip(
             div()
                 .max_w(px(150.))
                 .truncate()
-                .text_size(px(12.))
-                .line_height(px(16.))
+                .text_size(ui_rem(12.))
+                .line_height(ui_rem(16.))
                 .text_color(theme.colors.text_base)
                 .child(attachment.name.to_owned()),
         )
@@ -84,8 +84,8 @@ fn kind_badge(theme: &Theme, kind: &AttachmentType) -> Div {
         .items_center()
         .justify_center()
         .bg(theme.colors.raised_bg)
-        .text_size(px(12.))
-        .line_height(px(16.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(16.))
         .text_color(color)
         .child(glyph)
 }
@@ -119,8 +119,8 @@ fn detail(theme: &Theme, status: &AttachmentStatus<'_>) -> Div {
 fn small_text(text: impl Into<SharedString>, color: Rgba) -> Div {
     div()
         .flex_shrink_0()
-        .text_size(px(11.))
-        .line_height(px(16.))
+        .text_size(ui_rem(11.))
+        .line_height(ui_rem(16.))
         .text_color(color)
         .child(text.into())
 }

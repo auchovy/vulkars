@@ -5,7 +5,7 @@
 
 use gpui::{Div, FontWeight, div, prelude::*, px};
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 use ui::widgets;
 
 /// 上下文摘要的借用视图；所有字段由调用方从会话模型投影。
@@ -61,8 +61,8 @@ pub fn render(theme: &Theme, view: &ContextView<'_>) -> Div {
                                             .overflow_hidden()
                                             .whitespace_nowrap()
                                             .text_ellipsis()
-                                            .text_size(px(16.))
-                                            .line_height(px(22.))
+                                            .text_size(ui_rem(16.))
+                                            .line_height(ui_rem(22.))
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(theme.colors.text_main)
                                             .child(view.title.to_owned()),
@@ -80,16 +80,16 @@ pub fn render(theme: &Theme, view: &ContextView<'_>) -> Div {
                                     .gap(px(4.))
                                     .child(
                                         div()
-                                            .text_size(px(12.))
-                                            .line_height(px(18.))
+                                            .text_size(ui_rem(12.))
+                                            .line_height(ui_rem(18.))
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(theme.colors.text_secondary)
                                             .child("当前模型"),
                                     )
                                     .child(
                                         div()
-                                            .text_size(px(13.))
-                                            .line_height(px(20.))
+                                            .text_size(ui_rem(13.))
+                                            .line_height(ui_rem(20.))
                                             .text_color(if view.model.is_some() {
                                                 theme.colors.text_base
                                             } else {

@@ -8,7 +8,7 @@ use gpui::{
     Stateful, Window, div, prelude::*, px, relative,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 use ui::widgets::{TextInputState, TextInputView, search_text_input};
 
 use crate::settings::Screen;
@@ -85,8 +85,8 @@ pub fn render_result_row(
         .on_click(on_click)
         .child(
             div()
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(20.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.colors.text_base)
                 .child(item.title.to_owned()),
@@ -94,7 +94,7 @@ pub fn render_result_row(
         .when(!description.is_empty(), |el| {
             el.child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(ui_rem(12.))
                     .line_height(relative(1.5))
                     .text_color(theme.colors.text_secondary)
                     .child(description),
@@ -102,7 +102,7 @@ pub fn render_result_row(
         })
         .child(
             div()
-                .text_size(px(11.))
+                .text_size(ui_rem(11.))
                 .text_color(theme.colors.text_muted)
                 .child(meta),
         )
@@ -111,8 +111,8 @@ pub fn render_result_row(
 /// 搜索结果的分组标题。
 pub fn render_group_label(theme: &Theme, label: &str) -> Div {
     div()
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme.colors.text_secondary)
         .child(label.to_owned())

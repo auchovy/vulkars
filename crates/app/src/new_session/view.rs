@@ -9,7 +9,7 @@
 use gpui::{AnyElement, App, ClickEvent, Div, IntoElement, Window, div, prelude::*, px};
 
 use ui::icons::{self, Icon};
-use theme::Theme;
+use theme::{Theme, ui_rem};
 use ui::widgets;
 
 /// 选择器触发按钮的只读视图。
@@ -76,8 +76,8 @@ where
         .mb(px(24.))
         .w_full()
         .text_center()
-        .text_size(px(14.))
-        .line_height(px(22.))
+        .text_size(ui_rem(14.))
+        .line_height(ui_rem(22.))
         .text_color(theme.colors.text_secondary)
         .child(view.subtitle.to_owned());
 
@@ -137,8 +137,8 @@ where
         .items_center()
         .gap(px(6.))
         .rounded(px(999.))
-        .text_size(px(13.))
-        .line_height(px(20.))
+        .text_size(ui_rem(13.))
+        .line_height(ui_rem(20.))
         .text_color(theme.colors.text_tertiary)
         .when(view.open, |el| el.bg(theme.colors.active_bg))
         .when(!view.open, |el| {
@@ -182,8 +182,8 @@ where
                             div()
                                 .px(px(8.))
                                 .py(px(8.))
-                                .text_size(px(13.))
-                                .line_height(px(20.))
+                                .text_size(ui_rem(13.))
+                                .line_height(ui_rem(20.))
                                 .text_color(theme.colors.text_muted)
                                 .child(menu.empty_label.to_owned()),
                         )

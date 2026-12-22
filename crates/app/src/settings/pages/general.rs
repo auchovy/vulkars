@@ -67,6 +67,18 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
         cx,
     ));
 
+    let ui_font_size =
+        setting_row(theme, "界面字号", "调整界面文字的大小。").child(select_setting(
+            theme,
+            "settings-ui-font-size",
+            GeneralDropdown::UiFontSize,
+            &[("12", 12.0), ("13", 13.0), ("14", 14.0), ("16", 16.0)],
+            appearance.ui_font_size,
+            opened == Some(GeneralDropdown::UiFontSize),
+            cx,
+            |settings, value| settings.appearance.ui_font_size = value,
+        ));
+
     let font_size =
         setting_row(theme, "正文字号", "调整对话正文的文字大小。").child(select_setting(
             theme,
@@ -224,6 +236,7 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
                 color_scheme.into_any_element(),
                 interface_font.into_any_element(),
                 code_font.into_any_element(),
+                ui_font_size.into_any_element(),
                 font_size.into_any_element(),
                 reduce_motion.into_any_element(),
             ],

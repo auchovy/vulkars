@@ -50,8 +50,8 @@ pub fn settings_search_index() -> Vec<SettingsSearchItem> {
         (
             "page|general",
             "通用",
-            "general 设置 外观 界面 字体 代码字体 字号 工作步骤",
-            "管理外观、字体、代码字体、正文与工作步骤展示等常规偏好。",
+            "general 设置 外观 界面 字体 代码字体 界面字号 正文字号 工作步骤",
+            "管理外观、字体、界面字号、正文字号与工作步骤展示等常规偏好。",
             SettingsPage::General,
         ),
         (
@@ -85,9 +85,16 @@ pub fn settings_search_index() -> Vec<SettingsSearchItem> {
             SettingsPage::General,
         ),
         (
+            "general|ui-font-size",
+            "界面字号",
+            "ui font size 字号 界面 文字大小",
+            "调整界面文字的大小。",
+            SettingsPage::General,
+        ),
+        (
             "general|font-size",
             "正文字号",
-            "font size 字号 文字大小",
+            "font size 字号 正文 文字大小",
             "调整对话正文的文字大小。",
             SettingsPage::General,
         ),

@@ -8,7 +8,7 @@ use gpui::{
     Stateful, Window, div, prelude::*, px,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 连接表单的字段标识；调用方据此映射自己的字段模型。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,7 +48,7 @@ where
             theme.colors.hairline
         })
         .bg(theme.colors.raised_bg)
-        .text_size(px(13.))
+        .text_size(ui_rem(13.))
         .text_color(if view.empty {
             theme.colors.text_muted
         } else {
@@ -73,7 +73,7 @@ where
         .gap(px(6.))
         .child(
             div()
-                .text_size(px(12.))
+                .text_size(ui_rem(12.))
                 .text_color(theme.colors.text_secondary)
                 .child(view.label.to_owned()),
         )
@@ -165,7 +165,7 @@ pub fn closed(_theme: &Theme) -> Div {
 
 fn error_text(theme: &Theme, message: &str) -> Div {
     div()
-        .text_size(px(12.))
+        .text_size(ui_rem(12.))
         .text_color(theme.colors.accent)
         .child(message.to_string())
 }
@@ -214,7 +214,7 @@ fn back_button(
         .items_center()
         .justify_center()
         .rounded(theme.layout.menu_item_radius)
-        .text_size(px(13.))
+        .text_size(ui_rem(13.))
         .text_color(theme.colors.text_secondary)
         .cursor_pointer()
         .hover(|style| style.bg(theme.colors.hover_bg))
@@ -228,8 +228,8 @@ fn notice_box(theme: &Theme, notice: &str) -> Div {
         .py(px(8.))
         .rounded(theme.layout.menu_item_radius)
         .bg(theme.colors.raised_bg)
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .text_color(theme.colors.text_secondary)
         .child(notice.to_owned())
 }
@@ -247,13 +247,13 @@ where
             .gap(px(6.))
             .child(
                 div()
-                    .text_size(px(20.))
+                    .text_size(ui_rem(20.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("连接到这台服务器"),
             )
             .child(
                 div()
-                    .text_size(px(13.))
+                    .text_size(ui_rem(13.))
                     .text_color(theme.colors.text_secondary)
                     .child(view.description.to_owned()),
             ),
@@ -276,7 +276,7 @@ where
         if let Some(hint) = field_view.hint {
             form = form.child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(ui_rem(11.))
                     .text_color(theme.colors.text_muted)
                     .child(hint.to_owned()),
             );
@@ -289,7 +289,7 @@ where
     if let Some(message) = view.error {
         form = form.child(
             div()
-                .text_size(px(12.))
+                .text_size(ui_rem(12.))
                 .text_color(theme.colors.accent)
                 .child(message.to_owned()),
         );
@@ -334,7 +334,7 @@ where
                 .pt(px(4.))
                 .child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(ui_rem(12.))
                         .text_color(theme.colors.text_muted)
                         .child("在服务器终端运行以下命令即可获取配对链接和二维码。"),
                 )
@@ -344,7 +344,7 @@ where
                         .py(px(8.))
                         .rounded(theme.layout.menu_item_radius)
                         .bg(theme.colors.active_bg)
-                        .text_size(px(12.))
+                        .text_size(ui_rem(12.))
                         .text_color(theme.colors.text_base)
                         .child("vulkara pair"),
                 ),
@@ -398,7 +398,7 @@ where
         .shadow(theme.menu_shadow())
         .child(
             div()
-                .text_size(px(15.))
+                .text_size(ui_rem(15.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(view.title.to_owned()),
         );
@@ -406,7 +406,7 @@ where
     if view.signed_out {
         card = card.child(
             div()
-                .text_size(px(12.))
+                .text_size(ui_rem(12.))
                 .text_color(theme.colors.text_secondary)
                 .child("此服务器需要重新登录。"),
         );
@@ -429,7 +429,7 @@ where
         if let Some(hint) = field_view.hint {
             card = card.child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(ui_rem(11.))
                     .text_color(theme.colors.text_muted)
                     .child(hint.to_owned()),
             );
@@ -466,7 +466,7 @@ where
                         .items_center()
                         .justify_center()
                         .rounded(theme.layout.menu_item_radius)
-                        .text_size(px(12.))
+                        .text_size(ui_rem(12.))
                         .text_color(theme.colors.text_secondary)
                         .cursor_pointer()
                         .hover(|style| style.bg(theme.colors.hover_bg))

@@ -8,7 +8,7 @@ use gpui::{AnyElement, App, Div, FontWeight, Stateful, Window, div, px};
 
 use ui::icons::Icon;
 use crate::module;
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 use crate::explore::catalog::{ExploreSection, MarketEntry, MarketGroup, MarketSection};
 
@@ -157,8 +157,8 @@ fn tile(theme: &Theme, entry: &MarketEntry) -> Div {
         .justify_center()
         .rounded(px(6.))
         .bg(theme.colors.brand_tone[entry.tone % 8])
-        .text_size(px(16.))
-        .line_height(px(20.))
+        .text_size(ui_rem(16.))
+        .line_height(ui_rem(20.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme.colors.on_accent)
         .child(first_char(&entry.name))
@@ -187,8 +187,8 @@ fn copy(theme: &Theme, entry: &MarketEntry) -> Div {
                     div()
                         .min_w(px(0.))
                         .truncate()
-                        .text_size(px(14.))
-                        .line_height(px(20.))
+                        .text_size(ui_rem(14.))
+                        .line_height(ui_rem(20.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme.colors.text_base)
                         .child(entry.name.clone()),
@@ -200,8 +200,8 @@ fn copy(theme: &Theme, entry: &MarketEntry) -> Div {
         .child(
             div()
                 .truncate()
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(20.))
                 .text_color(description_color)
                 .child(entry.description.clone()),
         )

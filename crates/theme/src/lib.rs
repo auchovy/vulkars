@@ -19,7 +19,7 @@ use gpui::{BoxShadow, WindowAppearance, px, rgba};
 pub use colors::Colors;
 pub use layout::Layout;
 pub use themes::{ThemeDefinition, ThemeMode, Vk};
-pub use typography::Typography;
+pub use typography::{BASE_FONT_SIZE, BASE_LINE_HEIGHT, Typography, ui_rem};
 
 /// 应用外观设置映射到主题的配置。
 #[derive(Clone, Debug, PartialEq)]
@@ -28,6 +28,7 @@ pub struct ThemeConfig {
     pub mode: Option<ThemeMode>,
     pub sans: String,
     pub mono: String,
+    pub ui_size: f32,
     pub base_size: f32,
 }
 
@@ -37,7 +38,8 @@ impl Default for ThemeConfig {
             mode: None,
             sans: String::new(),
             mono: String::new(),
-            base_size: typography::BASE_FONT_SIZE,
+            ui_size: BASE_FONT_SIZE,
+            base_size: BASE_FONT_SIZE,
         }
     }
 }
@@ -61,7 +63,7 @@ fn resolved_theme() -> &'static RwLock<ResolvedTheme> {
 pub fn set_config(config: ThemeConfig) {
     let resolved = ResolvedTheme {
         mode: config.mode,
-        typography: Typography::new(&config.sans, &config.mono, config.base_size),
+        typography: Typography::new(&config.sans, &config.mono, config.ui_size, config.base_size),
     };
     match resolved_theme().write() {
         Ok(mut guard) => *guard = resolved,

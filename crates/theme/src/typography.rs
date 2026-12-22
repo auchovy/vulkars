@@ -7,7 +7,7 @@
 //! `--font-size-base` 与 `--line-height-base`；界面根元素统一继承这里的
 //! 设置，业务模块不再各自写死字体族。
 
-use gpui::{Font, FontFallbacks, SharedString};
+use gpui::{Font, FontFallbacks, Rems, SharedString};
 
 /// 界面主字体；GPUI 将 `.SystemUIFont` 解析为平台系统 UI 字体
 /// （macOS 为 SF Pro Text，与 Electron 首选字体一致）。
@@ -31,6 +31,11 @@ pub const BASE_LINE_HEIGHT: f32 = 22.;
 const MIN_FONT_SIZE: f32 = 8.;
 const MAX_FONT_SIZE: f32 = 32.;
 
+/// 把按默认界面字号设计的像素值换算为随界面字号缩放的 rem 长度。
+pub fn ui_rem(pixels: f32) -> Rems {
+    Rems(pixels / BASE_FONT_SIZE)
+}
+
 /// 全局字体配置；界面默认样式与 Markdown 正文都从这里取值。
 #[derive(Clone, Debug)]
 pub struct Typography {
@@ -38,31 +43,51 @@ pub struct Typography {
     pub mono: SharedString,
     /// 代码块与行内代码的等宽字体，只影响 Markdown 渲染。
     pub code_mono: SharedString,
+    /// 界面字号；作为窗口 rem 基准，非正文界面元素随它缩放。
+    pub ui_size: f32,
     pub base_size: f32,
     pub base_line_height: f32,
 }
 
 impl Default for Typography {
     fn default() -> Self {
-        Self::new("", "", BASE_FONT_SIZE)
+        Self::new("", "", BASE_FONT_SIZE, BASE_FONT_SIZE)
     }
 }
 
 impl Typography {
-    /// 按字体族设置与正文字号构造；字体族留空、无效或为通用族时使用默认字体。
-    pub fn new(sans: &str, mono: &str, base_size: f32) -> Self {
-        let base_size = if base_size.is_finite() {
-            base_size.clamp(MIN_FONT_SIZE, MAX_FONT_SIZE)
-        } else {
-            BASE_FONT_SIZE
-        };
+    /// 按字体族设置、界面字号与正文字号构造；字体族留空、无效或为通用族时使用默认字体。
+    pub fn new(sans: &str, mono: &str, ui_size: f32, base_size: f32) -> Self {
+        let ui_size = clamp_font_size(ui_size);
+        let base_size = clamp_font_size(base_size);
         Self {
             sans: resolve_family(sans, SANS_FAMILY),
             mono: resolve_family(mono, MONO_FAMILY),
             code_mono: resolve_family(mono, CODE_MONO_FAMILY),
+            ui_size,
             base_size,
             base_line_height: base_size * BASE_LINE_HEIGHT / BASE_FONT_SIZE,
         }
+    }
+
+    /// 界面元素相对默认界面字号的缩放倍数。
+    pub fn ui_scale(&self) -> f32 {
+        self.ui_size / BASE_FONT_SIZE
+    }
+
+    /// 把按默认界面字号设计的像素值换算为当前界面字号下的像素值。
+    pub fn ui_px(&self, pixels: f32) -> f32 {
+        pixels * self.ui_scale()
+    }
+
+    /// 正文相对默认正文的缩放倍数。
+    pub fn body_scale(&self) -> f32 {
+        self.base_size / BASE_FONT_SIZE
+    }
+
+    /// 把按默认正文字号设计的像素值换算为当前正文字号下的像素值。
+    pub fn body_size(&self, pixels: f32) -> f32 {
+        pixels * self.body_scale()
     }
 
     /// 界面字体：用户指定的字体族或平台系统 UI 字体，加 CJK 回退。
@@ -78,6 +103,14 @@ impl Typography {
     /// 代码块与行内代码渲染使用的等宽字体。
     pub fn code_mono_font(&self) -> Font {
         family_font(self.code_mono.clone())
+    }
+}
+
+fn clamp_font_size(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(MIN_FONT_SIZE, MAX_FONT_SIZE)
+    } else {
+        BASE_FONT_SIZE
     }
 }
 

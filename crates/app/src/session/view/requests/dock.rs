@@ -7,7 +7,7 @@ use gpui::{
     App, ClickEvent, Div, FontWeight, SharedString, Stateful, Window, div, prelude::*, px, relative,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 权限答复选项，由调用方映射到协议层答复类型。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,7 +38,7 @@ pub(super) fn dock_header(theme: &Theme, title: &str, subtitle: Option<&str>) ->
         .gap(px(4.))
         .child(
             div()
-                .text_size(px(13.))
+                .text_size(ui_rem(13.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.colors.text_base)
                 .child(title.to_owned()),
@@ -46,7 +46,7 @@ pub(super) fn dock_header(theme: &Theme, title: &str, subtitle: Option<&str>) ->
         .when_some(subtitle, |el, text| {
             el.child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(ui_rem(12.))
                     .line_height(relative(1.5))
                     .text_color(theme.colors.text_secondary)
                     .child(text.to_owned()),
@@ -75,7 +75,7 @@ pub(super) fn action_button(
         .border_color(theme.colors.hairline)
         .when(primary, |el| el.bg(theme.colors.active_bg))
         .when(!primary, |el| el.bg(theme.colors.main_bg))
-        .text_size(px(12.))
+        .text_size(ui_rem(12.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(if primary {
             theme.colors.text_base

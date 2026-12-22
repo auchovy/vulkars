@@ -55,6 +55,7 @@ pub struct GeneralSettings {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AppearanceSettings {
+    pub ui_font_size: f64,
     pub font_size: f64,
     pub mono: String,
     pub sans: String,
@@ -263,6 +264,7 @@ impl Default for GeneralSettings {
 impl Default for AppearanceSettings {
     fn default() -> Self {
         Self {
+            ui_font_size: 14.0,
             font_size: 14.0,
             mono: String::new(),
             sans: String::new(),
@@ -363,6 +365,11 @@ impl Settings {
         }
 
         if let Some(appearance) = section(root, "appearance") {
+            apply_field(
+                &mut settings.appearance.ui_font_size,
+                appearance,
+                "uiFontSize",
+            );
             apply_field(&mut settings.appearance.font_size, appearance, "fontSize");
             apply_field(&mut settings.appearance.mono, appearance, "mono");
             apply_field(&mut settings.appearance.sans, appearance, "sans");

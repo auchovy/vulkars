@@ -8,7 +8,7 @@ use gpui::{AnyElement, Div, Stateful, div, px};
 
 use ui::icons::Icon;
 use crate::module;
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 单条检索命中的只读数据。
 pub struct SearchHitView<'a> {
@@ -146,8 +146,8 @@ fn hit_card(theme: &Theme, hit: &SearchHitView<'_>) -> Div {
                         .flex_1()
                         .min_w(px(0.))
                         .truncate()
-                        .text_size(px(14.))
-                        .line_height(px(20.))
+                        .text_size(ui_rem(14.))
+                        .line_height(ui_rem(20.))
                         .font_weight(gpui::FontWeight::MEDIUM)
                         .text_color(theme.colors.text_base)
                         .child(hit.title.to_owned()),

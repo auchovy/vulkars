@@ -3,7 +3,7 @@
 
 use gpui::{Div, div, prelude::*, px};
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 pub fn tab_chip(theme: &Theme, label: &'static str, selected: bool) -> Div {
     div()
@@ -12,7 +12,7 @@ pub fn tab_chip(theme: &Theme, label: &'static str, selected: bool) -> Div {
         .flex()
         .items_center()
         .rounded(px(8.))
-        .text_size(px(12.))
+        .text_size(ui_rem(12.))
         .when(selected, |el| {
             el.bg(theme.colors.raised_bg)
                 .text_color(theme.colors.text_base)

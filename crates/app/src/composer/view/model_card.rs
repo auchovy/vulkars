@@ -17,7 +17,7 @@ use gpui::{
     div, prelude::*, px,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 use ui::icons::Icon;
 use ui::widgets::{self, SliderDrag, SliderEvent};
 
@@ -211,8 +211,8 @@ fn main_page(theme: &Theme, view: &ModelMainView<'_>, handlers: &ModelCardHandle
         .justify_center()
         .overflow_hidden()
         .whitespace_nowrap()
-        .text_size(px(13.))
-        .line_height(px(20.));
+        .text_size(ui_rem(13.))
+        .line_height(ui_rem(20.));
     if let Some(provider) = view.current.provider {
         line = line
             .child(
@@ -250,8 +250,8 @@ fn main_page(theme: &Theme, view: &ModelMainView<'_>, handlers: &ModelCardHandle
         .gap(px(8.))
         .rounded(px(8.))
         .cursor_pointer()
-        .text_size(px(13.))
-        .line_height(px(20.))
+        .text_size(ui_rem(13.))
+        .line_height(ui_rem(20.))
         .hover(|style| style.bg(colors.overlay_hover))
         .on_click(move |event, window, cx| on_open(event, window, cx))
         // 左侧留出与右侧箭头等宽的占位，让模型名在整行居中。
@@ -284,8 +284,8 @@ fn main_page(theme: &Theme, view: &ModelMainView<'_>, handlers: &ModelCardHandle
             div()
                 .w_full()
                 .text_center()
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(20.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(colors.text_accent)
                 .child(variant.label.clone()),
@@ -352,8 +352,8 @@ fn list_header(theme: &Theme, has_variants: bool, handlers: &ModelCardHandlers) 
             .overflow_hidden()
             .whitespace_nowrap()
             .text_ellipsis()
-            .text_size(px(13.))
-            .line_height(px(20.))
+            .text_size(ui_rem(13.))
+            .line_height(ui_rem(20.))
             .text_color(colors.text_secondary)
             .child("选择模型"),
     )
@@ -397,8 +397,8 @@ fn search_field(
         .rounded(px(12.))
         .bg(colors.main_bg)
         .shadow(theme.input_shadow())
-        .text_size(px(14.))
-        .line_height(px(20.))
+        .text_size(ui_rem(14.))
+        .line_height(ui_rem(20.))
         .text_color(if empty {
             colors.text_muted
         } else {
@@ -471,8 +471,8 @@ fn model_list(
                 .w_full()
                 .py(px(20.))
                 .text_center()
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(20.))
                 .text_color(theme.colors.text_secondary)
                 .child(view.empty_label.to_owned()),
         );
@@ -508,8 +508,8 @@ fn group_header(theme: &Theme, group: &ModelGroupView<'_>) -> Div {
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis()
-                .text_size(px(12.))
-                .line_height(px(18.))
+                .text_size(ui_rem(12.))
+                .line_height(ui_rem(18.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(colors.text_secondary)
                 .child(group.provider_name.clone()),
@@ -517,8 +517,8 @@ fn group_header(theme: &Theme, group: &ModelGroupView<'_>) -> Div {
         .child(
             div()
                 .flex_shrink_0()
-                .text_size(px(11.))
-                .line_height(px(16.))
+                .text_size(ui_rem(11.))
+                .line_height(ui_rem(16.))
                 .text_color(colors.text_secondary)
                 .child(group.rows.len().to_string()),
         )
@@ -561,8 +561,8 @@ fn model_row(theme: &Theme, row: &ModelRowView<'_>, handlers: &ModelCardHandlers
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis()
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(20.))
                 .text_color(colors.text_base)
                 .child(row.name.to_owned()),
         )

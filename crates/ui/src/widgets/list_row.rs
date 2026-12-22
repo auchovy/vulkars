@@ -3,10 +3,10 @@
 
 use gpui::{
     App, ClickEvent, CursorStyle, Div, ElementId, FontWeight, SharedString, Stateful, Window, div,
-    prelude::*, px,
+    prelude::*,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 列表行：高度 / 圆角 / 左右内边距取 Layout::menu_item_*（30px / 8px / 8px），
 /// 来源 menu.css 菜单项规则；悬停底色 menu_item_hover，选中底色 raised_bg，
@@ -27,8 +27,8 @@ pub fn list_row(
         .flex()
         .items_center()
         .rounded(theme.layout.menu_item_radius)
-        .text_size(px(13.))
-        .line_height(px(20.))
+        .text_size(ui_rem(13.))
+        .line_height(ui_rem(20.))
         .font_weight(FontWeight::NORMAL)
         .text_color(if selected {
             theme.colors.text_base

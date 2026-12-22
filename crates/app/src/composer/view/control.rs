@@ -8,7 +8,7 @@ use gpui::{
     MouseDownEvent, Stateful, Window, anchored, deferred, div, point, prelude::*, px,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 use ui::icons::Icon;
 
 /// 输入区整体外壳：底部居中限宽，包含 popover、卡片（附件/编辑器/工具栏）与状态行。
@@ -143,8 +143,8 @@ pub fn agent_button(
         .items_center()
         .gap(px(6.))
         .rounded(px(8.))
-        .text_size(px(13.))
-        .line_height(px(20.))
+        .text_size(ui_rem(13.))
+        .line_height(ui_rem(20.))
         .text_color(theme.colors.text_secondary)
         .cursor_pointer()
         .hover(|style| style.bg(theme.colors.hover_bg))
@@ -184,15 +184,15 @@ pub fn model_button(
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_ellipsis()
-                    .text_size(px(12.))
-                    .line_height(px(16.))
+                    .text_size(ui_rem(12.))
+                    .line_height(ui_rem(16.))
                     .text_color(theme.colors.text_muted)
                     .child(model.provider_name.to_owned()),
             )
             .child(
                 div()
-                    .text_size(px(13.))
-                    .line_height(px(16.))
+                    .text_size(ui_rem(13.))
+                    .line_height(ui_rem(16.))
                     .text_color(theme.colors.icon_faint)
                     .child("/"),
             )
@@ -202,8 +202,8 @@ pub fn model_button(
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_ellipsis()
-                    .text_size(px(13.))
-                    .line_height(px(16.))
+                    .text_size(ui_rem(13.))
+                    .line_height(ui_rem(16.))
                     .text_color(theme.colors.text_secondary)
                     .child(model.name.to_owned()),
             ),
@@ -212,8 +212,8 @@ pub fn model_button(
             .overflow_hidden()
             .whitespace_nowrap()
             .text_ellipsis()
-            .text_size(px(13.))
-            .line_height(px(16.))
+            .text_size(ui_rem(13.))
+            .line_height(ui_rem(16.))
             .text_color(theme.colors.text_muted)
             .child("选择模型"),
     };

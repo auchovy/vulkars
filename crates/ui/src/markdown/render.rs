@@ -142,12 +142,27 @@ fn render_heading<'a>(
     path: &Option<SharedString>,
 ) -> AnyElement {
     let (size, line_height, weight, color) = match level {
-        1 => (20., 28., FontWeight::SEMIBOLD, theme.colors.text_base),
-        2 => (18., 24., FontWeight::SEMIBOLD, theme.colors.text_base),
-        3 => (16., 24., FontWeight::SEMIBOLD, theme.colors.text_base),
+        1 => (
+            theme.typography.body_size(20.),
+            theme.typography.body_size(28.),
+            FontWeight::SEMIBOLD,
+            theme.colors.text_base,
+        ),
+        2 => (
+            theme.typography.body_size(18.),
+            theme.typography.body_size(24.),
+            FontWeight::SEMIBOLD,
+            theme.colors.text_base,
+        ),
+        3 => (
+            theme.typography.body_size(16.),
+            theme.typography.body_size(24.),
+            FontWeight::SEMIBOLD,
+            theme.colors.text_base,
+        ),
         _ => (
             theme.typography.base_size,
-            24.,
+            theme.typography.body_size(24.),
             FontWeight::MEDIUM,
             theme.colors.text_secondary,
         ),
@@ -184,8 +199,8 @@ fn render_code_block(
         .w_full()
         .min_w(px(0.))
         .font(ctx.fonts.mono.clone())
-        .text_size(px(13.))
-        .line_height(px(20.))
+        .text_size(px(theme.typography.body_size(13.)))
+        .line_height(px(theme.typography.body_size(20.)))
         .text_color(theme.colors.code_ink)
         .whitespace_normal();
     let body = match select_target(ctx, path) {
@@ -397,7 +412,7 @@ fn table_row<'a>(
             ctx.layouts,
             MarkdownKind::Answer,
             theme.typography.base_size,
-            20.,
+            theme.typography.body_size(20.),
             select,
         );
         row = row.child(

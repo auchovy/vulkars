@@ -3,7 +3,7 @@
 
 use gpui::{Div, FontWeight, div, prelude::*, px};
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 内容卡片：内边距上 10px / 左右 12px、10px、下 10px（card.css --card-pad-*），
 /// 圆角 --radius-md (8px)，字号 --font-size-base (14px)，行高 21px
@@ -20,8 +20,8 @@ pub fn card(theme: &Theme) -> Div {
         .pb(px(10.))
         .pl(px(10.))
         .pr(px(12.))
-        .text_size(px(14.))
-        .line_height(px(21.))
+        .text_size(ui_rem(14.))
+        .line_height(ui_rem(21.))
         .font_weight(FontWeight::NORMAL)
         .text_color(theme.colors.text_base)
 }

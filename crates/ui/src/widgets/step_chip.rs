@@ -3,7 +3,7 @@
 
 use gpui::{Div, SharedString, div, prelude::*, px};
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 步骤标记：22px 圆形序号 + 步骤文案；当前步骤用发送键底色与主文字色。
 pub fn step_chip(theme: &Theme, index: u32, label: impl Into<SharedString>, current: bool) -> Div {
@@ -23,7 +23,7 @@ pub fn step_chip(theme: &Theme, index: u32, label: impl Into<SharedString>, curr
                 } else {
                     theme.colors.raised_bg
                 })
-                .text_size(px(11.))
+                .text_size(ui_rem(11.))
                 .text_color(if current {
                     theme.colors.text_base
                 } else {
@@ -33,7 +33,7 @@ pub fn step_chip(theme: &Theme, index: u32, label: impl Into<SharedString>, curr
         )
         .child(
             div()
-                .text_size(px(12.))
+                .text_size(ui_rem(12.))
                 .text_color(if current {
                     theme.colors.text_base
                 } else {

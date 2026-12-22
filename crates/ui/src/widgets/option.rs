@@ -6,7 +6,7 @@ use gpui::{
     Stateful, Window, div, prelude::*, px,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 use crate::icons::Icon;
 
@@ -43,8 +43,8 @@ pub fn option_row(
     };
     row.child(
         div()
-            .text_size(px(13.))
-            .line_height(px(18.))
+            .text_size(ui_rem(13.))
+            .line_height(ui_rem(18.))
             .font_weight(if active {
                 FontWeight::MEDIUM
             } else {
@@ -58,8 +58,8 @@ pub fn option_row(
             .flex_1()
             .min_w(px(0.))
             .truncate()
-            .text_size(px(11.))
-            .line_height(px(16.))
+            .text_size(ui_rem(11.))
+            .line_height(ui_rem(16.))
             .text_color(theme.colors.text_muted)
             .child(subtitle.into()),
     )
@@ -94,8 +94,8 @@ pub fn option_card(
     };
     card.child(
         div()
-            .text_size(px(13.))
-            .line_height(px(18.))
+            .text_size(ui_rem(13.))
+            .line_height(ui_rem(18.))
             .font_weight(if active {
                 FontWeight::MEDIUM
             } else {
@@ -106,8 +106,8 @@ pub fn option_card(
     )
     .child(
         div()
-            .text_size(px(11.))
-            .line_height(px(16.))
+            .text_size(ui_rem(11.))
+            .line_height(ui_rem(16.))
             .text_color(theme.colors.text_muted)
             .child(description.into()),
     )
@@ -141,8 +141,8 @@ pub fn choice_card(
         .rounded(px(12.))
         .border_1()
         .cursor_pointer()
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .font_weight(if selected {
             FontWeight::MEDIUM
         } else {
@@ -190,8 +190,8 @@ pub fn chip(
         .flex()
         .items_center()
         .rounded(px(8.))
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .cursor_pointer()
         .when(selected, |el| {
             el.bg(theme.colors.active_bg)

@@ -11,7 +11,6 @@ use gpui::{
     Window, div, prelude::*, px,
 };
 use serde_json::Value;
-use theme::Colors;
 use timeline::message::{ToolPart, ToolState};
 use timeline::shared::SharedText;
 use timeline::tool::{self, ToolInput};
@@ -196,11 +195,14 @@ fn reply_footer(ctx: &Ctx, node_key: &str, text: &SharedText) -> Div {
                 .flex()
                 .items_center()
                 .gap(px(4.))
-                .text_size(px(12.))
-                .line_height(px(20.))
+                .text_size(px(ctx.theme.typography.body_size(12.)))
+                .line_height(px(ctx.theme.typography.body_size(20.)))
                 .text_color(colors.answer_ink_tertiary)
                 .on_click(move |ev, window, cx| copy(ev, window, cx))
-                .child(Icon::NewOutlineCopy.view(14., colors.answer_ink_tertiary))
+                .child(Icon::NewOutlineCopy.view(
+                    ctx.theme.typography.body_size(14.),
+                    colors.answer_ink_tertiary,
+                ))
                 .child(labels::COPY),
         )
         .child(
@@ -209,8 +211,8 @@ fn reply_footer(ctx: &Ctx, node_key: &str, text: &SharedText) -> Div {
                 .flex()
                 .items_center()
                 .gap(px(4.))
-                .text_size(px(12.))
-                .line_height(px(20.))
+                .text_size(px(ctx.theme.typography.body_size(12.)))
+                .line_height(px(ctx.theme.typography.body_size(20.)))
                 .text_color(colors.answer_ink_tertiary)
                 .capture_any_mouse_down(on_down)
                 .on_click(quote)
@@ -257,7 +259,7 @@ fn input_bubble(
                     .border_1()
                     .border_color(colors.border_base)
                     .bg(colors.raised_bg)
-                    .text_size(px(11.))
+                    .text_size(px(ctx.theme.typography.body_size(11.)))
                     .text_color(colors.answer_ink_tertiary)
                     .child(labels::IMAGE_UNAVAILABLE)
                     .into_any_element()
@@ -282,9 +284,12 @@ fn input_bubble(
                 .flex()
                 .items_center()
                 .gap(px(4.))
-                .text_size(px(12.))
+                .text_size(px(ctx.theme.typography.body_size(12.)))
                 .text_color(colors.answer_ink_tertiary)
-                .child(Icon::AnswerSkill.view(14., colors.answer_ink_tertiary))
+                .child(Icon::AnswerSkill.view(
+                    ctx.theme.typography.body_size(14.),
+                    colors.answer_ink_tertiary,
+                ))
                 .child(format!("已加载技能 {}", names.join(", "))),
         );
     }
@@ -322,7 +327,10 @@ fn input_bubble(
                         .items_center()
                         .gap(px(4.))
                         .text_color(colors.answer_ink_secondary)
-                        .child(Icon::FileDocument.view(14., colors.answer_ink_secondary))
+                        .child(Icon::FileDocument.view(
+                            ctx.theme.typography.body_size(14.),
+                            colors.answer_ink_secondary,
+                        ))
                         .child(name.to_string())
                         .into_any_element()
                 })
@@ -342,8 +350,8 @@ fn input_bubble(
             .py(px(8.))
             .bg(colors.user_bubble_bg)
             .text_color(colors.answer_ink)
-            .text_size(px(14.))
-            .line_height(px(22.))
+            .text_size(px(ctx.theme.typography.body_size(14.)))
+            .line_height(px(ctx.theme.typography.body_size(22.)))
             .child(content);
         if long {
             let toggle = ctx.toggle_row(key);
@@ -353,7 +361,7 @@ fn input_bubble(
                     .flex()
                     .items_center()
                     .gap(px(4.))
-                    .text_size(px(12.))
+                    .text_size(px(ctx.theme.typography.body_size(12.)))
                     .text_color(colors.answer_ink_tertiary)
                     .on_click(move |ev, window, cx| toggle(ev, window, cx))
                     .child(if expanded {
@@ -361,7 +369,10 @@ fn input_bubble(
                     } else {
                         labels::READ_MORE
                     })
-                    .child(Icon::NewChevronDown.view(14., colors.answer_ink_tertiary)),
+                    .child(Icon::NewChevronDown.view(
+                        ctx.theme.typography.body_size(14.),
+                        colors.answer_ink_tertiary,
+                    )),
             );
         }
         column = column.child(bubble);
@@ -400,13 +411,13 @@ fn reasoning_row(
         labels::reasoning_preview(text, active_streaming)
     };
     let leading = if active_streaming {
-        spinner_slot(
+        spinner_slot(ctx.theme,
             colors.answer_ink_secondary,
             SpinnerState::Working,
             &format!("reasoning:{}", node.key),
         )
     } else {
-        flow_icon("answer-thinking", colors.answer_ink_secondary)
+        flow_icon(ctx.theme, "answer-thinking", colors.answer_ink_secondary)
     };
     let children = expanded.then(|| {
         capped_scroll(
@@ -493,16 +504,16 @@ fn tool_row(ctx: &Ctx, node: &TimelineNode, tool: &ToolPart, expanded: bool) -> 
         } else {
             SpinnerState::Working
         };
-        spinner_slot(
+        spinner_slot(ctx.theme,
             colors.answer_ink_secondary,
             state,
             &format!("tool:{}", node.key),
         )
     } else {
-        flow_icon(icon_name, colors.answer_ink_secondary)
+        flow_icon(ctx.theme, icon_name, colors.answer_ink_secondary)
     };
     // 折叠时完全跳过 JSON 格式化、输出预处理与图片/卡片元素构造。
-    let children = expanded.then(|| tool_body(ctx, node, tool, failed, memory_row, colors));
+    let children = expanded.then(|| tool_body(ctx, node, tool, failed, memory_row));
     fold::disclosure_row(
         ctx,
         Disclosure {
@@ -526,7 +537,6 @@ fn tool_body(
     tool: &ToolPart,
     failed: bool,
     memory_row: bool,
-    colors: Colors,
 ) -> AnyElement {
     let input_text = match tool.state.input_view() {
         ToolInput::Text(input) => input.to_string(),
@@ -540,7 +550,7 @@ fn tool_body(
     if !images.is_empty() {
         let nodes: Vec<AnyElement> = images
             .iter()
-            .map(|_| tool_image_placeholder(colors))
+            .map(|_| tool_image_placeholder(ctx))
             .collect();
         body_children.push(
             div()
@@ -572,7 +582,8 @@ fn tool_body(
         .into_any_element()
 }
 
-fn tool_image_placeholder(colors: Colors) -> AnyElement {
+fn tool_image_placeholder(ctx: &Ctx) -> AnyElement {
+    let colors = ctx.theme.colors;
     div()
         .w(px(320.))
         .h(px(180.))
@@ -583,7 +594,7 @@ fn tool_image_placeholder(colors: Colors) -> AnyElement {
         .border_1()
         .border_color(colors.border_muted)
         .bg(colors.answer_surface)
-        .text_size(px(12.))
+        .text_size(px(ctx.theme.typography.body_size(12.)))
         .text_color(colors.answer_ink_tertiary)
         .child(labels::IMAGE_UNAVAILABLE)
         .into_any_element()
@@ -599,12 +610,12 @@ fn io_card(ctx: &Ctx, key: &str, input: &str, output: &str, failed: bool) -> Any
         .min_w(px(0.))
         .child(
             div()
-                .text_size(px(11.))
-                .line_height(px(20.))
+                .text_size(px(ctx.theme.typography.body_size(11.)))
+                .line_height(px(ctx.theme.typography.body_size(20.)))
                 .text_color(colors.answer_ink_tertiary)
                 .child(labels::IO_INPUT),
         )
-        .child(pre_text(input, colors.answer_ink_secondary));
+        .child(pre_text(ctx.theme, input, colors.answer_ink_secondary));
     let mut output_head = div()
         .flex()
         .flex_shrink_0()
@@ -614,8 +625,8 @@ fn io_card(ctx: &Ctx, key: &str, input: &str, output: &str, failed: bool) -> Any
         .gap(px(8.))
         .child(
             div()
-                .text_size(px(11.))
-                .line_height(px(20.))
+                .text_size(px(ctx.theme.typography.body_size(11.)))
+                .line_height(px(ctx.theme.typography.body_size(20.)))
                 .text_color(colors.answer_ink_tertiary)
                 .child(labels::IO_OUTPUT),
         );
@@ -627,11 +638,14 @@ fn io_card(ctx: &Ctx, key: &str, input: &str, output: &str, failed: bool) -> Any
                 .flex_shrink_0()
                 .items_center()
                 .gap(px(4.))
-                .text_size(px(11.))
-                .line_height(px(20.))
+                .text_size(px(ctx.theme.typography.body_size(11.)))
+                .line_height(px(ctx.theme.typography.body_size(20.)))
                 .text_color(colors.answer_ink_secondary)
                 .on_click(move |ev, window, cx| copy(ev, window, cx))
-                .child(Icon::NewOutlineCopy.view(12., colors.answer_ink_secondary))
+                .child(Icon::NewOutlineCopy.view(
+                    ctx.theme.typography.body_size(12.),
+                    colors.answer_ink_secondary,
+                ))
                 .child(labels::COPY),
         );
     }
@@ -649,7 +663,7 @@ fn io_card(ctx: &Ctx, key: &str, input: &str, output: &str, failed: bool) -> Any
             .min_w(px(0.))
             .child(output_head)
             .child(
-                pre_text(
+                pre_text(ctx.theme,
                     output,
                     if failed {
                         colors.danger
@@ -693,13 +707,16 @@ fn error_row(ctx: &Ctx, text: &str) -> AnyElement {
         .bg(colors.titlebar_bg)
         .px(px(12.))
         .py(px(8.))
-        .text_size(px(14.))
-        .line_height(px(22.))
+        .text_size(px(ctx.theme.typography.body_size(14.)))
+        .line_height(px(ctx.theme.typography.body_size(22.)))
         .child(
             div()
                 .mt(px(2.))
                 .flex_shrink_0()
-                .child(Icon::OutlineHexagonalWarning.view(18., colors.danger)),
+                .child(Icon::OutlineHexagonalWarning.view(
+                    ctx.theme.typography.body_size(18.),
+                    colors.danger,
+                )),
         )
         .child(
             div()
@@ -737,10 +754,10 @@ fn retry_row(
         .min_w(px(0.))
         .items_center()
         .gap(px(6.))
-        .text_size(px(14.))
-        .line_height(px(20.))
+        .text_size(px(ctx.theme.typography.body_size(14.)))
+        .line_height(px(ctx.theme.typography.body_size(20.)))
         .text_color(colors.answer_ink_secondary)
-        .child(spinner_slot(
+        .child(spinner_slot(ctx.theme,
             colors.answer_ink_secondary,
             SpinnerState::Loading,
             &format!("retry:{}", node.key),
@@ -763,8 +780,8 @@ fn retry_row(
                 .border_1()
                 .border_color(colors.border_base)
                 .px(px(8.))
-                .text_size(px(11.))
-                .line_height(px(16.))
+                .text_size(px(ctx.theme.typography.body_size(11.)))
+                .line_height(px(ctx.theme.typography.body_size(16.)))
                 .text_color(colors.answer_ink_secondary)
                 .on_click(move |ev, window, cx| toggle(ev, window, cx))
                 .child(labels::RETRY_VIEW),
@@ -776,7 +793,7 @@ fn retry_row(
             div()
                 .pl(px(24.))
                 .pt(px(4.))
-                .child(pre_text(text, colors.answer_ink_secondary)),
+                .child(pre_text(ctx.theme, text, colors.answer_ink_secondary)),
         );
     }
     column.into_any_element()
@@ -825,7 +842,7 @@ fn notice_row(
                 summary: None,
                 summary_danger: false,
                 expanded,
-                leading: flow_icon(icon, colors.answer_ink_secondary),
+                leading: flow_icon(ctx.theme, icon, colors.answer_ink_secondary),
                 on_toggle: ctx.toggle_row(&node.key),
                 children: expanded.then(|| {
                     memory::memory_card(ctx, &settled, &node.key, None).into_any_element()
@@ -840,10 +857,10 @@ fn notice_row(
             .min_w(px(0.))
             .items_center()
             .gap(px(6.))
-            .text_size(px(14.))
-            .line_height(px(24.))
+            .text_size(px(ctx.theme.typography.body_size(14.)))
+            .line_height(px(ctx.theme.typography.body_size(24.)))
             .text_color(colors.answer_ink_tertiary)
-            .child(flow_icon(icon, colors.answer_ink_tertiary))
+            .child(flow_icon(ctx.theme, icon, colors.answer_ink_tertiary))
             .child(div().min_w(px(0.)).truncate().child(title))
             .into_any_element();
     }
@@ -873,7 +890,7 @@ fn notice_row(
             summary: None,
             summary_danger: false,
             expanded,
-            leading: flow_icon(icon, colors.answer_ink_secondary),
+            leading: flow_icon(ctx.theme, icon, colors.answer_ink_secondary),
             on_toggle: ctx.toggle_row(&node.key),
             children,
         },
@@ -928,12 +945,12 @@ fn wake_notice_row(
                     .gap(px(4.))
                     .child(
                         div()
-                            .text_size(px(11.))
-                            .line_height(px(20.))
+                            .text_size(px(ctx.theme.typography.body_size(11.)))
+                            .line_height(px(ctx.theme.typography.body_size(20.)))
                             .text_color(colors.answer_ink_tertiary)
                             .child(labels::IO_INPUT),
                     )
-                    .child(pre_text(command, colors.answer_ink_secondary)),
+                    .child(pre_text(ctx.theme, command, colors.answer_ink_secondary)),
             );
             body = body.child(hairline(colors.border_muted));
         }
@@ -944,12 +961,12 @@ fn wake_notice_row(
                 .gap(px(4.))
                 .child(
                     div()
-                        .text_size(px(11.))
-                        .line_height(px(20.))
+                        .text_size(px(ctx.theme.typography.body_size(11.)))
+                        .line_height(px(ctx.theme.typography.body_size(20.)))
                         .text_color(colors.answer_ink_tertiary)
                         .child(labels::IO_OUTPUT),
                 )
-                .child(pre_text(
+                .child(pre_text(ctx.theme,
                     &wake.output,
                     if failed {
                         colors.danger
@@ -969,7 +986,7 @@ fn wake_notice_row(
             summary: Some(text.to_string()),
             summary_danger: failed,
             expanded,
-            leading: flow_icon(icon, colors.answer_ink_secondary),
+            leading: flow_icon(ctx.theme, icon, colors.answer_ink_secondary),
             on_toggle: ctx.toggle_row(node_key),
             children,
         },
@@ -1058,7 +1075,7 @@ fn context_row(
             summary,
             summary_danger: false,
             expanded,
-            leading: flow_icon("answer-context", colors.answer_ink_secondary),
+            leading: flow_icon(ctx.theme, "answer-context", colors.answer_ink_secondary),
             on_toggle: ctx.toggle_row(&node.key),
             children,
         },
@@ -1105,7 +1122,7 @@ fn context_entry(
                     div()
                         .pl(px(30.))
                         .py(px(4.))
-                        .child(pre_text(text, colors.answer_ink_secondary))
+                        .child(pre_text(ctx.theme, text, colors.answer_ink_secondary))
                         .into_any_element()
                 }
             });
@@ -1118,7 +1135,7 @@ fn context_entry(
                     summary: Some(chars_text),
                     summary_danger: false,
                     expanded: open,
-                    leading: flow_icon(icon, colors.answer_ink_secondary),
+                    leading: flow_icon(ctx.theme, icon, colors.answer_ink_secondary),
                     on_toggle: ctx.toggle_row(key),
                     children,
                 },
@@ -1130,10 +1147,10 @@ fn context_entry(
             .min_w(px(0.))
             .items_center()
             .gap(px(6.))
-            .text_size(px(14.))
-            .line_height(px(20.))
+            .text_size(px(ctx.theme.typography.body_size(14.)))
+            .line_height(px(ctx.theme.typography.body_size(20.)))
             .text_color(colors.answer_ink_secondary)
-            .child(flow_icon(icon, colors.answer_ink_secondary))
+            .child(flow_icon(ctx.theme, icon, colors.answer_ink_secondary))
             .child(
                 div()
                     .min_w(px(0.))

@@ -8,7 +8,7 @@ use gpui::{
     px,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 字幕行视图。
 pub struct CaptionView<'a> {
@@ -83,8 +83,8 @@ where
                         .min_w(px(0.))
                         .ml(px(4.))
                         .truncate()
-                        .text_size(px(14.))
-                        .line_height(px(20.))
+                        .text_size(ui_rem(14.))
+                        .line_height(ui_rem(20.))
                         .text_color(theme.colors.text_base)
                         .child(view.title.to_owned()),
                 )
@@ -138,8 +138,8 @@ where
                 .mt(px(4.))
                 .mb(px(2.))
                 .pr(px(6.))
-                .text_size(px(14.))
-                .line_height(px(20.))
+                .text_size(ui_rem(14.))
+                .line_height(ui_rem(20.))
                 .text_color(theme.colors.text_secondary)
                 .child("正在连接…"),
         );
@@ -151,8 +151,8 @@ where
                 .mt(px(4.))
                 .mb(px(2.))
                 .pr(px(6.))
-                .text_size(px(14.))
-                .line_height(px(20.))
+                .text_size(ui_rem(14.))
+                .line_height(ui_rem(20.))
                 .text_color(theme.colors.danger)
                 .child(failure.to_owned()),
         );
@@ -192,8 +192,8 @@ where
         .items_center()
         .justify_center()
         .rounded(px(8.))
-        .text_size(px(12.))
-        .line_height(px(20.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(20.))
         .font_weight(FontWeight::MEDIUM)
         .bg(theme.colors.accent_bg)
         .text_color(theme.colors.on_accent)
@@ -225,8 +225,8 @@ fn caption_row(theme: &Theme, caption: &CaptionView<'_>) -> Div {
         .flex()
         .items_start()
         .gap(px(4.))
-        .text_size(px(14.))
-        .line_height(px(20.))
+        .text_size(ui_rem(14.))
+        .line_height(ui_rem(20.))
         .text_color(theme.colors.text_base)
         .child(
             div()
@@ -258,8 +258,8 @@ where
         .items_center()
         .justify_center()
         .rounded(px(6.))
-        .text_size(px(12.))
-        .line_height(px(20.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(20.))
         .font_weight(FontWeight::NORMAL)
         .text_color(if disabled {
             theme.colors.text_muted

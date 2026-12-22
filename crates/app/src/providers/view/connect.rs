@@ -10,7 +10,7 @@ use gpui::{
     Window, div, prelude::*, px,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 use ui::icons::Icon;
 use ui::widgets;
 
@@ -147,7 +147,7 @@ where
         ScreenView::Methods { methods } => {
             body = body.child(
                 div()
-                    .text_size(px(13.))
+                    .text_size(ui_rem(13.))
                     .text_color(theme.colors.text_secondary)
                     .child("选择登录方式"),
             );
@@ -160,7 +160,7 @@ where
                         .flex()
                         .items_center()
                         .rounded(theme.layout.menu_item_radius)
-                        .text_size(px(13.))
+                        .text_size(ui_rem(13.))
                         .text_color(theme.colors.text_base)
                         .hover(|style| style.bg(theme.colors.hover_bg))
                         .on_click(click(&on_action, ConnectAction::Select(index)))
@@ -171,7 +171,7 @@ where
         ScreenView::EnvironmentOnly => {
             body = body.child(
                 div()
-                    .text_size(px(13.))
+                    .text_size(ui_rem(13.))
                     .text_color(theme.colors.text_secondary)
                     .child("该提供商仅支持通过环境变量配置。"),
             );
@@ -179,7 +179,7 @@ where
         ScreenView::Busy => {
             body = body.child(
                 div()
-                    .text_size(px(13.))
+                    .text_size(ui_rem(13.))
                     .text_color(theme.colors.text_secondary)
                     .child("正在连接…"),
             );
@@ -188,7 +188,7 @@ where
             body = body
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(ui_rem(13.))
                         .text_color(theme.colors.text_base)
                         .child(format!("连接失败：{error}")),
                 )
@@ -213,7 +213,7 @@ where
             body = body
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(ui_rem(13.))
                         .text_color(theme.colors.text_secondary)
                         .child((*description).to_owned()),
                 )
@@ -221,7 +221,7 @@ where
                 .when_some(*error, |el, message| {
                     el.child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(ui_rem(12.))
                             .text_color(theme.colors.text_secondary)
                             .child(message.to_owned()),
                     )
@@ -237,7 +237,7 @@ where
             body = body
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(ui_rem(13.))
                         .text_color(theme.colors.text_secondary)
                         .child((*description).to_owned()),
                 )
@@ -251,7 +251,7 @@ where
                 .when_some(*error, |el, message| {
                     el.child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(ui_rem(12.))
                             .text_color(theme.colors.text_secondary)
                             .child(message.to_owned()),
                     )
@@ -266,13 +266,13 @@ where
             body = body
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(ui_rem(13.))
                         .text_color(theme.colors.text_secondary)
                         .child((*description).to_owned()),
                 )
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(ui_rem(13.))
                         .text_color(theme.colors.text_base)
                         .child((*status).to_owned()),
                 )
@@ -282,7 +282,7 @@ where
                             .p(px(8.))
                             .rounded(theme.layout.menu_item_radius)
                             .bg(theme.colors.active_bg)
-                            .text_size(px(13.))
+                            .text_size(ui_rem(13.))
                             .child(code.to_owned()),
                     )
                 })
@@ -301,13 +301,13 @@ where
                             .p(px(8.))
                             .rounded(theme.layout.menu_item_radius)
                             .bg(theme.colors.active_bg)
-                            .text_size(px(12.))
+                            .text_size(ui_rem(12.))
                             .child((*output).to_owned()),
                     )
                 })
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(ui_rem(13.))
                         .text_color(theme.colors.text_secondary)
                         .child((*status).to_owned()),
                 );
@@ -348,7 +348,7 @@ where
                         .gap(px(8.))
                         .child(
                             div()
-                                .text_size(px(15.))
+                                .text_size(ui_rem(15.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(view.title.to_owned()),
                         )
@@ -396,7 +396,7 @@ fn entry_input<'a>(
         .border(px(1.))
         .border_color(theme.colors.hairline)
         .bg(theme.colors.raised_bg)
-        .text_size(px(13.))
+        .text_size(ui_rem(13.))
         .text_color(if empty {
             theme.colors.text_muted
         } else {
@@ -423,7 +423,7 @@ where
 {
     let mut section = div().flex().flex_col().gap(px(12.)).child(
         div()
-            .text_size(px(15.))
+            .text_size(ui_rem(15.))
             .font_weight(FontWeight::MEDIUM)
             .child(field.title.to_owned()),
     );
@@ -431,7 +431,7 @@ where
     if let Some(description) = field.description {
         section = section.child(
             div()
-                .text_size(px(13.))
+                .text_size(ui_rem(13.))
                 .text_color(theme.colors.text_secondary)
                 .child(description.to_owned()),
         );
@@ -537,7 +537,7 @@ where
                     item = item.child(
                         div()
                             .pl(px(24.))
-                            .text_size(px(12.))
+                            .text_size(ui_rem(12.))
                             .text_color(theme.colors.text_secondary)
                             .child(description.to_owned()),
                     );
@@ -575,7 +575,7 @@ where
             section = section
                 .child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(ui_rem(12.))
                         .text_color(theme.colors.text_secondary)
                         .child((*url).to_owned()),
                 )
@@ -595,7 +595,7 @@ where
     if let Some(error) = field.error {
         section = section.child(
             div()
-                .text_size(px(12.))
+                .text_size(ui_rem(12.))
                 .text_color(theme.colors.text_secondary)
                 .child(error.to_owned()),
         );
@@ -637,14 +637,14 @@ fn option_row(
         .on_click(on_click)
         .child(
             div()
-                .text_size(px(13.))
+                .text_size(ui_rem(13.))
                 .text_color(theme.colors.text_base)
                 .child(label.to_owned()),
         )
         .when_some(description, |el, description| {
             el.child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(ui_rem(12.))
                     .text_color(theme.colors.text_secondary)
                     .child(description.to_owned()),
             )

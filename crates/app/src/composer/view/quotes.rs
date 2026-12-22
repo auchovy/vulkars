@@ -5,7 +5,7 @@
 
 use gpui::{App, ClickEvent, Div, Stateful, Window, div, prelude::*, px};
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 一条引用的视图数据。
 pub struct QuoteView<'a> {
@@ -44,8 +44,8 @@ fn chip(
                 .items_center()
                 .justify_center()
                 .bg(theme.colors.raised_bg)
-                .text_size(px(12.))
-                .line_height(px(16.))
+                .text_size(ui_rem(12.))
+                .line_height(ui_rem(16.))
                 .text_color(theme.colors.text_secondary)
                 .child("引"),
         )
@@ -53,8 +53,8 @@ fn chip(
             div()
                 .max_w(px(260.))
                 .truncate()
-                .text_size(px(12.))
-                .line_height(px(16.))
+                .text_size(ui_rem(12.))
+                .line_height(ui_rem(16.))
                 .text_color(theme.colors.text_base)
                 .child(quote.preview.to_owned()),
         )

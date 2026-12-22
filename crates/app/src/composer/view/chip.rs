@@ -5,7 +5,7 @@
 
 use gpui::{App, ClickEvent, Div, Stateful, Window, div, prelude::*, px};
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// chip 条容器：横向排列并自动换行。
 pub(super) fn strip(id: &'static str) -> Stateful<Div> {
@@ -48,8 +48,8 @@ pub(super) fn remove_button(
         .flex()
         .items_center()
         .justify_center()
-        .text_size(px(12.))
-        .line_height(px(16.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(16.))
         .text_color(theme.colors.text_muted)
         .cursor_pointer()
         .hover(|style| {

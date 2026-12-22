@@ -41,6 +41,7 @@ pub fn spinner(color: Rgba, state: SpinnerState, id: impl Into<ElementId>) -> Sp
         id: id.into(),
         color,
         state,
+        size: px(SIZE),
     }
 }
 
@@ -48,6 +49,15 @@ pub struct Spinner {
     id: ElementId,
     color: Rgba,
     state: SpinnerState,
+    size: Pixels,
+}
+
+impl Spinner {
+    /// 覆盖默认的 18×18 尺寸，内部图形随边界等比缩放。
+    pub fn with_size(mut self, size: Pixels) -> Self {
+        self.size = size;
+        self
+    }
 }
 
 struct SpinnerClock {
@@ -75,8 +85,8 @@ impl Element for Spinner {
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
         let mut style = Style::default();
-        style.size.width = px(SIZE).into();
-        style.size.height = px(SIZE).into();
+        style.size.width = self.size.into();
+        style.size.height = self.size.into();
         (window.request_layout(style, [], cx), ())
     }
 

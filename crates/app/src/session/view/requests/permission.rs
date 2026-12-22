@@ -5,7 +5,7 @@
 
 use gpui::{AnyElement, App, Div, Stateful, Window, div, prelude::*, px, relative};
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 use super::DockAction;
 use super::dock::{PermissionReplyView, action_button, dock_frame, dock_header};
@@ -40,13 +40,13 @@ where
                     .py(px(2.))
                     .rounded(theme.layout.menu_item_radius)
                     .bg(theme.colors.active_bg)
-                    .text_size(px(12.))
+                    .text_size(ui_rem(12.))
                     .text_color(theme.colors.text_base)
                     .child(view.action.to_owned()),
             )
             .children(view.resources.iter().map(|resource| {
                 div()
-                    .text_size(px(12.))
+                    .text_size(ui_rem(12.))
                     .line_height(relative(1.5))
                     .text_color(theme.colors.text_secondary)
                     .child(resource.to_owned())
@@ -56,7 +56,7 @@ where
     if view.responding {
         frame = frame.child(
             div()
-                .text_size(px(12.))
+                .text_size(ui_rem(12.))
                 .text_color(theme.colors.text_muted)
                 .child("正在提交…"),
         );

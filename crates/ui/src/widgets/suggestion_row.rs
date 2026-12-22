@@ -6,7 +6,7 @@ use gpui::{
     px,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 命令面板建议行：单行 30px 高、左右内边距 8px、圆角 8px、13px 正文，
 /// 左侧可选 16px 图标，标题与 12px 弱化描述同行；选中行用按下态底色。
@@ -30,8 +30,8 @@ pub fn suggestion_row(
         .items_center()
         .gap(px(8.))
         .rounded(theme.layout.menu_item_radius)
-        .text_size(px(13.))
-        .line_height(px(20.))
+        .text_size(ui_rem(13.))
+        .line_height(ui_rem(20.))
         .text_color(theme.colors.text_base)
         .when(selected, |el| el.bg(theme.colors.overlay_pressed))
         .when(!selected, |el| {
@@ -53,8 +53,8 @@ pub fn suggestion_row(
                             .min_w(px(0.))
                             .flex_1()
                             .truncate()
-                            .text_size(px(12.))
-                            .line_height(px(16.))
+                            .text_size(ui_rem(12.))
+                            .line_height(ui_rem(16.))
                             .text_color(theme.colors.text_muted)
                             .child(description),
                     )

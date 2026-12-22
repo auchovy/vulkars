@@ -16,7 +16,7 @@ use gpui::{
 };
 
 use protocol::model::TokenUsage;
-use theme::Theme;
+use theme::{Theme, ui_rem};
 use ui::icons::Icon;
 use ui::widgets;
 
@@ -106,8 +106,8 @@ pub fn render(
         .justify_center()
         .gap(px(8.))
         .overflow_hidden()
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .text_color(theme.colors.text_muted);
     if !has_any(status) {
         return row;
@@ -269,8 +269,8 @@ fn card_head(theme: &Theme, title: &str, value: String) -> Div {
         .flex()
         .items_center()
         .gap(px(12.))
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .text_color(theme.colors.text_base)
         .child(
             div()
@@ -300,8 +300,8 @@ fn card_row(theme: &Theme, label: &str, value: String) -> Div {
         .flex()
         .items_center()
         .gap(px(12.))
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .text_color(theme.colors.text_muted)
         .child(div().truncate().child(label.to_owned()))
         .child(
@@ -448,8 +448,8 @@ fn context_card(theme: &Theme, context: &ContextStatusView) -> AnyElement {
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .text_size(px(12.))
-                .line_height(px(18.))
+                .text_size(ui_rem(12.))
+                .line_height(ui_rem(18.))
                 .text_color(theme.colors.text_muted)
                 .child(
                     div()
@@ -484,8 +484,8 @@ fn context_card(theme: &Theme, context: &ContextStatusView) -> AnyElement {
                         .flex()
                         .items_center()
                         .gap(px(12.))
-                        .text_size(px(12.))
-                        .line_height(px(18.))
+                        .text_size(ui_rem(12.))
+                        .line_height(ui_rem(18.))
                         .text_color(theme.colors.text_muted)
                         .child("上下文窗口")
                         .child(

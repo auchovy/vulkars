@@ -47,6 +47,8 @@ pub struct Screen {
     lines: Vec<CachedLine>,
     /// 最近一次绘制使用的等宽字体族，用于检测代码字体设置变化。
     font_family: Option<SharedString>,
+    /// 最近一次绘制使用的字号，用于检测界面字号设置变化。
+    font_size: Option<Pixels>,
 }
 
 impl Screen {
@@ -68,6 +70,7 @@ impl Screen {
             scroll_remainder: 0.,
             lines: Vec::new(),
             font_family: None,
+            font_size: None,
         }
     }
 
@@ -308,8 +311,12 @@ impl Screen {
         self.bounds = Some(bounds);
         let theme = Theme::from_appearance(window.appearance());
         let palette = palette_from_theme(&theme);
-        if self.font_family.as_ref() != Some(&theme.typography.mono) {
+        let font_size = px(theme.typography.ui_px(FONT_SIZE));
+        if self.font_family.as_ref() != Some(&theme.typography.mono)
+            || self.font_size != Some(font_size)
+        {
             self.font_family = Some(theme.typography.mono.clone());
+            self.font_size = Some(font_size);
             let (cell_width, cell_height) = measure_cell(window, &theme.typography);
             self.cell_width = cell_width;
             self.cell_height = cell_height;
@@ -369,7 +376,7 @@ impl Screen {
                 snapshot,
                 &palette,
                 &theme.typography,
-                px(FONT_SIZE),
+                font_size,
                 row,
                 window,
             ));
@@ -391,7 +398,7 @@ impl Screen {
                         };
                         Some(Arc::new(window.text_system().shape_line(
                             SharedString::from(cell.ch.to_string()),
-                            px(FONT_SIZE),
+                            font_size,
                             &[text_run],
                             None,
                         )))
@@ -818,14 +825,11 @@ fn measure_cell(window: &Window, typography: &Typography) -> (Pixels, Pixels) {
     let text_system = window.text_system();
     let font_id = text_system.resolve_font(&mono_font(typography, false, false));
     let width = text_system
-        .ch_advance(font_id, px(FONT_SIZE))
-        .unwrap_or(px(8.));
-    let width = if width < px(MIN_CELL_WIDTH) {
-        px(MIN_CELL_WIDTH)
-    } else {
-        width
-    };
-    (width, px(LINE_HEIGHT))
+        .ch_advance(font_id, px(typography.ui_px(FONT_SIZE)))
+        .unwrap_or(px(typography.ui_px(8.)));
+    let min_width = px(typography.ui_px(MIN_CELL_WIDTH));
+    let width = if width < min_width { min_width } else { width };
+    (width, px(typography.ui_px(LINE_HEIGHT)))
 }
 
 fn grid_size(bounds: Bounds<Pixels>, cell_width: Pixels, cell_height: Pixels) -> (usize, usize) {

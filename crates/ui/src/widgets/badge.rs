@@ -3,7 +3,7 @@
 
 use gpui::{Div, FontWeight, SharedString, div, prelude::*, px};
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 徽章外观，对应 badge.css 的 `data-variant`。
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -41,9 +41,9 @@ pub fn badge(theme: &Theme, label: impl Into<SharedString>, variant: BadgeVarian
         .rounded(px(4.))
         .bg(bg)
         .when_some(border, |el, color| el.border(px(1.)).border_color(color))
-        .text_size(px(12.))
+        .text_size(ui_rem(12.))
         // CSS line-height: 1；这里用 16px 避免固定高度内裁切字形。
-        .line_height(px(16.))
+        .line_height(ui_rem(16.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(fg)
         .child(label)

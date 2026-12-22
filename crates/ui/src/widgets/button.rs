@@ -6,7 +6,7 @@ use gpui::{
     prelude::*, px,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 按钮视觉变体，对应 button.css 的 `data-variant`。
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -65,8 +65,8 @@ pub fn button(
         .justify_center()
         .gap(px(6.))
         .rounded(px(8.))
-        .text_size(px(12.))
-        .line_height(px(20.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(20.))
         .font_weight(FontWeight::NORMAL)
         .text_color(fg)
         .when_some(bg, |el, color| el.bg(color))

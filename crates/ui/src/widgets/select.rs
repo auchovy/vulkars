@@ -6,7 +6,7 @@ use gpui::{
     Window, anchored, deferred, div, point, prelude::*, px,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 use crate::icons::Icon;
 
@@ -47,8 +47,8 @@ pub fn select(
             colors.neutral_bg
         })
         .cursor_pointer()
-        .text_size(px(12.))
-        .line_height(px(20.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(20.))
         .text_color(colors.neutral_fg)
         .hover(move |style| style.bg(colors.neutral_hover_bg))
         .capture_any_mouse_down(move |event, window, cx| {

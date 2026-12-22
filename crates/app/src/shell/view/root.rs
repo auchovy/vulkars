@@ -5,7 +5,7 @@
 
 use gpui::{Div, Pixels, div, prelude::*, px};
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 壳层顶部提示条。
 pub struct ShellBanner<'a> {
@@ -89,8 +89,8 @@ pub fn render(
                             .py_1()
                             .rounded(px(8.))
                             .bg(theme.colors.raised_bg)
-                            .text_size(px(12.))
-                            .line_height(px(16.))
+                            .text_size(ui_rem(12.))
+                            .line_height(ui_rem(16.))
                             .text_color(if banner.accent {
                                 theme.colors.accent
                             } else {
@@ -146,8 +146,8 @@ pub fn render(
             theme.colors.main_bg
         })
         .font(theme.typography.sans_font())
-        .text_size(px(theme.typography.base_size))
-        .line_height(px(theme.typography.base_line_height))
+        .text_size(ui_rem(14.))
+        .line_height(ui_rem(22.))
         .text_color(theme.colors.text_base)
         .child(titlebar)
         .child(row)

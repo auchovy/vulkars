@@ -5,7 +5,7 @@
 
 use gpui::{App, Div, FontWeight, KeyDownEvent, Stateful, Window, div, prelude::*, px};
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 use ui::icons::Icon;
 
 use super::search::{self, SearchField};
@@ -117,8 +117,8 @@ fn nav_item(
         .child(section.icon().view(16., fg))
         .child(
             div()
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(20.))
                 .font_weight(if active {
                     FontWeight::MEDIUM
                 } else {

@@ -736,41 +736,47 @@ pub(crate) fn icon_view(name: &str, size: f32, color: Rgba) -> Svg {
 }
 
 /// 渲染工具/步骤前面的图标槽。
-pub(crate) fn flow_icon(name: &str, color: Rgba) -> AnyElement {
+pub(crate) fn flow_icon(theme: &Theme, name: &str, color: Rgba) -> AnyElement {
+    let scale = theme.typography.body_scale();
     div()
         .flex()
-        .h(px(24.))
+        .h(px(24. * scale))
         .flex_shrink_0()
         .items_center()
-        .child(icon_view(name, 18., color))
+        .child(icon_view(name, 18. * scale, color))
         .into_any_element()
 }
 
-/// 18px 的 Orbital Capture 指示器槽位。
-pub(crate) fn spinner_slot(color: Rgba, state: SpinnerState, key: &str) -> AnyElement {
+/// 随正文字号缩放的 Orbital Capture 指示器槽位。
+pub(crate) fn spinner_slot(
+    theme: &Theme,
+    color: Rgba,
+    state: SpinnerState,
+    key: &str,
+) -> AnyElement {
+    let size = theme.typography.body_size(18.);
     div()
         .flex()
-        .size(px(18.))
+        .size(px(size))
         .flex_shrink_0()
         .items_center()
         .justify_center()
         .overflow_hidden()
-        .child(widgets::spinner(
-            color,
-            state,
-            SharedString::from(format!("spinner:{key}")),
-        ))
+        .child(
+            widgets::spinner(color, state, SharedString::from(format!("spinner:{key}")))
+                .with_size(px(size)),
+        )
         .into_any_element()
 }
 
 /// 保留换行的等宽文本块。
-pub(crate) fn pre_text(text: &str, color: Rgba) -> Div {
+pub(crate) fn pre_text(theme: &Theme, text: &str, color: Rgba) -> Div {
     let mut block = div()
         .flex()
         .flex_col()
         .min_w(px(0.))
-        .text_size(px(11.))
-        .line_height(px(20.))
+        .text_size(px(theme.typography.body_size(11.)))
+        .line_height(px(theme.typography.body_size(20.)))
         .text_color(color);
     for line in text.split('\n') {
         let content = if line.is_empty() {

@@ -6,7 +6,7 @@ use gpui::{
     px,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 强调主按钮：高 30px、左右内边距 12px、强调色底与反色文字、字重 medium，
 /// 悬停降到 0.9 透明度；用于连接对话框等引导流程的主操作。
@@ -26,7 +26,7 @@ pub fn accent_button(
         .rounded(theme.layout.menu_item_radius)
         .bg(theme.colors.accent)
         .text_color(theme.colors.main_bg)
-        .text_size(px(12.))
+        .text_size(ui_rem(12.))
         .font_weight(FontWeight::MEDIUM)
         .cursor_pointer()
         .hover(|style| style.opacity(0.9))

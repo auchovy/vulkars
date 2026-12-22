@@ -15,7 +15,7 @@ use gpui::{
     point, prelude::*, px, size,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 use crate::icons::Icon;
 
@@ -376,8 +376,8 @@ fn render_input<V: EntityInputHandler>(
         .border_1()
         .border_color(border)
         .bg(background)
-        .text_size(px(13.))
-        .line_height(px(20.))
+        .text_size(ui_rem(13.))
+        .line_height(ui_rem(20.))
         .text_color(text_color)
         .cursor_text()
         .track_focus(&focus_handle)

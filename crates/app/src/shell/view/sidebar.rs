@@ -13,7 +13,7 @@ use gpui::{
 };
 
 use ui::icons::{self, Icon};
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 侧栏一级导航的目的地，顺序与 Electron `primary-nav.tsx` 的
 /// `DESTINATIONS` 一致。
@@ -141,8 +141,8 @@ fn brand(theme: &Theme) -> Div {
                 .flex_shrink_0()
                 .px(px(6.))
                 .rounded_full()
-                .text_size(px(12.))
-                .line_height(px(18.))
+                .text_size(ui_rem(12.))
+                .line_height(ui_rem(18.))
                 .text_color(theme.colors.sidebar_text_tertiary)
                 .shadow(vec![inset_hairline(theme)])
                 .child("预览版 v3.6.3"),
@@ -172,8 +172,8 @@ where
         .rounded(theme.layout.radius_card)
         .px(px(8.))
         .bg(theme.colors.inverse_bg)
-        .text_size(px(13.))
-        .line_height(px(20.))
+        .text_size(ui_rem(13.))
+        .line_height(ui_rem(20.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme.colors.inverse_fg)
         .hover(|style| style.bg(theme.colors.inverse_hover_bg))
@@ -216,8 +216,8 @@ where
                 .gap(px(6.))
                 .rounded(theme.layout.radius_row)
                 .px(px(8.))
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(20.))
                 .text_color(text_color)
                 .hover(|style| {
                     style
@@ -265,8 +265,8 @@ where
         div()
             .px(px(4.))
             .py(px(8.))
-            .text_size(px(13.))
-            .line_height(px(20.))
+            .text_size(ui_rem(13.))
+            .line_height(ui_rem(20.))
             .text_color(theme.colors.sidebar_text_tertiary)
             .child("还没有会话")
     } else {
@@ -353,8 +353,8 @@ fn section_header(theme: &Theme, label: &'static str) -> Div {
         .h(px(20.))
         .flex()
         .items_center()
-        .text_size(px(13.))
-        .line_height(px(20.))
+        .text_size(ui_rem(13.))
+        .line_height(ui_rem(20.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme.colors.sidebar_text)
         .child(label)
@@ -385,8 +385,8 @@ fn project_row<P: SidebarProjectData>(
         .gap(px(8.))
         .rounded(theme.layout.radius_row)
         .px(px(8.))
-        .text_size(px(14.))
-        .line_height(px(20.))
+        .text_size(ui_rem(14.))
+        .line_height(ui_rem(20.))
         .hover(|style| style.bg(theme.colors.hover_strong))
         .child(icon.view(16., icon_color))
         .child(
@@ -419,8 +419,8 @@ fn session_row(
         .gap(px(8.))
         .rounded(theme.layout.radius_row)
         .px(px(8.))
-        .text_size(px(14.))
-        .line_height(px(20.))
+        .text_size(ui_rem(14.))
+        .line_height(ui_rem(20.))
         .text_color(theme.colors.text_row)
         .hover(|style| style.bg(theme.colors.hover_strong))
         .child(Icon::Bubble5.view(16., theme.colors.sidebar_icon))
@@ -482,8 +482,8 @@ where
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis()
-                .text_size(px(13.))
-                .line_height(px(16.))
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(16.))
                 .text_color(theme.colors.text_row)
                 .child(SharedString::from(name)),
         )

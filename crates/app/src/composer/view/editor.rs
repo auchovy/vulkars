@@ -83,6 +83,8 @@ pub fn render(
         div().w_full().child(editor_text(theme, view, geometry))
     };
     let body = div().relative().w_full().child(body).child(input_layer);
+    let text_size = px(theme.typography.ui_px(TEXT_SIZE));
+    let line_height = px(theme.typography.ui_px(LINE_HEIGHT));
 
     div()
         .id("composer-editor")
@@ -93,8 +95,8 @@ pub fn render(
         .pr(px(8.))
         .pb(px(16.))
         .pl(px(18.))
-        .text_size(px(TEXT_SIZE))
-        .line_height(px(LINE_HEIGHT))
+        .text_size(text_size)
+        .line_height(line_height)
         .text_color(theme.colors.text_base)
         .cursor_text()
         .child(body)
@@ -122,6 +124,8 @@ fn editor_text(theme: &Theme, view: &EditorView<'_>, geometry: &EditorGeometry) 
         text,
         cursor: view.cursor,
         caret_color: theme.colors.system_accent.into(),
+        caret_height: px(theme.typography.ui_px(CARET_HEIGHT)),
+        caret_offset_y: px(theme.typography.ui_px(CARET_OFFSET_Y)),
         geometry: geometry.clone(),
     }
 }
@@ -129,7 +133,7 @@ fn editor_text(theme: &Theme, view: &EditorView<'_>, geometry: &EditorGeometry) 
 fn placeholder_row(theme: &Theme, placeholder: &str, focused: bool) -> Div {
     div()
         .relative()
-        .h(px(LINE_HEIGHT))
+        .h(px(theme.typography.ui_px(LINE_HEIGHT)))
         .flex()
         .items_center()
         .when(focused, |el| {
@@ -137,9 +141,9 @@ fn placeholder_row(theme: &Theme, placeholder: &str, focused: bool) -> Div {
                 div()
                     .absolute()
                     .left(px(0.))
-                    .top(px(CARET_OFFSET_Y))
+                    .top(px(theme.typography.ui_px(CARET_OFFSET_Y)))
                     .w(px(CARET_WIDTH))
-                    .h(px(CARET_HEIGHT))
+                    .h(px(theme.typography.ui_px(CARET_HEIGHT)))
                     .bg(theme.colors.system_accent),
             )
         })
@@ -155,6 +159,8 @@ struct EditorText {
     text: SharedString,
     cursor: Option<usize>,
     caret_color: Hsla,
+    caret_height: Pixels,
+    caret_offset_y: Pixels,
     geometry: EditorGeometry,
 }
 
@@ -215,8 +221,8 @@ impl Element for EditorText {
             return;
         };
         let caret = Bounds {
-            origin: point(origin.x, origin.y + px(CARET_OFFSET_Y)),
-            size: size(px(CARET_WIDTH), px(CARET_HEIGHT)),
+            origin: point(origin.x, origin.y + self.caret_offset_y),
+            size: size(px(CARET_WIDTH), self.caret_height),
         };
         window.paint_quad(fill(caret, self.caret_color));
     }

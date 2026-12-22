@@ -13,7 +13,7 @@ use gpui::{
     KeyDownEvent, Rgba, SharedString, Stateful, Window, div, prelude::*, px,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 use ui::icons::Icon;
 
 /// 常规内容列最大宽度（--module-page max-width）。
@@ -62,8 +62,8 @@ pub fn header(
     let title: SharedString = title.into();
     let mut heading = div().flex().items_baseline().gap(px(6.)).child(
         div()
-            .text_size(px(20.))
-            .line_height(px(28.))
+            .text_size(ui_rem(20.))
+            .line_height(ui_rem(28.))
             .font_weight(FontWeight::BOLD)
             .text_color(theme.colors.text_base)
             .child(title),
@@ -71,8 +71,8 @@ pub fn header(
     if let Some(count) = count {
         heading = heading.child(
             div()
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(20.))
                 .text_color(theme.colors.text_muted)
                 .child(count),
         );
@@ -88,8 +88,8 @@ pub fn header(
         text = text.child(
             div()
                 .mt(px(8.))
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(20.))
                 .text_color(theme.colors.text_secondary)
                 .child(description.to_owned()),
         );
@@ -124,8 +124,8 @@ pub fn wide_header(
     let title: SharedString = title.into();
     let mut text = div().flex_1().min_w(px(0.)).flex().flex_col().child(
         div()
-            .text_size(px(30.))
-            .line_height(px(28.))
+            .text_size(ui_rem(30.))
+            .line_height(ui_rem(28.))
             .font_weight(FontWeight::BOLD)
             .text_color(theme.colors.text_base)
             .child(title),
@@ -134,8 +134,8 @@ pub fn wide_header(
         text = text.child(
             div()
                 .mt(px(8.))
-                .text_size(px(14.))
-                .line_height(px(20.))
+                .text_size(ui_rem(14.))
+                .line_height(ui_rem(20.))
                 .text_color(theme.colors.text_muted)
                 .child(description.to_owned()),
         );
@@ -169,8 +169,8 @@ pub fn wide_group_header(theme: &Theme, title: &str) -> Div {
         .child(
             div()
                 .flex_none()
-                .text_size(px(16.))
-                .line_height(px(24.))
+                .text_size(ui_rem(16.))
+                .line_height(ui_rem(24.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(theme.colors.text_base)
                 .child(title.to_owned()),
@@ -194,16 +194,16 @@ pub fn group_header(
 ) -> Div {
     let label = div().flex().items_center().gap(px(12.)).child(
         div()
-            .text_size(px(12.))
-            .line_height(px(18.))
+            .text_size(ui_rem(12.))
+            .line_height(ui_rem(18.))
             .font_weight(FontWeight::MEDIUM)
             .child(title.to_owned()),
     );
     let label = match count {
         Some(count) => label.child(
             div()
-                .text_size(px(12.))
-                .line_height(px(18.))
+                .text_size(ui_rem(12.))
+                .line_height(ui_rem(18.))
                 .font_weight(FontWeight::NORMAL)
                 .text_color(theme.colors.text_muted)
                 .child(count.to_string()),
@@ -295,8 +295,8 @@ pub fn card_head(
                     div()
                         .min_w(px(0.))
                         .truncate()
-                        .text_size(px(13.))
-                        .line_height(px(20.))
+                        .text_size(ui_rem(13.))
+                        .line_height(ui_rem(20.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme.colors.text_base)
                         .child(title),
@@ -308,8 +308,8 @@ pub fn card_head(
                             .flex_wrap()
                             .items_center()
                             .gap(px(8.))
-                            .text_size(px(12.))
-                            .line_height(px(18.))
+                            .text_size(ui_rem(12.))
+                            .line_height(ui_rem(18.))
                             .text_color(theme.colors.text_secondary)
                             .children(meta),
                     )
@@ -368,8 +368,8 @@ pub fn glyph(theme: &Theme, icon: Icon, tone: Option<Tone>) -> Div {
 /// 卡片元信息文本。
 pub fn meta_text(theme: &Theme, text: impl Into<SharedString>) -> Div {
     div()
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .text_color(theme.colors.text_secondary)
         .child(text.into())
 }
@@ -377,8 +377,8 @@ pub fn meta_text(theme: &Theme, text: impl Into<SharedString>) -> Div {
 /// 卡片元信息的高亮文本（失败、强调状态）。
 pub fn meta_tone(theme: &Theme, text: impl Into<SharedString>, tone: Tone) -> Div {
     div()
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .text_color(tone.color(theme))
         .child(text.into())
 }
@@ -389,8 +389,8 @@ pub fn meta_fill(theme: &Theme, text: impl Into<SharedString>) -> Div {
         .flex_1()
         .min_w(px(0.))
         .truncate()
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .text_color(theme.colors.text_secondary)
         .child(text.into())
 }
@@ -435,8 +435,8 @@ pub fn card_desc(theme: &Theme, text: impl Into<SharedString>) -> Div {
     div()
         .px(px(16.))
         .pb(px(12.))
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .text_color(theme.colors.text_muted)
         .child(text.into())
 }
@@ -450,8 +450,8 @@ pub fn card_foot(theme: &Theme, children: Vec<AnyElement>) -> Div {
         .gap(px(8.))
         .px(px(16.))
         .pb(px(12.))
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .text_color(theme.colors.text_muted)
         .children(children)
 }
@@ -466,8 +466,8 @@ pub fn tag(theme: &Theme, label: impl Into<SharedString>) -> Div {
         .px(px(8.))
         .rounded(px(999.))
         .bg(theme.colors.raised_bg)
-        .text_size(px(11.))
-        .line_height(px(18.))
+        .text_size(ui_rem(11.))
+        .line_height(ui_rem(18.))
         .text_color(theme.colors.text_secondary)
         .child(label.into())
 }
@@ -494,8 +494,8 @@ pub fn empty(theme: &Theme, icon: Icon, title: &str, hint: &str) -> Div {
         )
         .child(
             div()
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(20.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.colors.text_base)
                 .child(title.to_owned()),
@@ -504,8 +504,8 @@ pub fn empty(theme: &Theme, icon: Icon, title: &str, hint: &str) -> Div {
             div()
                 .max_w(px(320.))
                 .text_center()
-                .text_size(px(12.))
-                .line_height(px(18.))
+                .text_size(ui_rem(12.))
+                .line_height(ui_rem(18.))
                 .text_color(theme.colors.text_muted)
                 .child(hint.to_owned()),
         )
@@ -523,8 +523,8 @@ pub fn back(
         .flex()
         .items_center()
         .gap(px(6.))
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .text_color(theme.colors.text_muted)
         .cursor_pointer()
         .hover(|style| style.text_color(theme.colors.text_base))
@@ -581,8 +581,8 @@ where
         .rounded(px(8.))
         .bg(theme.colors.main_bg)
         .shadow(vec![inset_hairline(theme.colors.border_muted)])
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .text_color(if empty {
             theme.colors.text_muted
         } else {
@@ -691,8 +691,8 @@ pub fn ghost_button(
         .justify_center()
         .gap(px(6.))
         .rounded(px(8.))
-        .text_size(px(12.))
-        .line_height(px(20.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(20.))
         .text_color(color)
         .cursor_pointer()
         .hover(|style| style.bg(theme.colors.overlay_hover))
@@ -720,8 +720,8 @@ fn action_button(
         .justify_center()
         .gap(px(6.))
         .rounded(px(8.))
-        .text_size(px(12.))
-        .line_height(px(20.));
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(20.));
     if let Some((icon, color)) = icon {
         element = element.child(icon.view(14., color));
     }
@@ -742,8 +742,8 @@ pub fn code_block(theme: &Theme, text: impl Into<SharedString>, muted: bool) -> 
         .rounded(px(8.))
         .bg(theme.colors.raised_bg)
         .shadow(vec![inset_hairline(theme.colors.border_muted)])
-        .text_size(px(12.))
-        .line_height(px(20.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(20.))
         .text_color(if muted {
             theme.colors.text_secondary
         } else {
@@ -755,8 +755,8 @@ pub fn code_block(theme: &Theme, text: impl Into<SharedString>, muted: bool) -> 
 /// 小节标题：12px medium 次级文字。
 pub fn section_title(theme: &Theme, label: &str) -> Div {
     div()
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme.colors.text_secondary)
         .child(label.to_owned())
@@ -775,8 +775,8 @@ pub fn section(theme: &Theme, label: &str, content: AnyElement) -> Div {
 /// 卡片描述段落：13px/22 次级文字，用于展开详情的摘要。
 pub fn body_text(theme: &Theme, text: impl Into<SharedString>) -> Div {
     div()
-        .text_size(px(13.))
-        .line_height(px(22.))
+        .text_size(ui_rem(13.))
+        .line_height(ui_rem(22.))
         .text_color(theme.colors.text_secondary)
         .child(text.into())
 }
@@ -784,8 +784,8 @@ pub fn body_text(theme: &Theme, text: impl Into<SharedString>) -> Div {
 /// 13px/20 正文强调文本。
 pub fn strong_text(theme: &Theme, text: impl Into<SharedString>) -> Div {
     div()
-        .text_size(px(13.))
-        .line_height(px(20.))
+        .text_size(ui_rem(13.))
+        .line_height(ui_rem(20.))
         .text_color(theme.colors.text_base)
         .child(text.into())
 }
@@ -793,8 +793,8 @@ pub fn strong_text(theme: &Theme, text: impl Into<SharedString>) -> Div {
 /// 12px/18 弱提示文字。
 pub fn hint(theme: &Theme, text: impl Into<SharedString>) -> Div {
     div()
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .text_color(theme.colors.text_muted)
         .child(text.into())
 }
@@ -814,8 +814,8 @@ pub fn badge_tone(theme: &Theme, label: impl Into<SharedString>, tone: Option<To
         .rounded(px(999.))
         .bg(theme.colors.raised_bg)
         .shadow(vec![inset_hairline(theme.colors.border_muted)])
-        .text_size(px(11.))
-        .line_height(px(18.))
+        .text_size(ui_rem(11.))
+        .line_height(ui_rem(18.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(
             tone.map(|tone| tone.color(theme))
@@ -862,8 +862,8 @@ pub fn inline(children: Vec<AnyElement>) -> Div {
 pub fn empty_line(theme: &Theme, text: &str) -> Div {
     div().w_full().flex().justify_center().py(px(32.)).child(
         div()
-            .text_size(px(13.))
-            .line_height(px(20.))
+            .text_size(ui_rem(13.))
+            .line_height(ui_rem(20.))
             .text_color(theme.colors.text_muted)
             .child(text.to_owned()),
     )
@@ -886,8 +886,8 @@ pub fn error_banner(
         .rounded(px(8.))
         .bg(theme.colors.raised_bg)
         .shadow(vec![inset_hairline(theme.colors.danger)])
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .text_color(theme.colors.danger)
         .child(
             div()
@@ -919,8 +919,8 @@ pub fn fact_row(
             div()
                 .w(px(96.))
                 .flex_shrink_0()
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(20.))
                 .text_color(theme.colors.text_muted)
                 .child(label.into()),
         )
@@ -928,8 +928,8 @@ pub fn fact_row(
             div()
                 .min_w(px(0.))
                 .truncate()
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(20.))
                 .text_color(theme.colors.text_base)
                 .child(value.into()),
         )
@@ -993,8 +993,8 @@ pub fn stat_cell(theme: &Theme, key: &str, value: impl Into<SharedString>, compa
         .shadow(vec![inset_hairline(theme.colors.border_muted)])
         .child(
             div()
-                .text_size(px(11.))
-                .line_height(px(16.))
+                .text_size(ui_rem(11.))
+                .line_height(ui_rem(16.))
                 .text_color(theme.colors.text_muted)
                 .child(key.to_owned()),
         )
@@ -1002,8 +1002,12 @@ pub fn stat_cell(theme: &Theme, key: &str, value: impl Into<SharedString>, compa
             div()
                 .min_w(px(0.))
                 .truncate()
-                .text_size(if compact { px(12.) } else { px(14.) })
-                .line_height(px(20.))
+                .text_size(if compact {
+                    ui_rem(12.)
+                } else {
+                    ui_rem(14.)
+                })
+                .line_height(ui_rem(20.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(theme.colors.text_base)
                 .child(value.into()),
@@ -1021,8 +1025,8 @@ pub fn inset_row(theme: &Theme) -> Div {
         .rounded(px(8.))
         .bg(theme.colors.main_bg)
         .shadow(vec![inset_hairline(theme.colors.border_muted)])
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
 }
 
 /// 提示框：浅色背景、0.5px 描边，文字按语义取色。
@@ -1036,8 +1040,8 @@ pub fn status_box(theme: &Theme, text: impl Into<SharedString>, tone: Tone) -> D
         .rounded(px(8.))
         .bg(theme.colors.main_bg)
         .shadow(vec![inset_hairline(theme.colors.border_muted)])
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .text_color(color)
         .child(text.into())
 }
@@ -1059,15 +1063,15 @@ pub fn timeline_item(
         .shadow(vec![inset_hairline(theme.colors.border_muted)])
         .child(
             div()
-                .text_size(px(11.))
-                .line_height(px(16.))
+                .text_size(ui_rem(11.))
+                .line_height(ui_rem(16.))
                 .text_color(theme.colors.text_muted)
                 .child(when.into()),
         )
         .child(
             div()
-                .text_size(px(12.))
-                .line_height(px(20.))
+                .text_size(ui_rem(12.))
+                .line_height(ui_rem(20.))
                 .text_color(theme.colors.text_base)
                 .child(text.into()),
         )
@@ -1100,8 +1104,8 @@ pub fn form_footer(theme: &Theme, note: impl Into<SharedString>, actions: AnyEle
             div()
                 .flex_1()
                 .min_w(px(0.))
-                .text_size(px(12.))
-                .line_height(px(18.))
+                .text_size(ui_rem(12.))
+                .line_height(ui_rem(18.))
                 .text_color(theme.colors.text_muted)
                 .child(note.into()),
         )
@@ -1116,8 +1120,8 @@ pub fn text_area(theme: &Theme, text: impl Into<SharedString>, muted: bool) -> D
         .rounded(px(8.))
         .bg(theme.colors.raised_bg)
         .shadow(vec![inset_hairline(theme.colors.border_muted)])
-        .text_size(px(13.))
-        .line_height(px(22.))
+        .text_size(ui_rem(13.))
+        .line_height(ui_rem(22.))
         .text_color(if muted {
             theme.colors.text_muted
         } else {
@@ -1151,16 +1155,16 @@ pub fn crumb(theme: &Theme, strong: &str, tail: &str) -> Div {
         .gap(px(10.))
         .child(
             div()
-                .text_size(px(13.))
-                .line_height(px(18.))
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(18.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(theme.colors.text_base)
                 .child(strong.to_owned()),
         )
         .child(
             div()
-                .text_size(px(11.))
-                .line_height(px(16.))
+                .text_size(ui_rem(11.))
+                .line_height(ui_rem(16.))
                 .text_color(theme.colors.text_weak)
                 .child(tail.to_owned()),
         )
@@ -1193,8 +1197,8 @@ where
         .px(px(2.))
         .border_b_1()
         .border_color(theme.colors.border_muted)
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .text_color(if empty {
             theme.colors.text_muted
         } else {
@@ -1225,8 +1229,8 @@ pub fn sort_line(
         .gap(px(6.))
         .py(px(4.))
         .cursor_pointer()
-        .text_size(px(11.))
-        .line_height(px(16.))
+        .text_size(ui_rem(11.))
+        .line_height(ui_rem(16.))
         .text_color(theme.colors.text_secondary)
         .hover(|style| style.text_color(theme.colors.text_base))
         .on_click(on_click)
@@ -1241,8 +1245,8 @@ pub fn foot_note(theme: &Theme, text: impl Into<SharedString>) -> Div {
         .pt(px(18.))
         .border_t_1()
         .border_color(theme.colors.border_muted)
-        .text_size(px(11.))
-        .line_height(px(16.))
+        .text_size(ui_rem(11.))
+        .line_height(ui_rem(16.))
         .text_color(theme.colors.text_weak)
         .child(text.into())
 }

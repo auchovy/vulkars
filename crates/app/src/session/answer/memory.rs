@@ -159,7 +159,7 @@ pub(crate) fn memory_card(
     if items.is_empty() {
         section = section.child(
             div()
-                .text_size(px(12.))
+                .text_size(px(ctx.theme.typography.body_size(12.)))
                 .text_color(colors.answer_ink_tertiary)
                 .child(labels::MEMORY_EMPTY),
         );
@@ -172,7 +172,7 @@ pub(crate) fn memory_card(
         };
         let mut head = div().flex().flex_wrap().items_center().gap(px(8.)).child(
             div()
-                .text_size(px(12.))
+                .text_size(px(ctx.theme.typography.body_size(12.)))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(colors.answer_ink_secondary)
                 .child(scope),
@@ -187,7 +187,7 @@ pub(crate) fn memory_card(
                         .py(px(1.))
                         .rounded(px(4.))
                         .bg(colors.raised_bg)
-                        .text_size(px(11.))
+                        .text_size(px(ctx.theme.typography.body_size(11.)))
                         .text_color(colors.answer_ink_secondary)
                         .child(trigger.clone())
                         .into_any_element()
@@ -201,7 +201,7 @@ pub(crate) fn memory_card(
                     .gap(px(4.))
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(px(ctx.theme.typography.body_size(11.)))
                             .text_color(colors.answer_ink_tertiary)
                             .child(labels::MEMORY_TRIGGER),
                     )
@@ -230,7 +230,7 @@ pub(crate) fn memory_card(
                         .px(px(6.))
                         .py(px(1.))
                         .rounded(px(4.))
-                        .text_size(px(11.))
+                        .text_size(px(ctx.theme.typography.body_size(11.)))
                         .text_color(colors.answer_ink_tertiary)
                         .child(format!("#{tag}"))
                         .into_any_element()

@@ -6,7 +6,7 @@ use gpui::{
     prelude::*, px,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 复选框：控件 16×16、圆角 --radius-sm (6px)、1px 边框 border-base（悬停 border-strong），
 /// 选中底色 --v2-system-accent（悬停 system-accent-hover），勾选标记取 --v2-grey-50。
@@ -37,8 +37,8 @@ pub fn checkbox(
         .when(checked, |el| {
             el.child(
                 div()
-                    .text_size(px(11.))
-                    .line_height(px(12.))
+                    .text_size(ui_rem(11.))
+                    .line_height(ui_rem(12.))
                     .text_color(colors.on_accent)
                     .child("✓"),
             )
@@ -64,8 +64,8 @@ pub fn checkbox(
         .child(control)
         .child(
             div()
-                .text_size(px(12.))
-                .line_height(px(18.))
+                .text_size(ui_rem(12.))
+                .line_height(ui_rem(18.))
                 .font_weight(FontWeight::NORMAL)
                 .text_color(colors.text_base)
                 .child(label),

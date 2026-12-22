@@ -6,7 +6,7 @@
 use gpui::{App, ClickEvent, Div, Stateful, Window, div, prelude::*, px};
 
 use crate::module;
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 终端屏幕容器：铺满、相对定位、终端底色与文本光标。
 pub fn screen(theme: &Theme) -> Stateful<Div> {
@@ -34,8 +34,8 @@ pub fn error_overlay(
         .gap(px(8.))
         .child(
             div()
-                .text_size(px(12.))
-                .line_height(px(16.))
+                .text_size(ui_rem(12.))
+                .line_height(ui_rem(16.))
                 .text_color(theme.colors.text_muted)
                 .child(message.to_owned()),
         )

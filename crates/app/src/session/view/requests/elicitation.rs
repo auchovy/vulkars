@@ -3,9 +3,9 @@
 
 //! MCP 征询停靠卡片。
 
-use gpui::{AnyElement, div, prelude::*, px};
+use gpui::{AnyElement, div, prelude::*};
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 use super::dock::{dock_frame, dock_header};
 
@@ -30,7 +30,7 @@ pub(super) fn render_dock(theme: &Theme, view: &ElicitationDockView<'_>) -> AnyE
     for field in &view.fields {
         frame = frame.child(
             div()
-                .text_size(px(12.))
+                .text_size(ui_rem(12.))
                 .text_color(theme.colors.text_secondary)
                 .child(format!(
                     "{}{}",
@@ -41,7 +41,7 @@ pub(super) fn render_dock(theme: &Theme, view: &ElicitationDockView<'_>) -> AnyE
     }
     frame = frame.child(
         div()
-            .text_size(px(12.))
+            .text_size(ui_rem(12.))
             .text_color(theme.colors.text_muted)
             .child("MCP 征询表单交互待 runtime 接入。"),
     );

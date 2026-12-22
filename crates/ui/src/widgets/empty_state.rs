@@ -3,7 +3,7 @@
 
 use gpui::{Div, FontWeight, SharedString, div, prelude::*, px};
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 空状态占位：纵向居中，间距 8px、内边距 24px；
 /// 标题 14px / 20px medium（--font-size-base / --line-height-compact），
@@ -26,16 +26,16 @@ pub fn empty_state(
         .p(px(24.))
         .child(
             div()
-                .text_size(px(14.))
-                .line_height(px(20.))
+                .text_size(ui_rem(14.))
+                .line_height(ui_rem(20.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.colors.text_base)
                 .child(title),
         )
         .child(
             div()
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(20.))
                 .font_weight(FontWeight::NORMAL)
                 .text_color(theme.colors.text_secondary)
                 .child(description),

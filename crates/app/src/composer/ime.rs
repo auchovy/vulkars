@@ -10,10 +10,16 @@ use gpui::{
     Bounds, ClipboardItem, Context, EntityInputHandler, Font, Pixels, Point, SharedString, TextRun,
     UTF16Selection, Window, hsla, point, px,
 };
+use theme::ui_rem;
 use ui::widgets::{char_range_to_utf16, char_to_utf16, utf16_to_char, utf16_to_char_range};
 
 use super::Screen;
 use super::editor::{LINE_HEIGHT, TEXT_SIZE};
+
+/// 编辑器按界面字号缩放后的长度；窗口 rem 由根视图同步为界面字号。
+fn ui_length(window: &Window, pixels: f32) -> Pixels {
+    ui_rem(pixels).to_pixels(window.rem_size())
+}
 
 /// 解析 IME 替换范围：优先用平台传入的 UTF-16 范围，其次用当前组合范围，
 /// 都没有时退回调用方给的字符范围。
@@ -72,7 +78,7 @@ fn shape_line(window: &Window, line: &str) -> gpui::ShapedLine {
     };
     window.text_system().shape_line(
         SharedString::from(line.to_owned()),
-        px(TEXT_SIZE),
+        ui_length(window, TEXT_SIZE),
         std::slice::from_ref(&run),
         None,
     )
@@ -297,8 +303,9 @@ impl EntityInputHandler for Screen {
             .skip(line_start)
             .take(line_end - line_start)
             .collect();
-        let top = element_bounds.top() + px(LINE_HEIGHT * line_index as f32);
-        let bottom = top + px(LINE_HEIGHT);
+        let line_height = ui_length(window, LINE_HEIGHT);
+        let top = element_bounds.top() + line_height * line_index as f32;
+        let bottom = top + line_height;
         let left = element_bounds.left();
         let (x_start, x_end) = if line_text.is_empty() {
             (px(0.), px(2.))
@@ -332,7 +339,8 @@ impl EntityInputHandler for Screen {
         let text = self.draft.text().to_owned();
         let local_y = (point.y.as_f32() - bounds.top().as_f32()).max(0.);
         let lines: Vec<&str> = text.split('\n').collect();
-        let line_index = ((local_y / LINE_HEIGHT).floor() as usize).min(lines.len() - 1);
+        let line_height = ui_length(window, LINE_HEIGHT).as_f32();
+        let line_index = ((local_y / line_height).floor() as usize).min(lines.len() - 1);
         let local_x = px(point.x.as_f32() - bounds.left().as_f32());
         let mut line_start = 0;
         for (index, line) in lines.iter().enumerate() {

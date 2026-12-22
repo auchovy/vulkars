@@ -12,7 +12,7 @@ use gpui::{App, ClickEvent, Div, FontWeight, Window, div, prelude::*, px};
 use ui::icons::Icon;
 use crate::shell::layout::MainView;
 use crate::shell::view::titlebar::{history_button, review_button, session_tab, workspace_badge};
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 会话面板头部视图数据。
 pub struct PanelHeadView<'a> {
@@ -66,8 +66,8 @@ pub fn render(
                                 .whitespace_nowrap()
                                 .text_ellipsis()
                                 .px(px(4.))
-                                .text_size(px(14.))
-                                .line_height(px(20.))
+                                .text_size(ui_rem(14.))
+                                .line_height(ui_rem(20.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme.colors.text_main)
                                 .child(view.title.to_owned()),

@@ -5,7 +5,7 @@
 
 use gpui::{AnyElement, App, Window, div, prelude::*, px};
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 use super::DockAction;
 use super::dock::{action_button, dock_frame, dock_header};
@@ -49,8 +49,8 @@ where
     if let Some(reason) = view.unavailable {
         frame = frame.child(
             div()
-                .text_size(px(12.))
-                .line_height(px(18.))
+                .text_size(ui_rem(12.))
+                .line_height(ui_rem(18.))
                 .text_color(theme.colors.text_muted)
                 .child(reason.to_owned()),
         );
@@ -89,7 +89,7 @@ where
     if view.error {
         frame = frame.child(
             div()
-                .text_size(px(12.))
+                .text_size(ui_rem(12.))
                 .text_color(theme.colors.text_base)
                 .child("提交失败，请重试。"),
         );

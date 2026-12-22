@@ -7,7 +7,7 @@
 use gpui::{App, Div, FontWeight, Stateful, Transformation, Window, div, prelude::*, px, radians};
 
 use ui::icons::Icon;
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 use super::attach;
 
@@ -54,7 +54,7 @@ pub fn render_file_tree_header(theme: &Theme, title: &'static str) -> Div {
         .flex()
         .items_center()
         .gap(px(4.))
-        .text_size(px(12.))
+        .text_size(ui_rem(12.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme.colors.text_secondary)
         .child(div().min_w(px(0.)).flex_1().child(title))
@@ -75,8 +75,8 @@ pub fn render_file_tree_empty(theme: &Theme, message: &str) -> Div {
     div()
         .px(px(8.))
         .py(px(12.))
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .text_color(theme.colors.text_muted)
         .child(message.to_owned())
 }
@@ -119,8 +119,8 @@ where
         .rounded(px(6.))
         .pl(px(8.) + theme.layout.sidebar_child_indent * row.depth)
         .pr(px(8.))
-        .text_size(px(13.))
-        .line_height(px(20.))
+        .text_size(ui_rem(13.))
+        .line_height(ui_rem(20.))
         .text_color(if row.selected {
             colors.text_base
         } else {
@@ -158,8 +158,8 @@ fn disclosure(theme: &Theme, row: &FileRowView<'_>) -> Div {
     if row.loading {
         return slot.child(
             div()
-                .text_size(px(12.))
-                .line_height(px(16.))
+                .text_size(ui_rem(12.))
+                .line_height(ui_rem(16.))
                 .text_color(theme.colors.text_muted)
                 .child("…"),
         );

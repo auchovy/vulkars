@@ -7,7 +7,7 @@ use gpui::{
     App, ClickEvent, Div, FocusHandle, KeyDownEvent, SharedString, Window, div, prelude::*, px,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 模型行视图。
 pub struct ModelRowView<'a> {
@@ -74,7 +74,7 @@ where
                 .border(px(1.))
                 .border_color(theme.colors.hairline)
                 .bg(theme.colors.raised_bg)
-                .text_size(px(13.))
+                .text_size(ui_rem(13.))
                 .text_color(if query_empty {
                     theme.colors.text_muted
                 } else {
@@ -98,7 +98,7 @@ where
                     el.child(
                         div()
                             .p(px(16.))
-                            .text_size(px(12.))
+                            .text_size(ui_rem(12.))
                             .text_color(theme.colors.text_muted)
                             .child("没有匹配的模型"),
                     )
@@ -132,7 +132,7 @@ where
                 .on_click(click(on_action, ModelAction::Select(index)))
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(ui_rem(13.))
                         .text_color(theme.colors.text_base)
                         .overflow_hidden()
                         .whitespace_nowrap()
@@ -141,7 +141,7 @@ where
                 )
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(ui_rem(11.))
                         .text_color(theme.colors.text_muted)
                         .child(row.provider_id.to_owned()),
                 ),
@@ -156,7 +156,7 @@ where
                     .items_center()
                     .rounded(px(4.))
                     .bg(theme.colors.active_bg)
-                    .text_size(px(11.))
+                    .text_size(ui_rem(11.))
                     .text_color(theme.colors.text_secondary)
                     .when(row.has_variants, |el| {
                         el.on_click(click(on_action, ModelAction::CycleVariant(index)))
@@ -172,7 +172,7 @@ where
                 .flex()
                 .items_center()
                 .rounded(px(4.))
-                .text_size(px(11.))
+                .text_size(ui_rem(11.))
                 .text_color(if row.favorite {
                     theme.colors.accent
                 } else {

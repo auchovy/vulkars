@@ -1026,6 +1026,7 @@ impl VulkarsApp {
             mode,
             sans: self.appearance.sans.clone(),
             mono: self.appearance.mono.clone(),
+            ui_size: self.appearance.ui_font_size as f32,
             base_size: self.appearance.font_size as f32,
         });
     }
@@ -1924,7 +1925,7 @@ fn working_project() -> (String, String) {
 impl Render for VulkarsApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme(window.appearance());
-        window.set_rem_size(px(theme.typography.base_size));
+        window.set_rem_size(px(theme.typography.ui_size));
         let title = session::header::session_title(self.session.read(cx).model());
         let main_view = self.session.read(cx).main_view().clone();
         let weak_main_view = cx.weak_entity();
@@ -2179,7 +2180,7 @@ pub fn open_window(cx: &mut App) {
             let app = cx.new(VulkarsApp::new);
             let theme = Theme::from_appearance(window.appearance());
             // GPUI 默认 1rem 为 16px；让 rem 单位也跟随主题默认字号。
-            window.set_rem_size(px(theme.typography.base_size));
+            window.set_rem_size(px(theme.typography.ui_size));
             #[cfg(target_os = "windows")]
             clear_always_on_top(window);
             let weak = app.downgrade();

@@ -10,7 +10,7 @@ use ui::icons::Icon;
 use ui::widgets;
 
 use crate::module::{self, Tone};
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 use crate::knowledge::workspace::StatusFilter;
 
@@ -300,16 +300,16 @@ where
                         .flex_1()
                         .min_w(px(0.))
                         .truncate()
-                        .text_size(px(13.))
-                        .line_height(px(18.))
+                        .text_size(ui_rem(13.))
+                        .line_height(ui_rem(18.))
                         .text_color(theme.colors.text_base)
                         .child(row.name.to_owned()),
                 )
                 .child(
                     div()
                         .flex_none()
-                        .text_size(px(11.))
-                        .line_height(px(16.))
+                        .text_size(ui_rem(11.))
+                        .line_height(ui_rem(16.))
                         .text_color(status_color)
                         .child(row.status.to_owned()),
                 ),
@@ -324,16 +324,16 @@ where
                         .flex_1()
                         .min_w(px(0.))
                         .truncate()
-                        .text_size(px(11.))
-                        .line_height(px(16.))
+                        .text_size(ui_rem(11.))
+                        .line_height(ui_rem(16.))
                         .text_color(theme.colors.text_muted)
                         .child(folder),
                 )
                 .child(
                     div()
                         .flex_none()
-                        .text_size(px(11.))
-                        .line_height(px(16.))
+                        .text_size(ui_rem(11.))
+                        .line_height(ui_rem(16.))
                         .text_color(theme.colors.text_weak)
                         .child(row.meta.to_owned()),
                 ),
@@ -456,8 +456,8 @@ where
             "稍候即可阅读这份资料的正文。",
         ),
         ReaderContentView::Ready(text) => div()
-            .text_size(px(14.))
-            .line_height(px(22.))
+            .text_size(ui_rem(14.))
+            .line_height(ui_rem(22.))
             .text_color(theme.colors.text_base)
             .child(text.to_owned()),
         ReaderContentView::Failed(message) => {
@@ -476,23 +476,23 @@ where
         .border_color(theme.colors.border_muted)
         .child(
             div()
-                .text_size(px(11.))
-                .line_height(px(16.))
+                .text_size(ui_rem(11.))
+                .line_height(ui_rem(16.))
                 .text_color(theme.colors.text_muted)
                 .child(reader.kicker.to_owned()),
         )
         .child(
             div()
-                .text_size(px(20.))
-                .line_height(px(28.))
+                .text_size(ui_rem(20.))
+                .line_height(ui_rem(28.))
                 .font_weight(gpui::FontWeight::SEMIBOLD)
                 .text_color(theme.colors.text_base)
                 .child(reader.title.to_owned()),
         )
         .child(
             div()
-                .text_size(px(11.))
-                .line_height(px(16.))
+                .text_size(ui_rem(11.))
+                .line_height(ui_rem(16.))
                 .text_color(theme.colors.text_muted)
                 .child(reader.meta.to_owned()),
         );

@@ -34,7 +34,13 @@ pub(crate) struct Disclosure {
 }
 
 /// 步骤行左侧图标槽：常态显示活动图标，悬停时切换为展开状态的箭头。
-fn leading_slot(group: SharedString, icon: AnyElement, open: bool, color: Rgba) -> Div {
+fn leading_slot(
+    group: SharedString,
+    icon: AnyElement,
+    open: bool,
+    color: Rgba,
+    scale: f32,
+) -> Div {
     let chevron = if open {
         Icon::NewChevronDown
     } else {
@@ -43,8 +49,8 @@ fn leading_slot(group: SharedString, icon: AnyElement, open: bool, color: Rgba) 
     div()
         .relative()
         .flex()
-        .h(px(24.))
-        .w(px(18.))
+        .h(px(24. * scale))
+        .w(px(18. * scale))
         .flex_shrink_0()
         .items_center()
         .justify_center()
@@ -69,13 +75,14 @@ fn leading_slot(group: SharedString, icon: AnyElement, open: bool, color: Rgba) 
                 .justify_center()
                 .opacity(0.0)
                 .group_hover(group, |style| style.opacity(1.0))
-                .child(chevron.view(18., color)),
+                .child(chevron.view(18. * scale, color)),
         )
 }
 
 /// 通用折叠行：点击标题切换展开，展开时渲染正文。
 pub(crate) fn disclosure_row(ctx: &Ctx, d: Disclosure) -> Div {
     let colors = ctx.theme.colors;
+    let scale = ctx.theme.typography.body_scale();
     let toggle = d.on_toggle.clone();
     let group = SharedString::from(format!("disclosure-row:{}", d.id));
     let leading = leading_slot(
@@ -83,6 +90,7 @@ pub(crate) fn disclosure_row(ctx: &Ctx, d: Disclosure) -> Div {
         d.leading,
         d.expanded,
         colors.answer_ink_secondary,
+        scale,
     );
     let mut row = div()
         .id(SharedString::from(format!("disclosure:{}", d.id)))
@@ -91,8 +99,8 @@ pub(crate) fn disclosure_row(ctx: &Ctx, d: Disclosure) -> Div {
         .min_w(px(0.))
         .items_center()
         .gap(px(6.))
-        .text_size(px(14.))
-        .line_height(px(24.))
+        .text_size(px(14. * scale))
+        .line_height(px(24. * scale))
         .text_color(colors.answer_ink_secondary)
         .cursor_pointer()
         .hover(|style| style.opacity(0.8))
@@ -101,7 +109,7 @@ pub(crate) fn disclosure_row(ctx: &Ctx, d: Disclosure) -> Div {
         .child(
             div()
                 .flex()
-                .h(px(24.))
+                .h(px(24. * scale))
                 .min_w(px(0.))
                 .items_center()
                 .overflow_hidden()
@@ -122,8 +130,8 @@ pub(crate) fn disclosure_row(ctx: &Ctx, d: Disclosure) -> Div {
                 .flex_1()
                 .overflow_hidden()
                 .truncate()
-                .text_size(px(14.))
-                .line_height(px(24.))
+                .text_size(px(14. * scale))
+                .line_height(px(24. * scale))
                 .text_color(if d.summary_danger {
                     colors.danger
                 } else {
@@ -319,16 +327,18 @@ fn is_output(ctx: &Ctx, key: &str) -> bool {
 /// 运行中的状态行。
 fn running_status(ctx: &Ctx, entry_key: &str, elapsed_ms: Option<i64>, state: SpinnerState) -> Div {
     let colors = ctx.theme.colors;
+    let scale = ctx.theme.typography.body_scale();
     let mut row = div()
         .flex()
-        .h(px(24.))
+        .h(px(24. * scale))
         .min_w(px(0.))
         .items_center()
         .gap(px(6.))
-        .text_size(px(14.))
-        .line_height(px(24.))
+        .text_size(px(14. * scale))
+        .line_height(px(24. * scale))
         .text_color(colors.answer_ink_secondary)
         .child(spinner_slot(
+            ctx.theme,
             colors.answer_ink_secondary,
             state,
             &format!("running:{entry_key}"),
@@ -368,6 +378,7 @@ fn run_header(
     on_toggle: Option<Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>>,
 ) -> Div {
     let colors = ctx.theme.colors;
+    let scale = ctx.theme.typography.body_scale();
     let show_duration = matches!(state, FoldState::Working | FoldState::Worked);
     let timed = elapsed_ms.is_some_and(|ms| ms >= 1000);
     let label = match state {
@@ -398,8 +409,8 @@ fn run_header(
         .items_center()
         .gap(px(6.))
         .pb(px(8.))
-        .text_size(px(14.))
-        .line_height(px(20.))
+        .text_size(px(14. * scale))
+        .line_height(px(20. * scale))
         .text_color(colors.answer_ink_tertiary)
         .child(div().min_w(px(0.)).truncate().child(label));
     if show_duration {
@@ -419,7 +430,7 @@ fn run_header(
             .child(
                 div()
                     .flex_shrink_0()
-                    .child(chevron.view(16., colors.answer_ink_tertiary)),
+                    .child(chevron.view(16. * scale, colors.answer_ink_tertiary)),
             );
         if let Some(toggle) = on_toggle {
             row = row.on_click(move |ev, window, cx| toggle(ev, window, cx));
@@ -443,6 +454,7 @@ fn group_seat(
     prop_open: Option<bool>,
 ) -> Div {
     let colors = ctx.theme.colors;
+    let scale = ctx.theme.typography.body_scale();
     let live = !group.closed;
     let reader_opened = group.members.iter().any(|key| ctx.open_rows.contains(key))
         || group.items.iter().any(|item| match item {
@@ -497,22 +509,23 @@ fn group_seat(
         .min_w(px(0.))
         .items_center()
         .gap(px(6.))
-        .text_size(px(14.))
-        .line_height(px(24.))
+        .text_size(px(14. * scale))
+        .line_height(px(24. * scale))
         .text_color(colors.answer_ink_tertiary)
         .cursor_pointer()
         .hover(|style| style.opacity(0.8))
         .on_click(move |ev, window, cx| toggle(ev, window, cx))
         .child(leading_slot(
             heading_group,
-            flow_icon(icon_name, colors.answer_ink_tertiary),
+            flow_icon(ctx.theme, icon_name, colors.answer_ink_tertiary),
             open,
             colors.answer_ink_tertiary,
+            scale,
         ))
         .child(
             div()
                 .flex()
-                .h(px(24.))
+                .h(px(24. * scale))
                 .min_w(px(0.))
                 .flex_1()
                 .items_center()
@@ -605,9 +618,13 @@ fn repeat_row(
             } else {
                 labels::activity_icon(activity)
             };
-            flow_icon(name, colors.answer_ink_secondary)
+            flow_icon(ctx.theme, name, colors.answer_ink_secondary)
         }
-        _ => flow_icon(labels::activity_icon(activity), colors.answer_ink_secondary),
+        _ => flow_icon(
+            ctx.theme,
+            labels::activity_icon(activity),
+            colors.answer_ink_secondary,
+        ),
     };
     let count = format!("×{}", members.len());
     let summary = match labels::repeat_summary(first.map(|node| &**node)) {

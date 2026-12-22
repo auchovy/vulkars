@@ -13,7 +13,7 @@ use gpui::{
 
 use crate::shell::layout::MainView;
 use ui::icons::Icon;
-use theme::Theme;
+use theme::{Theme, ui_rem};
 use ui::widgets;
 
 /// 三个 Windows 标题栏按钮共占 138px，每个 46px 宽。
@@ -441,8 +441,8 @@ fn session_main_segment(
                                 .overflow_hidden()
                                 .whitespace_nowrap()
                                 .text_ellipsis()
-                                .text_size(px(14.))
-                                .line_height(px(20.))
+                                .text_size(ui_rem(14.))
+                                .line_height(ui_rem(20.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme.colors.text_main)
                                 .child(view.title.to_owned()),
@@ -596,8 +596,8 @@ pub(crate) fn workspace_badge(theme: &Theme, workspace: &str, branch: Option<&st
         .gap(px(4.))
         .rounded(px(8.))
         .bg(theme.colors.hover_bg)
-        .text_size(px(13.))
-        .line_height(px(18.))
+        .text_size(ui_rem(13.))
+        .line_height(ui_rem(18.))
         .text_color(theme.colors.menu_bar_text)
         .child(Icon::NewMonitor.view(12., theme.colors.menu_bar_text))
         .child(
@@ -636,8 +636,8 @@ pub(crate) fn session_tab(
         .h_full()
         .flex()
         .items_center()
-        .text_size(px(13.))
-        .line_height(px(20.))
+        .text_size(ui_rem(13.))
+        .line_height(ui_rem(20.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(if active {
             colors.text_main

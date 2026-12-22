@@ -5,7 +5,7 @@
 
 use gpui::{AnyElement, App, ClickEvent, FontWeight, KeyDownEvent, Window, div, prelude::*, px};
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 use ui::icons::Icon;
 use ui::widgets;
 
@@ -30,8 +30,8 @@ pub fn render(
         .items_center()
         .child(
             div()
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(20.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.colors.text_base)
                 .child("设置"),

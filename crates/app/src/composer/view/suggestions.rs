@@ -14,7 +14,7 @@ use gpui::{
     ease_out_quint, prelude::*, px,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 use ui::icons::Icon;
 use ui::widgets;
 
@@ -68,8 +68,8 @@ pub fn render(
                 .px(px(8.))
                 .flex()
                 .items_center()
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(20.))
                 .text_color(theme.colors.text_muted)
                 .child(EMPTY_LABEL),
         );

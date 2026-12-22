@@ -10,7 +10,7 @@ use gpui::{
     SpringConfig, SpringPlayback, Stateful, Window, canvas, div, prelude::*, px,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 use super::state::{SegmentedDrag, SegmentedEvent};
 
@@ -190,8 +190,8 @@ pub fn segmented(
                 .items_center()
                 .justify_center()
                 .rounded(px(SEGMENT_SLIDER_RADIUS))
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(20.))
                 .font_weight(if active {
                     FontWeight::MEDIUM
                 } else {

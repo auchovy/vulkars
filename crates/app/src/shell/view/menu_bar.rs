@@ -13,7 +13,7 @@ use gpui::{
     MouseMoveEvent, SharedString, Stateful, Window, anchored, deferred, div, point, prelude::*, px,
 };
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 use ui::widgets;
 
 /// 菜单栏中的可点击菜单项。
@@ -102,8 +102,8 @@ where
                 .h(theme.layout.menu_trigger_height)
                 .px(theme.layout.menu_item_padding)
                 .rounded(theme.layout.menu_item_radius)
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(20.))
                 .text_color(if open {
                     theme.colors.text_base
                 } else {
@@ -191,8 +191,8 @@ fn item_row(
         .h(theme.layout.menu_item_height)
         .px(theme.layout.menu_item_padding)
         .rounded(theme.layout.menu_item_radius)
-        .text_size(px(13.))
-        .line_height(px(20.))
+        .text_size(ui_rem(13.))
+        .line_height(ui_rem(20.))
         .text_color(if item.disabled {
             theme.colors.text_muted
         } else {
@@ -202,8 +202,8 @@ fn item_row(
         .when_some(item.shortcut.as_ref(), |el, label| {
             el.child(
                 div()
-                    .text_size(px(11.))
-                    .line_height(px(16.))
+                    .text_size(ui_rem(11.))
+                    .line_height(ui_rem(16.))
                     .text_color(theme.colors.text_weak)
                     .child(label.clone()),
             )

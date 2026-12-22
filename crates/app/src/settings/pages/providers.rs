@@ -13,7 +13,7 @@ use gpui::{
 };
 use protocol::integration::ConnectionStatusKind;
 use protocol::model::ProviderInfo;
-use theme::Theme;
+use theme::{Theme, ui_rem};
 use ui::icons::Icon;
 use ui::widgets::{
     BadgeVariant, ButtonVariant, SegmentedEvent, SpinnerState, TextInputState, TextInputView,
@@ -168,8 +168,8 @@ fn error_banner(theme: &Theme, error: &str, cx: &mut Context<Screen>) -> AnyElem
         .border_color(theme.colors.danger)
         .child(
             div()
-                .text_size(px(12.))
-                .line_height(px(18.))
+                .text_size(ui_rem(12.))
+                .line_height(ui_rem(18.))
                 .text_color(theme.colors.danger)
                 .child(error.to_owned()),
         )
@@ -192,8 +192,8 @@ fn loading_row(theme: &Theme, id: &'static str, label: &'static str) -> AnyEleme
         .items_center()
         .gap(px(8.))
         .py(px(14.))
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .text_color(theme.colors.text_secondary)
         .child(spinner(theme.colors.accent, SpinnerState::Loading, id))
         .child(label)
@@ -217,15 +217,15 @@ fn error_row(
         .py(px(14.))
         .child(
             div()
-                .text_size(px(13.))
-                .line_height(px(20.))
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(20.))
                 .text_color(theme.colors.text_base)
                 .child(title),
         )
         .child(
             div()
-                .text_size(px(12.))
-                .line_height(px(18.))
+                .text_size(ui_rem(12.))
+                .line_height(ui_rem(18.))
                 .text_color(theme.colors.danger)
                 .child(detail.to_owned()),
         )
@@ -454,8 +454,8 @@ fn provider_row(
                         .gap(px(6.))
                         .child(
                             div()
-                                .text_size(px(13.))
-                                .line_height(px(20.))
+                                .text_size(ui_rem(13.))
+                                .line_height(ui_rem(20.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme.colors.text_base)
                                 .child(provider.name.clone()),
@@ -475,8 +475,8 @@ fn provider_row(
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .text_size(px(12.))
-                        .line_height(px(18.))
+                        .text_size(ui_rem(12.))
+                        .line_height(ui_rem(18.))
                         .text_color(theme.colors.text_secondary)
                         .child(source.label()),
                 ),
@@ -523,8 +523,8 @@ fn provider_row(
                 .py(px(10.))
                 .child(
                     div()
-                        .text_size(px(12.))
-                        .line_height(px(18.))
+                        .text_size(ui_rem(12.))
+                        .line_height(ui_rem(18.))
                         .text_color(theme.colors.text_secondary)
                         .child(format!(
                             "断开 {} 连接？断开连接并删除该提供商保存的全部凭据？",
@@ -651,8 +651,8 @@ fn provider_monogram(theme: &Theme, name: &str) -> Div {
         .map(|ch| ch.to_uppercase().collect::<String>())
         .unwrap_or_default();
     provider_tile(theme)
-        .text_size(px(14.))
-        .line_height(px(20.))
+        .text_size(ui_rem(14.))
+        .line_height(ui_rem(20.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme.colors.text_base)
         .child(initial)
@@ -692,8 +692,8 @@ pub(crate) fn render_picker(
                 .px(px(16.))
                 .pt(px(10.))
                 .pb(px(2.))
-                .text_size(px(11.))
-                .line_height(px(16.))
+                .text_size(ui_rem(11.))
+                .line_height(ui_rem(16.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.colors.text_secondary)
                 .child("提供商")
@@ -730,8 +730,8 @@ pub(crate) fn render_picker(
         .pb(px(12.))
         .child(
             div()
-                .text_size(px(15.))
-                .line_height(px(22.))
+                .text_size(ui_rem(15.))
+                .line_height(ui_rem(22.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme.colors.text_base)
                 .child("添加提供商"),
@@ -821,16 +821,16 @@ fn picker_option(
                 .gap(px(2.))
                 .child(
                     div()
-                        .text_size(px(13.))
-                        .line_height(px(20.))
+                        .text_size(ui_rem(13.))
+                        .line_height(ui_rem(20.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(title_color)
                         .child(title),
                 )
                 .child(
                     div()
-                        .text_size(px(12.))
-                        .line_height(px(18.))
+                        .text_size(ui_rem(12.))
+                        .line_height(ui_rem(18.))
                         .text_color(theme.colors.text_secondary)
                         .child(description),
                 ),
@@ -871,8 +871,8 @@ fn custom_row(
                         .gap(px(6.))
                         .child(
                             div()
-                                .text_size(px(13.))
-                                .line_height(px(20.))
+                                .text_size(ui_rem(13.))
+                                .line_height(ui_rem(20.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme.colors.text_base)
                                 .child(provider.name.clone()),
@@ -883,8 +883,8 @@ fn custom_row(
                 )
                 .child(
                     div()
-                        .text_size(px(12.))
-                        .line_height(px(18.))
+                        .text_size(ui_rem(12.))
+                        .line_height(ui_rem(18.))
                         .text_color(theme.colors.text_secondary)
                         .child(description),
                 ),
@@ -1001,8 +1001,8 @@ fn account_section(
                     .gap(px(12.))
                     .child(
                         div()
-                            .text_size(px(12.))
-                            .line_height(px(18.))
+                            .text_size(ui_rem(12.))
+                            .line_height(ui_rem(18.))
                             .text_color(theme.colors.text_secondary)
                             .child("这个提供商还没有保存密钥。"),
                     )
@@ -1023,7 +1023,7 @@ fn account_section(
     if let Some(error) = account_state.error.as_ref() {
         rows.push(
             div()
-                .text_size(px(12.))
+                .text_size(ui_rem(12.))
                 .text_color(theme.colors.danger)
                 .child(error.clone())
                 .into_any_element(),
@@ -1111,7 +1111,7 @@ fn account_row(
                 .items_center()
                 .gap(px(6.))
                 .flex_1()
-                .text_size(px(13.))
+                .text_size(ui_rem(13.))
                 .text_color(theme.colors.text_base)
                 .child(label.clone())
                 .when(
@@ -1132,7 +1132,7 @@ fn account_row(
         };
         top = top.child(
             div()
-                .text_size(px(12.))
+                .text_size(ui_rem(12.))
                 .text_color(theme.colors.text_muted)
                 .child(shown),
         );
@@ -1223,7 +1223,7 @@ fn account_row(
                 .py(px(6.))
                 .child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(ui_rem(12.))
                         .text_color(theme.colors.text_secondary)
                         .child(message),
                 )
@@ -1370,16 +1370,16 @@ pub(crate) fn render_editor(
                         .gap(px(2.))
                         .child(
                             div()
-                                .text_size(px(15.))
-                                .line_height(px(22.))
+                                .text_size(ui_rem(15.))
+                                .line_height(ui_rem(22.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme.colors.text_base)
                                 .child(title),
                         )
                         .child(
                             div()
-                                .text_size(px(11.))
-                                .line_height(px(16.))
+                                .text_size(ui_rem(11.))
+                                .line_height(ui_rem(16.))
                                 .text_color(theme.colors.text_secondary)
                                 .child("通过基础 URL 连接任意兼容 OpenAI 的端点。"),
                         ),
@@ -1479,8 +1479,8 @@ fn editor_left(
             .child(input_box(theme, editor.draft.id.clone()))
             .child(
                 div()
-                    .text_size(px(11.))
-                    .line_height(px(16.))
+                    .text_size(ui_rem(11.))
+                    .line_height(ui_rem(16.))
                     .text_color(theme.colors.text_muted)
                     .child("创建后不可修改。"),
             )
@@ -1506,8 +1506,8 @@ fn editor_left(
             .child(id_input)
             .child(
                 div()
-                    .text_size(px(11.))
-                    .line_height(px(16.))
+                    .text_size(ui_rem(11.))
+                    .line_height(ui_rem(16.))
                     .text_color(theme.colors.text_muted)
                     .child("保存为 providers.<id>。"),
             )
@@ -1515,7 +1515,7 @@ fn editor_left(
                 el.when_some(id_error, |el, error| {
                     el.child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(ui_rem(11.))
                             .text_color(theme.colors.danger)
                             .child(error),
                     )
@@ -1579,7 +1579,7 @@ fn editor_left(
                 el.when_some(base_error, |el, error| {
                     el.child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(ui_rem(11.))
                             .text_color(theme.colors.danger)
                             .child(error),
                     )
@@ -1609,16 +1609,16 @@ fn editor_left(
             .child(api_key_input)
             .child(
                 div()
-                    .text_size(px(11.))
-                    .line_height(px(16.))
+                    .text_size(ui_rem(11.))
+                    .line_height(ui_rem(16.))
                     .text_color(theme.colors.text_muted)
                     .child("密钥保存在凭据存储中，不会写入配置。"),
             )
             .when(key_pending, |el| {
                 el.child(
                     div()
-                        .text_size(px(11.))
-                        .line_height(px(16.))
+                        .text_size(ui_rem(11.))
+                        .line_height(ui_rem(16.))
                         .text_color(theme.colors.text_secondary)
                         .child("正在读取已保存的密钥…"),
                 )
@@ -1654,7 +1654,7 @@ fn editor_left(
                         .when(!screen.credentials_loaded(), |el| {
                             el.child(
                                 div()
-                                    .text_size(px(12.))
+                                    .text_size(ui_rem(12.))
                                     .text_color(theme.colors.text_secondary)
                                     .child("正在读取已保存的密钥…"),
                             )
@@ -1668,8 +1668,8 @@ fn editor_left(
                         .child(field_label(theme, "危险操作"))
                         .child(
                             div()
-                                .text_size(px(11.))
-                                .line_height(px(16.))
+                                .text_size(ui_rem(11.))
+                                .line_height(ui_rem(16.))
                                 .text_color(theme.colors.text_secondary)
                                 .child("删除后，该提供商、它的模型和已保存的全部凭据都会移除。"),
                         )
@@ -1820,7 +1820,7 @@ fn model_panel(
                 .p(px(10.))
                 .child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(ui_rem(12.))
                         .text_color(theme.colors.danger)
                         .child(message.clone()),
                 )
@@ -1856,16 +1856,16 @@ fn model_panel(
                 .gap(px(2.))
                 .child(
                     div()
-                        .text_size(px(13.))
-                        .line_height(px(20.))
+                        .text_size(ui_rem(13.))
+                        .line_height(ui_rem(20.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme.colors.text_base)
                         .child(title),
                 )
                 .child(
                     div()
-                        .text_size(px(11.))
-                        .line_height(px(16.))
+                        .text_size(ui_rem(11.))
+                        .line_height(ui_rem(16.))
                         .text_color(theme.colors.text_muted)
                         .child(description),
                 )
@@ -1908,7 +1908,7 @@ fn model_panel(
                 row_view = row_view.child(
                     div()
                         .pl(px(28.))
-                        .text_size(px(11.))
+                        .text_size(ui_rem(11.))
                         .text_color(theme.colors.text_muted)
                         .child(row.id.clone()),
                 );
@@ -1948,8 +1948,8 @@ fn model_panel(
                         .child(field_label(theme, "模型"))
                         .child(
                             div()
-                                .text_size(px(11.))
-                                .line_height(px(16.))
+                                .text_size(ui_rem(11.))
+                                .line_height(ui_rem(16.))
                                 .text_color(theme.colors.text_muted)
                                 .child(format!("已选 {selected_count} 个")),
                         ),
@@ -1969,8 +1969,8 @@ fn model_panel(
         .when(key_pending, |el| {
             el.child(
                 div()
-                    .text_size(px(11.))
-                    .line_height(px(16.))
+                    .text_size(ui_rem(11.))
+                    .line_height(ui_rem(16.))
                     .text_color(theme.colors.text_secondary)
                     .child("正在读取已保存的密钥…"),
             )
@@ -1991,8 +1991,8 @@ fn model_panel(
                 .child(select_all)
                 .child(
                     div()
-                        .text_size(px(11.))
-                        .line_height(px(16.))
+                        .text_size(ui_rem(11.))
+                        .line_height(ui_rem(16.))
                         .text_color(theme.colors.text_muted)
                         .child(format!("{} 行", visible.len())),
                 ),
@@ -2010,8 +2010,8 @@ fn model_panel(
         .when_some(state::models_error(&editor.draft), |el, error| {
             el.child(
                 div()
-                    .text_size(px(11.))
-                    .line_height(px(16.))
+                    .text_size(ui_rem(11.))
+                    .line_height(ui_rem(16.))
                     .text_color(theme.colors.danger)
                     .child(error),
             )
@@ -2061,8 +2061,8 @@ fn editor_footer(
         .py(px(10.))
         .child(
             div()
-                .text_size(px(11.))
-                .line_height(px(16.))
+                .text_size(ui_rem(11.))
+                .line_height(ui_rem(16.))
                 .text_color(theme.colors.danger)
                 .child(editor.error.clone().unwrap_or_default()),
         )
@@ -2117,14 +2117,14 @@ pub(crate) fn render_delete_dialog(
         .p(px(20.))
         .child(
             div()
-                .text_size(px(15.))
+                .text_size(ui_rem(15.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme.colors.text_base)
                 .child(format!("删除 {name}？")),
         )
         .child(
             div()
-                .text_size(px(12.))
+                .text_size(ui_rem(12.))
                 .text_color(theme.colors.text_secondary)
                 .child(format!(
                     "这会从配置中移除 providers.{provider_id}，并删除为其保存的 API 密钥。"
@@ -2133,7 +2133,7 @@ pub(crate) fn render_delete_dialog(
     if models > 0 {
         content = content.child(
             div()
-                .text_size(px(12.))
+                .text_size(ui_rem(12.))
                 .text_color(theme.colors.text_secondary)
                 .child(format!("该提供商声明了 {models} 个模型。")),
         );
@@ -2141,7 +2141,7 @@ pub(crate) fn render_delete_dialog(
     if accounts > 0 {
         content = content.child(
             div()
-                .text_size(px(12.))
+                .text_size(ui_rem(12.))
                 .text_color(theme.colors.text_secondary)
                 .child(format!("已为其存储 {accounts} 个 API 密钥。")),
         );
@@ -2149,7 +2149,7 @@ pub(crate) fn render_delete_dialog(
     if let Some(error) = error {
         content = content.child(
             div()
-                .text_size(px(12.))
+                .text_size(ui_rem(12.))
                 .text_color(theme.colors.danger)
                 .child(error),
         );
@@ -2220,14 +2220,14 @@ pub(crate) fn render_discard_dialog(
                 .p(px(20.))
                 .child(
                     div()
-                        .text_size(px(15.))
+                        .text_size(ui_rem(15.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.colors.text_base)
                         .child("放弃修改？"),
                 )
                 .child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(ui_rem(12.))
                         .text_color(theme.colors.text_secondary)
                         .child("对该提供商所做的修改将丢失。"),
                 ),

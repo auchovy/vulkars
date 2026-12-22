@@ -3,7 +3,7 @@
 
 use gpui::{App, ClickEvent, Div, ElementId, SharedString, Stateful, Window, div, prelude::*, px};
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 轻微文字按钮：高 28px、左右内边距 10px、圆角 8px、次级文字色，
 /// 无边框无底色，悬停叠加 `hover_bg`；用于“返回”等次要操作。
@@ -22,7 +22,7 @@ pub fn subtle_button(
         .justify_center()
         .rounded(theme.layout.menu_item_radius)
         .text_color(theme.colors.text_secondary)
-        .text_size(px(12.))
+        .text_size(ui_rem(12.))
         .cursor_pointer()
         .hover(|style| style.bg(theme.colors.hover_bg))
         .on_click(on_click)

@@ -3,7 +3,7 @@
 
 use gpui::{CursorStyle, Div, SharedString, div, prelude::*, px};
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 
 /// 搜索输入框外壳：与文本输入框共用外观，前置搜索图标占位字形。
 /// 来源 text-input.css；图标色取 --v2-icon-icon-muted。
@@ -41,16 +41,16 @@ fn input_shell(
         .rounded(px(12.))
         .bg(colors.main_bg)
         .shadow(theme.input_shadow())
-        .text_size(px(14.))
-        .line_height(px(20.))
+        .text_size(ui_rem(14.))
+        .line_height(ui_rem(20.))
         .text_color(text_color);
 
     let shell = match leading {
         Some(glyph) => shell.child(
             div()
                 .flex_shrink_0()
-                .text_size(px(14.))
-                .line_height(px(20.))
+                .text_size(ui_rem(14.))
+                .line_height(ui_rem(20.))
                 .text_color(colors.text_muted)
                 .child(glyph),
         ),

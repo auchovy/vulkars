@@ -13,7 +13,7 @@ mod files;
 use gpui::{App, Div, FontWeight, Pixels, Stateful, Window, div, prelude::*, px};
 
 use crate::shell::view::titlebar::SESSION_HEADER_PADDING;
-use theme::Theme;
+use theme::{Theme, ui_rem};
 use ui::icons::Icon;
 
 pub use files::{
@@ -164,8 +164,8 @@ where
         .rounded(theme.layout.radius_row)
         .pl(px(10.))
         .pr(if tab.closable { px(4.) } else { px(10.) })
-        .text_size(px(13.))
-        .line_height(px(20.))
+        .text_size(ui_rem(13.))
+        .line_height(ui_rem(20.))
         .font_weight(FontWeight::NORMAL)
         .text_color(text_color)
         .when(selected, |el| el.bg(colors.raised_bg))
@@ -291,16 +291,16 @@ fn new_tab_body(theme: &Theme) -> Div {
         )
         .child(
             div()
-                .text_size(px(14.))
-                .line_height(px(20.))
+                .text_size(ui_rem(14.))
+                .line_height(ui_rem(20.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.colors.text_base)
                 .child("新标签页"),
         )
         .child(
             div()
-                .text_size(px(12.))
-                .line_height(px(18.))
+                .text_size(ui_rem(12.))
+                .line_height(ui_rem(18.))
                 .text_color(theme.colors.text_muted)
                 .child("文件、上下文和终端等面板将在这里打开。"),
         )

@@ -5,7 +5,7 @@
 
 use gpui::{Div, FontWeight, SharedString, div, prelude::*, px};
 
-use theme::Theme;
+use theme::{Theme, ui_rem};
 use ui::widgets::hairline;
 
 /// 通栏细分隔线，作为设置行之间的分隔。
@@ -19,8 +19,8 @@ pub fn group_title(theme: &Theme, title: impl Into<SharedString>) -> Div {
         .h(px(32.))
         .flex()
         .items_center()
-        .text_size(px(12.))
-        .line_height(px(18.))
+        .text_size(ui_rem(12.))
+        .line_height(ui_rem(18.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme.colors.text_secondary)
         .child(title.into())
@@ -51,8 +51,8 @@ pub fn setting_row(
                 .gap(px(2.))
                 .child(
                     div()
-                        .text_size(px(13.))
-                        .line_height(px(20.))
+                        .text_size(ui_rem(13.))
+                        .line_height(ui_rem(20.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme.colors.text_base)
                         .child(title),
@@ -60,8 +60,8 @@ pub fn setting_row(
                 .when(!description.is_empty(), |el| {
                     el.child(
                         div()
-                            .text_size(px(12.))
-                            .line_height(px(18.))
+                            .text_size(ui_rem(12.))
+                            .line_height(ui_rem(18.))
                             .text_color(theme.colors.text_secondary)
                             .child(description),
                     )

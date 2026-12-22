@@ -12,7 +12,7 @@ use std::ops::Range;
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Entity, EntityInputHandler, FocusHandle,
     IntoElement, KeyDownEvent, Pixels, Render, Stateful, Subscription, UTF16Selection, Window, div,
-    prelude::*, px,
+    prelude::*,
 };
 use protocol::config::{ConfigEntry, ConfigPatch, ProviderPatch};
 use protocol::credential::{CredentialCreateInput, CredentialEntry};
@@ -20,7 +20,7 @@ use protocol::id::CredentialId;
 use protocol::integration::IntegrationInfo;
 use protocol::model::{ModelInfo, ProviderInfo};
 use protocol::provider::ProviderModelsInput;
-use theme::Theme;
+use theme::{Theme, ui_rem};
 use ui::widgets::{
     TextInputKey, TextInputState, char_range_to_utf16, handle_text_input_key, utf16_to_char,
     utf16_to_char_range,
@@ -113,6 +113,7 @@ pub struct Screen {
 /// 通用页当前展开的下拉选择器。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum GeneralDropdown {
+    UiFontSize,
     FontSize,
     ReduceMotion,
     TranscriptView,
@@ -498,7 +499,7 @@ impl Screen {
                 .gap_4()
                 .child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(ui_rem(13.))
                         .text_color(theme.colors.danger)
                         .child(format!("设置保存失败：{error}")),
                 )
