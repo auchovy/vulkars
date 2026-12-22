@@ -34,6 +34,8 @@ pub struct SessionTitlebarView<'a> {
     pub sidebar_width: Pixels,
     /// 右侧面板当前动画宽度，标题栏右侧占位段跟随它同步伸缩。
     pub side_panel_width: Pixels,
+    /// 右侧面板的目标开合状态；关闭后开关立即回到标题栏，不等动画收敛。
+    pub side_panel_open: bool,
     pub sidebar_open: bool,
     pub title: &'a str,
     pub workspace: Option<&'a str>,
@@ -158,10 +160,12 @@ pub fn render_session(
                 theme.layout.titlebar_base_height,
             ))
         })
-        // 右侧面板关闭时，开关停在窗口右上角固定位置；面板打开后由面板头部
-        // 同一坐标的开关接管，避免出现两个按钮或随主区域收窄而左移。
+        // 右侧面板关闭或尚未出现时，开关停在窗口右上角固定位置；面板出现后
+        // 由面板头部同一坐标的开关接管，避免出现两个按钮或随主区域收窄而左移。
         .when(
-            !windows && view.session && view.side_panel_width <= px(0.5),
+            !windows
+                && view.session
+                && (!view.side_panel_open || view.side_panel_width <= px(0.5)),
             |el| {
                 el.child(
                     div()

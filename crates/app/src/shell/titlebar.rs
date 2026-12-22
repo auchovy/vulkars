@@ -21,6 +21,7 @@ pub fn render_session(
     menu_bar: Entity<MenuBar>,
     sidebar_width: Pixels,
     side_panel_width: Pixels,
+    side_panel_open: bool,
     sidebar_open: bool,
     empty: bool,
     session: bool,
@@ -32,6 +33,7 @@ pub fn render_session(
     let view = SessionTitlebarView {
         sidebar_width,
         side_panel_width,
+        side_panel_open,
         sidebar_open,
         title,
         workspace,

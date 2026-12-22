@@ -2039,6 +2039,7 @@ impl Render for VulkarsApp {
                 self.menu_bar.clone(),
                 px(sidebar_animated),
                 px(side_panel_animated),
+                side_panel_visible,
                 sidebar_visible,
                 empty,
                 session,
