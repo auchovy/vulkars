@@ -167,8 +167,12 @@ impl Element for SelectableText {
         for (range, background) in &self.rounded_backgrounds {
             for rect in range_rects(&layout, range.clone()) {
                 let rect = rect.dilate(self.rounded_padding);
+                let radius = self
+                    .rounded_radius
+                    .min(rect.size.width * 0.5)
+                    .min(rect.size.height * 0.5);
                 window.paint_quad(
-                    fill(rect, *background).corner_radii(Corners::all(self.rounded_radius)),
+                    fill(rect, *background).corner_radii(Corners::all(radius)),
                 );
             }
         }

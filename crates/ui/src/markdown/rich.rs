@@ -18,8 +18,8 @@ use super::ast::Inline;
 use crate::widgets::{SelectableText, SelectionHandle};
 use theme::Theme;
 
-/// 行内代码背景的圆角半径。
-const INLINE_CODE_RADIUS: Pixels = px(4.);
+/// 行内代码背景的圆角半径；大于背景短边一半时按半边收敛为胶囊。
+const INLINE_CODE_RADIUS: Pixels = Pixels::MAX;
 /// 行内代码背景相对文字向外扩出的间距。
 const INLINE_CODE_PADDING: Pixels = px(1.);
 
