@@ -41,6 +41,7 @@ pub const RETRY_ERROR_DETAILS: &str = "错误详情";
 pub const INSPECT: &str = "查看";
 pub const INSPECT_CLOSE: &str = "关闭";
 pub const COPY: &str = "复制";
+pub const QUOTE: &str = "引用";
 pub const COPIED: &str = "已复制";
 pub const SEPARATOR: &str = " · ";
 pub const DEEP_DIVING_ELLIPSIS: &str = "···";

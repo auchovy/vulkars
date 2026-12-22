@@ -495,6 +495,14 @@ fn encode_messages(request: &ModelRequest) -> Vec<Value> {
         .collect()
 }
 
+/// 拆分 `data:<mime>;base64,<data>`，非 data URL 或缺少 base64 标记时返回 `None`。
+fn data_url(uri: &str) -> Option<(&str, &str)> {
+    let rest = uri.strip_prefix("data:")?;
+    let (meta, data) = rest.split_once(',')?;
+    let media_type = meta.strip_suffix(";base64")?;
+    Some((media_type, data))
+}
+
 fn user_blocks(message: &Message) -> Vec<Value> {
     let mut blocks = Vec::new();
     for part in &message.parts {
@@ -504,11 +512,46 @@ fn user_blocks(message: &Message) -> Vec<Value> {
                     blocks.push(json!({ "type": "text", "text": text }));
                 }
             }
-            ContentPart::File { uri, mime, .. } => {
+            ContentPart::File {
+                uri, mime, name, ..
+            } => {
                 if mime.starts_with("image/") {
+                    if let Some((media_type, data)) = data_url(uri) {
+                        blocks.push(json!({
+                            "type": "image",
+                            "source": {
+                                "type": "base64",
+                                "media_type": media_type,
+                                "data": data,
+                            },
+                        }));
+                    } else {
+                        blocks.push(json!({
+                            "type": "image",
+                            "source": { "type": "url", "url": uri },
+                        }));
+                    }
+                } else if mime == "application/pdf" {
+                    if let Some((media_type, data)) = data_url(uri) {
+                        blocks.push(json!({
+                            "type": "document",
+                            "source": {
+                                "type": "base64",
+                                "media_type": media_type,
+                                "data": data,
+                            },
+                        }));
+                    } else {
+                        blocks.push(json!({
+                            "type": "text",
+                            "text": format!("[file] {uri} ({mime})"),
+                        }));
+                    }
+                } else if uri.starts_with("data:") {
+                    let name = name.as_deref().unwrap_or("attachment");
                     blocks.push(json!({
-                        "type": "image",
-                        "source": { "type": "url", "url": uri },
+                        "type": "text",
+                        "text": format!("[file] {name} ({mime})"),
                     }));
                 } else {
                     blocks.push(json!({

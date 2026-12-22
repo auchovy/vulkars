@@ -105,7 +105,7 @@ pub(crate) fn item_enabled(item: &menu::Item) -> bool {
         return true;
     }
     if item.role.and_then(os_action).is_some() {
-        return Platform::host() == Platform::Macos;
+        return Platform::host() == Platform::Macos || item.key == "edit.paste";
     }
     matches!(
         item.key,
@@ -180,6 +180,11 @@ fn perform(action: &MenuAction, cx: &mut App) {
         }
         "settings.open" => {
             with_active_root(cx, |app, _, cx| app.open_settings(cx));
+            cx.stop_propagation();
+            return;
+        }
+        "edit.paste" => {
+            with_active_root(cx, |app, window, cx| app.paste_composer(window, cx));
             cx.stop_propagation();
             return;
         }

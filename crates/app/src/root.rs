@@ -20,11 +20,11 @@ use protocol::integration::{
     CommandConnectInput, ExternalConnectInput, KeyConnectInput, OAuthCompleteInput,
     OAuthConnectInput,
 };
-use protocol::message::{ContentPart, Message};
+use protocol::message::{ContentPart, Message, SessionMessagesQuery};
 use protocol::model::ModelRef;
 use protocol::permission::PermissionReply;
 use protocol::plugin::PluginLocalEntry;
-use protocol::session::{SessionCompactionRequest, SessionInfo};
+use protocol::session::{SessionCompactionRequest, SessionInfo, SessionPromptRequest};
 use theme::Theme;
 use tokio::sync::mpsc;
 
@@ -96,7 +96,7 @@ pub struct VulkarsApp {
     current_session: Option<SessionId>,
     /// 最近一次 `Sessions` 事件返回的会话索引。
     sessions: Vec<SessionInfo>,
-    pending_prompt: Option<String>,
+    pending_prompt: Option<composer::SubmittedPrompt>,
     /// 尚未创建会话时用户切换的代理，创建成功后补发 `SwitchAgent`。
     pending_agent: Option<String>,
     creating: bool,
@@ -220,8 +220,8 @@ impl VulkarsApp {
             });
             let previous = this.composer_submission;
             this.composer_submission = submission;
-            for text in submitted {
-                this.submit_prompt(text, cx);
+            for prompt in submitted {
+                this.submit_prompt(prompt, cx);
             }
             if let Some(model) = model {
                 this.select_model(model, cx);
@@ -452,7 +452,7 @@ impl VulkarsApp {
                     self.composer_submission = composer::SubmissionState::Idle;
                     self.composer.update(cx, |composer, cx| composer.stop(cx));
                 }
-                if let Some(text) = self.pending_prompt.take() {
+                if let Some(prompt) = self.pending_prompt.take() {
                     // 重试路径可能在失败时已把输入区恢复为空闲，发送提示词前重新置为提交中。
                     if self.composer.read(cx).submission == composer::SubmissionState::Idle {
                         self.composer_submission = composer::SubmissionState::Submitting;
@@ -461,8 +461,7 @@ impl VulkarsApp {
                             cx.notify();
                         });
                     }
-                    self.backend
-                        .send(BackendCommand::SubmitPrompt { session_id, text });
+                    self.send_prompt(session_id, prompt);
                 }
                 cx.notify();
             }
@@ -678,7 +677,17 @@ impl VulkarsApp {
                 response,
             } => {
                 if self.current_session.as_ref() == Some(&session_id) {
-                    self.apply_session_context(&response.data, cx);
+                    self.session.update(cx, |screen, cx| {
+                        screen.apply_messages_page(response);
+                        cx.notify();
+                    });
+                }
+            }
+            BackendEvent::SessionMessagesFailed { session_id } => {
+                if self.current_session.as_ref() == Some(&session_id) {
+                    self.session.update(cx, |screen, _| {
+                        screen.fail_messages_page();
+                    });
                 }
             }
             BackendEvent::Plugins { plugins, .. } => {
@@ -995,29 +1004,57 @@ impl VulkarsApp {
             .update(cx, |sidebar, cx| sidebar.set_model(model, cx));
     }
 
-    fn submit_prompt(&mut self, text: String, cx: &mut Context<Self>) {
-        let context = self.session.read(cx).command_context();
-        if let Some(id) = session::commands::parse_slash(&text, &context) {
-            self.session
-                .update(cx, |screen, cx| screen.handle_command(id, cx));
-            self.composer_submission = composer::SubmissionState::Idle;
-            self.composer.update(cx, |composer, cx| composer.stop(cx));
-            cx.notify();
-            return;
+    fn submit_prompt(&mut self, prompt: composer::SubmittedPrompt, cx: &mut Context<Self>) {
+        if !prompt.has_files() {
+            let context = self.session.read(cx).command_context();
+            if let Some(id) = session::commands::parse_slash(&prompt.text, &context) {
+                self.session
+                    .update(cx, |screen, cx| screen.handle_command(id, cx));
+                self.composer_submission = composer::SubmissionState::Idle;
+                self.composer.update(cx, |composer, cx| composer.stop(cx));
+                cx.notify();
+                return;
+            }
         }
         match &self.current_session {
             Some(session_id) => {
-                self.backend.send(BackendCommand::SubmitPrompt {
-                    session_id: session_id.clone(),
-                    text,
-                });
+                self.send_prompt(session_id.clone(), prompt);
             }
             None => {
-                self.pending_prompt = Some(text);
+                self.pending_prompt = Some(prompt);
                 self.ensure_session(cx);
                 cx.notify();
             }
         }
+    }
+
+    fn send_prompt(&mut self, session_id: SessionId, prompt: composer::SubmittedPrompt) {
+        if !prompt.has_files() {
+            self.backend.send(BackendCommand::SubmitPrompt {
+                session_id,
+                text: prompt.text,
+            });
+            return;
+        }
+        let files = prompt.file_values();
+        self.backend.send(BackendCommand::SubmitPromptRequest {
+            session_id,
+            request: SessionPromptRequest {
+                text: prompt.text,
+                files: Some(files),
+                ..Default::default()
+            },
+        });
+    }
+
+    /// 把剪贴板内容粘贴到输入区。
+    pub(crate) fn paste_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.composer.read(cx).is_focused(window) {
+            return;
+        }
+        self.composer
+            .update(cx, |composer, cx| composer.paste_clipboard(window, cx));
+        cx.notify();
     }
 
     fn select_model(&mut self, model: ModelRef, cx: &mut Context<Self>) {
@@ -1130,6 +1167,18 @@ impl VulkarsApp {
                 },
                 Outgoing::CopyText(text) => {
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
+                }
+                Outgoing::LoadOlder(cursor) => {
+                    if let Some(session_id) = self.current_session.clone() {
+                        self.backend.send(BackendCommand::SessionMessages {
+                            session_id,
+                            query: SessionMessagesQuery {
+                                limit: Some(session::OLDER_PAGE_LIMIT),
+                                cursor: Some(cursor),
+                                ..Default::default()
+                            },
+                        });
+                    }
                 }
             }
         }
@@ -1656,6 +1705,30 @@ impl VulkarsApp {
         }
         cx.notify();
     }
+}
+
+/// 注册窗口级动作监听；只应在应用启动时调用一次。
+pub fn install_actions(cx: &mut App) {
+    App::on_action(cx, handle_quote);
+}
+
+fn handle_quote(action: &composer::QuoteSelection, cx: &mut App) {
+    let Some(handle) = cx.active_window() else {
+        return;
+    };
+    let Some(handle) = handle.downcast::<VulkarsApp>() else {
+        return;
+    };
+    let text = action.text.to_string();
+    cx.defer(move |cx| {
+        let _ = handle.update(cx, |app, window, cx| {
+            app.composer.update(cx, |composer, cx| {
+                composer.add_quote(text, None, cx);
+                composer.focus(window, cx);
+            });
+            cx.notify();
+        });
+    });
 }
 
 fn catalog_plugin_from_entry(entry: PluginLocalEntry) -> explore::catalog::CatalogPlugin {

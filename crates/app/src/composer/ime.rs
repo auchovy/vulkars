@@ -7,7 +7,7 @@
 use std::ops::Range;
 
 use gpui::{
-    Bounds, Context, EntityInputHandler, Font, Pixels, Point, SharedString, TextRun,
+    Bounds, ClipboardItem, Context, EntityInputHandler, Font, Pixels, Point, SharedString, TextRun,
     UTF16Selection, Window, hsla, point, px,
 };
 
@@ -396,6 +396,10 @@ impl EntityInputHandler for Screen {
         self.draft.set_selection(range.start, range.end);
         window.notify_text_selection_changed(&self.focus_handle);
         cx.notify();
+    }
+
+    fn paste(&mut self, item: ClipboardItem, window: &mut Window, cx: &mut Context<Self>) {
+        self.apply_clipboard(&item, window, cx);
     }
 
     fn text_length_utf16(

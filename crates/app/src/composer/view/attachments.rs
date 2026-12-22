@@ -36,20 +36,13 @@ pub fn render(
     attachments: &[AttachmentView<'_>],
     on_remove: impl Fn(u64, &ClickEvent, &mut Window, &mut App) + Clone + 'static,
 ) -> Stateful<Div> {
-    div()
-        .id("composer-attachments")
-        .w_full()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap_2()
-        .children(attachments.iter().map(|attachment| {
-            let handler = on_remove.clone();
-            let id = attachment.id;
-            chip(theme, attachment, move |event, window, cx| {
-                handler(id, event, window, cx)
-            })
-        }))
+    super::chip::strip("composer-attachments").children(attachments.iter().map(|attachment| {
+        let handler = on_remove.clone();
+        let id = attachment.id;
+        chip(theme, attachment, move |event, window, cx| {
+            handler(id, event, window, cx)
+        })
+    }))
 }
 
 fn chip(
@@ -57,18 +50,8 @@ fn chip(
     attachment: &AttachmentView<'_>,
     on_remove: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    div()
-        .id(format!("composer-attachment-{}", attachment.id))
-        .h(px(30.))
-        .pl(px(4.))
-        .pr(px(4.))
-        .flex()
-        .items_center()
-        .gap_2()
-        .rounded_lg()
-        .border_1()
-        .border_color(theme.colors.hairline)
-        .bg(theme.colors.active_bg)
+    let id = attachment.id;
+    super::chip::surface(theme, format!("composer-attachment-{id}"))
         .child(kind_badge(theme, &attachment.kind))
         .child(
             div()
@@ -80,7 +63,11 @@ fn chip(
                 .child(attachment.name.to_owned()),
         )
         .child(detail(theme, &attachment.status))
-        .child(remove_button(theme, attachment.id, on_remove))
+        .child(super::chip::remove_button(
+            theme,
+            format!("composer-attachment-remove-{id}"),
+            on_remove,
+        ))
 }
 
 fn kind_badge(theme: &Theme, kind: &AttachmentType) -> Div {
@@ -136,30 +123,4 @@ fn small_text(text: impl Into<SharedString>, color: Rgba) -> Div {
         .line_height(px(16.))
         .text_color(color)
         .child(text.into())
-}
-
-fn remove_button(
-    theme: &Theme,
-    id: u64,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
-    div()
-        .id(format!("composer-attachment-remove-{id}"))
-        .size(px(20.))
-        .flex_shrink_0()
-        .rounded_full()
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_size(px(12.))
-        .line_height(px(16.))
-        .text_color(theme.colors.text_muted)
-        .cursor_pointer()
-        .hover(|style| {
-            style
-                .bg(theme.colors.hover_bg)
-                .text_color(theme.colors.text_base)
-        })
-        .on_click(on_click)
-        .child("×")
 }

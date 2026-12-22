@@ -39,6 +39,7 @@ pub(crate) struct Run {
     pub(crate) session: Session,
     pub(crate) user_message_id: MessageId,
     pub(crate) text: String,
+    pub(crate) files: Vec<serde_json::Value>,
     pub(crate) config: KernelConfig,
     pub(crate) info: ConfigInfo,
     pub(crate) agent: AgentInfo,
@@ -809,18 +810,39 @@ fn system_prompt(run: &Run) -> String {
 }
 
 fn append_user_message(run: &mut Run) -> Result<(), KernelError> {
+    let mut parts = vec![ContentPart::Text {
+        text: run.text.clone(),
+    }];
+    parts.extend(attachment_parts(&run.files));
     persist_message(
         run,
         Message {
             id: run.user_message_id.clone(),
             role: Role::User,
-            parts: vec![ContentPart::Text {
-                text: run.text.clone(),
-            }],
+            parts,
             created_at: now_millis(),
             metadata: None,
         },
     )
+}
+
+fn attachment_parts(files: &[serde_json::Value]) -> Vec<ContentPart> {
+    files
+        .iter()
+        .filter_map(|file| {
+            let uri = file.get("uri")?.as_str()?.trim();
+            if uri.is_empty() {
+                return None;
+            }
+            let mime = file.get("mime").and_then(|value| value.as_str()).unwrap_or("");
+            let name = file.get("name").and_then(|value| value.as_str());
+            Some(ContentPart::File {
+                uri: uri.to_owned(),
+                mime: mime.to_owned(),
+                name: name.map(str::to_owned),
+            })
+        })
+        .collect()
 }
 
 fn step_title_metadata(step_title: Option<String>) -> Option<BTreeMap<String, serde_json::Value>> {

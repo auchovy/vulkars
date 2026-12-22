@@ -15,8 +15,9 @@ mod suggestions;
 pub(crate) mod view;
 
 pub use model::{
-    Attachment, AttachmentKind, Attachments, Controls, Draft, History, ModelOption,
-    SubmissionState, UploadState,
+    Attachment, AttachmentKind, AttachmentSource, Attachments, Controls, Draft, History,
+    MAX_INLINE_BYTES, ModelOption, PromptFile, Quote, Quotes, SubmissionState, SubmittedPrompt,
+    UploadState, inline_mime_for_name,
 };
 pub use suggestions::{
     PopoverKind, Suggestion, SuggestionKind, SuggestionList, Trigger, default_commands,
@@ -24,12 +25,15 @@ pub use suggestions::{
 };
 
 use std::ops::Range;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, Context, Div, Entity, FocusHandle, IntoElement,
-    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render,
-    ScrollHandle, Stateful, Subscription, Window, point, prelude::*, px,
+    Action, AnyElement, App, Bounds, ClickEvent, ClipboardEntry, ClipboardItem, Context, Div,
+    Entity, EntityInputHandler, ExternalPaths, FocusHandle, IntoElement, KeyDownEvent, MouseButton,
+    MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, PathPromptOptions, Pixels, Render, ScrollHandle, SharedString,
+    Stateful, Subscription, Window, div, point, prelude::*, px,
 };
 
 use protocol::agent::AgentInfo;
@@ -90,6 +94,13 @@ struct ModelEntrySnapshot {
     display_index: usize,
 }
 
+/// 把选中的回答文本引用到输入区。
+#[derive(Clone, Debug, PartialEq, Eq, Action)]
+#[action(namespace = composer, no_json)]
+pub struct QuoteSelection {
+    pub text: SharedString,
+}
+
 /// 输入区屏幕实体。主 agent 在会话路由中创建并渲染它。
 pub struct Screen {
     _navigation: Entity<Navigation>,
@@ -98,13 +109,14 @@ pub struct Screen {
     pub draft: Draft,
     pub history: History,
     pub attachments: Attachments,
+    pub quotes: Quotes,
     pub submission: SubmissionState,
     pub controls: Controls,
     pub suggestions: SuggestionList,
     pub commands: Vec<Suggestion>,
     pub context_items: Vec<Suggestion>,
     shell_mode: bool,
-    submitted: Vec<String>,
+    submitted: Vec<SubmittedPrompt>,
     /// 输入法组合文本的 UTF-16 范围；无组合时为 `None`。
     marked_range: Option<Range<usize>>,
     /// 文本输入区域在窗口中的 bounds，供 `character_index_for_point` 计算。
@@ -143,6 +155,7 @@ impl Screen {
             draft: Draft::default(),
             history: History::default(),
             attachments: Attachments::default(),
+            quotes: Quotes::default(),
             submission: SubmissionState::Idle,
             controls: Controls::default(),
             suggestions: SuggestionList::default(),
@@ -171,8 +184,8 @@ impl Screen {
         }
     }
 
-    /// 取走用户已提交、尚未发送到后端的提示词文本。
-    pub fn take_submitted(&mut self) -> Vec<String> {
+    /// 取走用户已提交、尚未发送到后端的提示词。
+    pub fn take_submitted(&mut self) -> Vec<SubmittedPrompt> {
         std::mem::take(&mut self.submitted)
     }
 
@@ -351,6 +364,7 @@ impl Screen {
         self.marked_range = None;
         self.selecting = false;
         self.attachments.clear();
+        self.quotes.clear();
         self.suggestions.close();
         self.reset_model_picker();
         self.model_request = None;
@@ -365,6 +379,11 @@ impl Screen {
     pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus_handle, cx);
         cx.notify();
+    }
+
+    /// 输入区是否持有键盘焦点（编辑器或模型搜索框）。
+    pub fn is_focused(&self, window: &Window) -> bool {
+        self.focus_handle.is_focused(window) || self.model_search_focus.is_focused(window)
     }
 
     /// 当前是否处于 `!` 进入的 shell 模式。
@@ -386,16 +405,30 @@ impl Screen {
         if self.submission == SubmissionState::Submitting {
             return;
         }
-        let text = self.draft.text().to_string();
-        if text.trim().is_empty() && self.attachments.is_empty() {
+        let draft_text = self.draft.text().to_string();
+        let quote = self.quotes.format();
+        let text = match (draft_text.trim().is_empty(), quote.is_empty()) {
+            (true, true) => String::new(),
+            (true, false) => quote,
+            (false, true) => draft_text.clone(),
+            (false, false) => format!("{draft_text}\n{quote}"),
+        };
+        let files = self
+            .attachments
+            .items()
+            .iter()
+            .map(Attachment::prompt_file)
+            .collect::<Vec<_>>();
+        if text.trim().is_empty() && files.is_empty() {
             return;
         }
-        self.submitted.push(text.clone());
-        self.history.record(&text);
+        self.submitted.push(SubmittedPrompt { text, files });
+        self.history.record(&draft_text);
         self.draft.clear();
         self.marked_range = None;
         self.selecting = false;
         self.attachments.clear();
+        self.quotes.clear();
         self.suggestions.close();
         self.reset_model_picker();
         self.shell_mode = false;
@@ -405,9 +438,152 @@ impl Screen {
         cx.notify();
     }
 
+    /// 把选中的回答文本加入引用列表。
+    pub fn add_quote(&mut self, text: String, subject: Option<String>, cx: &mut Context<Self>) {
+        if self.quotes.add(&text, subject.as_deref()).is_some() {
+            self.marked_range = None;
+            self.suggestions.close();
+            cx.notify();
+        }
+    }
+
+    /// 从剪贴板粘贴：图片与文件路径变成附件，纯文本写入草稿或模型搜索框。
+    pub fn paste_clipboard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(item) = cx.read_from_clipboard() else {
+            return;
+        };
+        self.apply_clipboard(&item, window, cx);
+    }
+
+    pub(super) fn apply_clipboard(
+        &mut self,
+        item: &ClipboardItem,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.model_search_focus.is_focused(window) {
+            if let Some(text) = clipboard_text(item) {
+                let text = text.replace("\r\n", "\n").replace(['\r', '\n'], " ");
+                self.replace_text_in_range(None, &text, window, cx);
+            }
+            return;
+        }
+        let mut handled = false;
+        for entry in &item.entries {
+            if let ClipboardEntry::Image(image) = entry {
+                let mime = image.format.mime_type();
+                let extension = match mime {
+                    "image/jpeg" => "jpg",
+                    "image/gif" => "gif",
+                    "image/webp" => "webp",
+                    _ => "png",
+                };
+                let name = self.clipboard_image_name(extension);
+                self.attachments.add(
+                    &name,
+                    image.bytes.len() as u64,
+                    AttachmentSource::Inline {
+                        mime: mime.to_owned(),
+                        bytes: image.bytes.clone(),
+                    },
+                );
+                handled = true;
+            }
+        }
+        if !handled {
+            for entry in &item.entries {
+                if let ClipboardEntry::ExternalPaths(paths) = entry {
+                    for path in paths.paths() {
+                        self.add_file_path(path);
+                    }
+                    handled = true;
+                }
+            }
+        }
+        if handled {
+            self.marked_range = None;
+            self.selecting = false;
+            cx.notify();
+            return;
+        }
+        let Some(text) = clipboard_text(item) else {
+            return;
+        };
+        let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+        self.selecting = false;
+        self.replace_text_in_range(None, &normalized, window, cx);
+    }
+
+    fn clipboard_image_name(&self, extension: &str) -> String {
+        let mut index = 1;
+        loop {
+            let name = if index == 1 {
+                format!("clipboard.{extension}")
+            } else {
+                format!("clipboard-{index}.{extension}")
+            };
+            if !self.attachments.items().iter().any(|item| item.name == name) {
+                return name;
+            }
+            index += 1;
+        }
+    }
+
+    fn add_file_path(&mut self, path: &Path) -> bool {
+        let Ok(metadata) = std::fs::metadata(path) else {
+            return false;
+        };
+        if !metadata.is_file() {
+            return false;
+        }
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| path.to_string_lossy().into_owned());
+        let size = metadata.len();
+        let source = match inline_mime_for_name(&name) {
+            Some(mime) if size <= MAX_INLINE_BYTES => match std::fs::read(path) {
+                Ok(bytes) => AttachmentSource::Inline {
+                    mime: mime.to_owned(),
+                    bytes,
+                },
+                Err(_) => AttachmentSource::Path {
+                    path: path.to_string_lossy().into_owned(),
+                },
+            },
+            _ => AttachmentSource::Path {
+                path: path.to_string_lossy().into_owned(),
+            },
+        };
+        let size = match &source {
+            AttachmentSource::Inline { bytes, .. } => bytes.len() as u64,
+            AttachmentSource::Path { .. } => size,
+        };
+        self.attachments.add(&name, size, source).is_some()
+    }
+
+    /// 把一组本地文件加入附件；拖拽与文件选择器共用。
+    pub fn add_paths(&mut self, paths: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
+        let mut changed = false;
+        for path in paths {
+            changed |= self.add_file_path(path);
+        }
+        if changed {
+            window.focus(&self.focus_handle, cx);
+            cx.notify();
+        }
+    }
+
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
         let modifiers = event.keystroke.modifiers;
+        if (modifiers.control || modifiers.platform) && !modifiers.alt && key == "v" {
+            cx.stop_propagation();
+            self.paste_clipboard(window, cx);
+            return;
+        }
         let popover_visible = self.suggestions.is_open() && !self.suggestions.items().is_empty();
 
         if self.model_picker_open {
@@ -1075,9 +1251,23 @@ impl Screen {
         };
         let weak = cx.weak_entity();
         let on_attach = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+            let receiver = cx.prompt_for_paths(PathPromptOptions {
+                files: true,
+                directories: false,
+                multiple: true,
+                prompt: None,
+            });
             let _ = weak.update(cx, |this, cx| {
                 window.focus(&this.focus_handle, cx);
-                cx.notify();
+                cx.spawn_in(window, async move |this, cx| {
+                    let Ok(Ok(Some(paths))) = receiver.await else {
+                        return;
+                    };
+                    let _ = this.update_in(cx, |this, window, cx| {
+                        this.add_paths(&paths, window, cx);
+                    });
+                })
+                .detach();
             });
         };
         let submit = self.submit_button(theme, cx);
@@ -1259,7 +1449,9 @@ impl Screen {
     fn submit_button(&self, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
         let stopping = self.submission.can_stop();
         let submitting = self.submission == SubmissionState::Submitting;
-        let has_content = !self.draft.text().trim().is_empty() || !self.attachments.is_empty();
+        let has_content = !self.draft.text().trim().is_empty()
+            || !self.attachments.is_empty()
+            || !self.quotes.is_empty();
         let enabled = stopping || (!submitting && has_content);
         let weak = cx.weak_entity();
         let on_click = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
@@ -1288,27 +1480,72 @@ impl Render for Screen {
             });
         };
         let popover = suggestions::render(&theme, &self.suggestions, on_pick);
-        let attachment_strip = if self.attachments.is_empty() {
+        let accessories = if self.attachments.is_empty() && self.quotes.is_empty() {
             None
         } else {
-            let this = cx.weak_entity();
-            let on_remove = move |id: u64, _: &ClickEvent, _: &mut Window, cx: &mut App| {
-                let _ = this.update(cx, |this, cx| {
-                    this.attachments.remove(id);
-                    cx.notify();
-                });
-            };
-            Some(attachments::render(
-                &theme,
-                self.attachments.items(),
-                on_remove,
-            ))
+            let mut strip = div().flex().flex_col().gap_2();
+            if !self.quotes.is_empty() {
+                let this = cx.weak_entity();
+                let on_remove = move |id: u64, _: &ClickEvent, _: &mut Window, cx: &mut App| {
+                    let _ = this.update(cx, |this, cx| {
+                        this.quotes.remove(id);
+                        cx.notify();
+                    });
+                };
+                let views = self
+                    .quotes
+                    .items()
+                    .iter()
+                    .map(|quote| crate::composer::view::quotes::QuoteView {
+                        id: quote.id,
+                        preview: quote.preview(),
+                    })
+                    .collect::<Vec<_>>();
+                strip = strip.child(crate::composer::view::quotes::render(
+                    &theme, &views, on_remove,
+                ));
+            }
+            if !self.attachments.is_empty() {
+                let this = cx.weak_entity();
+                let on_remove = move |id: u64, _: &ClickEvent, _: &mut Window, cx: &mut App| {
+                    let _ = this.update(cx, |this, cx| {
+                        this.attachments.remove(id);
+                        cx.notify();
+                    });
+                };
+                strip = strip.child(attachments::render(
+                    &theme,
+                    self.attachments.items(),
+                    on_remove,
+                ));
+            }
+            Some(strip.into_any_element())
         };
         let editor = self.render_editor(&theme, window, cx);
         let toolbar = self.render_toolbar(&theme, window, cx);
 
-        crate::composer::view::control::screen(&theme, popover, attachment_strip, editor, toolbar)
+        let drop_target = cx.weak_entity();
+        crate::composer::view::control::screen(&theme, popover, accessories, editor, toolbar)
+            .can_drop(|dragged, _, _| dragged.downcast_ref::<ExternalPaths>().is_some())
+            .on_drop::<ExternalPaths>(move |paths, window, cx| {
+                let _ = drop_target.update(cx, |this, cx| {
+                    this.add_paths(paths.paths(), window, cx);
+                });
+            })
     }
+}
+
+/// 从剪贴板条目提取纯文本。
+fn clipboard_text(item: &ClipboardItem) -> Option<String> {
+    let text = item
+        .entries
+        .iter()
+        .filter_map(|entry| match entry {
+            ClipboardEntry::String(string) => Some(string.text.as_str()),
+            _ => None,
+        })
+        .collect::<String>();
+    (!text.is_empty()).then_some(text)
 }
 
 /// 变体标签：取变体 ID 首字母大写，对应 CSS `capitalize`。

@@ -9,7 +9,9 @@
 
 use std::ops::Range;
 
+use base64::Engine;
 use protocol::model::{ModelInfo, ModelRef};
+use serde_json::{Value, json};
 
 /// 历史保留条数，对应 `history/entry.ts` 的 `MAX_HISTORY`。
 const MAX_HISTORY: usize = 100;
@@ -323,6 +325,9 @@ impl History {
     }
 }
 
+/// 内联媒体大小上限：超过后改走文件路径。
+pub const MAX_INLINE_BYTES: u64 = 20 * 1024 * 1024;
+
 /// 附件在输入区里的展示类别。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AttachmentKind {
@@ -359,6 +364,13 @@ pub enum UploadState {
     Failed,
 }
 
+/// 附件载荷：模型原生媒体直接内联字节，其余文件只传路径。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AttachmentSource {
+    Path { path: String },
+    Inline { mime: String, bytes: Vec<u8> },
+}
+
 /// 一条待随消息发送的附件。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Attachment {
@@ -367,9 +379,102 @@ pub struct Attachment {
     pub kind: AttachmentKind,
     pub size: u64,
     pub upload: UploadState,
+    pub source: AttachmentSource,
 }
 
-/// 附件列表，按添加顺序保存并阻止同名重复。
+impl Attachment {
+    /// 附件的 MIME 类型：内联载荷直接取记录值，路径按扩展名推断。
+    pub fn mime(&self) -> String {
+        match &self.source {
+            AttachmentSource::Inline { mime, .. } => mime.clone(),
+            AttachmentSource::Path { path } => mime_for_name(path).to_owned(),
+        }
+    }
+
+    /// 转成提示词协议里的文件描述。
+    pub fn prompt_file(&self) -> PromptFile {
+        let mime = self.mime();
+        let uri = match &self.source {
+            AttachmentSource::Inline { mime, bytes } => {
+                let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+                format!("data:{mime};base64,{encoded}")
+            }
+            AttachmentSource::Path { path } => file_uri(path),
+        };
+        PromptFile {
+            uri,
+            mime,
+            name: self.name.clone(),
+        }
+    }
+}
+
+/// 原生内联媒体扩展名对应的 MIME；只有这些格式和 PDF 走内联。
+pub fn inline_mime_for_name(name: &str) -> Option<&'static str> {
+    let extension = name.rsplit_once('.').map(|(_, ext)| ext.to_lowercase())?;
+    match extension.as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "gif" => Some("image/gif"),
+        "webp" => Some("image/webp"),
+        "pdf" => Some("application/pdf"),
+        _ => None,
+    }
+}
+
+/// 按文件名推断 MIME，供附件展示与路径附件发送使用。
+pub fn mime_for_name(name: &str) -> &'static str {
+    let Some((_, extension)) = name.rsplit_once('.') else {
+        return "application/octet-stream";
+    };
+    match extension.to_lowercase().as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        "svg" => "image/svg+xml",
+        "ico" => "image/x-icon",
+        "heic" => "image/heic",
+        "tif" | "tiff" => "image/tiff",
+        "pdf" => "application/pdf",
+        "json" | "ld+json" => "application/json",
+        "toml" => "application/toml",
+        "yaml" | "yml" => "application/yaml",
+        "xml" => "application/xml",
+        "zip" => "application/zip",
+        "doc" => "application/msword",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xls" => "application/vnd.ms-excel",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "ppt" => "application/vnd.ms-powerpoint",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "txt" | "md" | "rs" | "ts" | "tsx" | "js" | "jsx" | "css" | "html" | "csv" | "log"
+        | "sh" | "py" | "go" | "java" | "c" | "h" | "cpp" | "hpp" | "sql" => "text/plain",
+        _ => "application/octet-stream",
+    }
+}
+
+/// 把本地路径编码为 `file://` URI。
+fn file_uri(path: &str) -> String {
+    let normalized = path.replace('\\', "/");
+    let mut uri = String::from("file://");
+    if !normalized.starts_with('/') {
+        uri.push('/');
+    }
+    for byte in normalized.bytes() {
+        if byte.is_ascii_alphanumeric()
+            || matches!(byte, b'/' | b'-' | b'_' | b'.' | b'~' | b':')
+        {
+            uri.push(char::from(byte));
+        } else {
+            uri.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    uri
+}
+
+/// 附件列表，按添加顺序保存并按路径或内容阻止重复。
 #[derive(Clone, Debug, Default)]
 pub struct Attachments {
     items: Vec<Attachment>,
@@ -389,10 +494,29 @@ impl Attachments {
         self.items.is_empty()
     }
 
-    /// 添加附件；名称为空或已存在时返回 `None`。
-    pub fn add(&mut self, name: &str, size: u64) -> Option<u64> {
+    /// 添加附件；名称为空、路径相同或内容相同时返回 `None`。
+    pub fn add(&mut self, name: &str, size: u64, source: AttachmentSource) -> Option<u64> {
         let name = name.trim();
-        if name.is_empty() || self.items.iter().any(|item| item.name == name) {
+        if name.is_empty() {
+            return None;
+        }
+        let duplicate = self.items.iter().any(|item| match (&item.source, &source) {
+            (AttachmentSource::Path { path: left }, AttachmentSource::Path { path: right }) => {
+                left == right
+            }
+            (
+                AttachmentSource::Inline {
+                    mime: left_mime,
+                    bytes: left_bytes,
+                },
+                AttachmentSource::Inline {
+                    mime: right_mime,
+                    bytes: right_bytes,
+                },
+            ) => left_mime == right_mime && left_bytes == right_bytes,
+            _ => false,
+        });
+        if duplicate {
             return None;
         }
         self.next_id += 1;
@@ -403,6 +527,7 @@ impl Attachments {
             kind: AttachmentKind::from_name(name),
             size,
             upload: UploadState::Ready,
+            source,
         });
         Some(id)
     }
@@ -431,6 +556,131 @@ impl Attachments {
 
     pub fn clear(&mut self) {
         self.items.clear();
+    }
+}
+
+/// 一条引用：用户从回答中选中的文本及来源说明。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Quote {
+    pub id: u64,
+    pub text: String,
+    pub subject: Option<String>,
+}
+
+impl Quote {
+    /// 生成发送给模型的引用前缀，每行加 `> ` 防止引用内容越界。
+    pub fn format(&self) -> String {
+        let subject = self.subject.as_deref().unwrap_or("对话中更早");
+        let body = self
+            .text
+            .lines()
+            .map(|line| format!("> {line}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        format!("用户引用了以下来自{subject}的内容：\n{body}")
+    }
+
+    /// 输入区 chip 上显示的首行摘要。
+    pub fn preview(&self) -> &str {
+        self.text.lines().next().unwrap_or("")
+    }
+}
+
+/// 引用列表，按添加顺序保存并阻止重复引用同一段文本。
+#[derive(Clone, Debug, Default)]
+pub struct Quotes {
+    items: Vec<Quote>,
+    next_id: u64,
+}
+
+impl Quotes {
+    pub fn items(&self) -> &[Quote] {
+        &self.items
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    /// 添加一条引用；文本为空或已存在相同引用时返回 `None`。
+    pub fn add(&mut self, text: &str, subject: Option<&str>) -> Option<u64> {
+        let text = text.trim();
+        if text.is_empty() {
+            return None;
+        }
+        let subject = subject
+            .map(str::trim)
+            .filter(|subject| !subject.is_empty())
+            .map(str::to_owned);
+        if self
+            .items
+            .iter()
+            .any(|item| item.text == text && item.subject == subject)
+        {
+            return None;
+        }
+        self.next_id += 1;
+        let id = self.next_id;
+        self.items.push(Quote {
+            id,
+            text: text.to_owned(),
+            subject,
+        });
+        Some(id)
+    }
+
+    pub fn remove(&mut self, id: u64) -> bool {
+        let before = self.items.len();
+        self.items.retain(|item| item.id != id);
+        self.items.len() != before
+    }
+
+    pub fn clear(&mut self) {
+        self.items.clear();
+    }
+
+    /// 用空行拼接全部引用。
+    pub fn format(&self) -> String {
+        self.items
+            .iter()
+            .map(Quote::format)
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    }
+}
+
+/// 提示词协议中的文件描述。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PromptFile {
+    pub uri: String,
+    pub mime: String,
+    pub name: String,
+}
+
+impl PromptFile {
+    pub fn to_value(&self) -> Value {
+        json!({
+            "uri": self.uri,
+            "mime": self.mime,
+            "name": self.name,
+        })
+    }
+}
+
+/// 一条已提交、等待根视图发往服务端的提示词。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubmittedPrompt {
+    pub text: String,
+    pub files: Vec<PromptFile>,
+}
+
+impl SubmittedPrompt {
+    pub fn has_files(&self) -> bool {
+        !self.files.is_empty()
+    }
+
+    pub fn file_values(&self) -> Vec<Value> {
+        self.files.iter().map(PromptFile::to_value).collect()
     }
 }
 

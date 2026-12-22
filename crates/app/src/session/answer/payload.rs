@@ -3,7 +3,13 @@
 
 //! 回答页的节点内容行：输入气泡、正文、思考、工具、通知、上下文、错误与重试。
 
-use gpui::{AnyElement, Div, FontWeight, SharedString, div, prelude::*, px};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gpui::{
+    App, AnyElement, ClickEvent, Div, FontWeight, MouseButton, MouseDownEvent, SharedString,
+    Window, div, prelude::*, px,
+};
 use serde_json::Value;
 use theme::Colors;
 use timeline::message::{ToolPart, ToolState};
@@ -15,6 +21,8 @@ use timeline::types::{
 use ui::icons::Icon;
 use ui::markdown::{self, MarkdownKind};
 use ui::widgets::{SpinnerState, hairline};
+
+use crate::composer::QuoteSelection;
 
 use super::fold::{self, Disclosure};
 use super::labels;
@@ -104,19 +112,63 @@ fn assistant_row(ctx: &Ctx, node: &TimelineNode, text: &str) -> AnyElement {
 fn reply_footer(ctx: &Ctx, node_key: &str, text: &str) -> Div {
     let colors = ctx.theme.colors;
     let copy = ctx.copy(text);
-    div().flex().items_center().gap(px(8.)).pt(px(4.)).child(
-        div()
-            .id(SharedString::from(format!("reply-copy:{node_key}")))
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .text_size(px(12.))
-            .line_height(px(20.))
-            .text_color(colors.answer_ink_tertiary)
-            .on_click(move |ev, window, cx| copy(ev, window, cx))
-            .child(Icon::NewOutlineCopy.view(14., colors.answer_ink_tertiary))
-            .child(labels::COPY),
-    )
+    let selection = ctx.selection.clone();
+    let full_text = text.to_string();
+    let pending = Rc::new(RefCell::new(None::<String>));
+    let on_down = {
+        let selection = selection.clone();
+        let full_text = full_text.clone();
+        let pending = pending.clone();
+        move |event: &MouseDownEvent, _window: &mut Window, cx: &mut App| {
+            if event.button != MouseButton::Left {
+                return;
+            }
+            let quoted = selection
+                .selected_text()
+                .unwrap_or_else(|| full_text.clone());
+            *pending.borrow_mut() = Some(quoted);
+            // 按钮位于选择层覆盖区内，阻止选择层在按下阶段清空选区。
+            cx.stop_propagation();
+        }
+    };
+    let quote = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+        let captured = pending.borrow_mut().take();
+        let quoted = captured
+            .or_else(|| selection.selected_text())
+            .unwrap_or_else(|| full_text.clone());
+        window.dispatch_action(Box::new(QuoteSelection { text: quoted.into() }), cx);
+    };
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .pt(px(4.))
+        .child(
+            div()
+                .id(SharedString::from(format!("reply-copy:{node_key}")))
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .text_size(px(12.))
+                .line_height(px(20.))
+                .text_color(colors.answer_ink_tertiary)
+                .on_click(move |ev, window, cx| copy(ev, window, cx))
+                .child(Icon::NewOutlineCopy.view(14., colors.answer_ink_tertiary))
+                .child(labels::COPY),
+        )
+        .child(
+            div()
+                .id(SharedString::from(format!("reply-quote:{node_key}")))
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .text_size(px(12.))
+                .line_height(px(20.))
+                .text_color(colors.answer_ink_tertiary)
+                .capture_any_mouse_down(on_down)
+                .on_click(quote)
+                .child(labels::QUOTE),
+        )
 }
 
 fn field<'a>(value: &'a Value, key: &str) -> Option<&'a str> {

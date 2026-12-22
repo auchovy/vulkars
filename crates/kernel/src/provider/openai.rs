@@ -454,11 +454,19 @@ fn encode_content(message: &Message) -> Value {
             ContentPart::Text { text } => {
                 blocks.push(json!({ "type": "text", "text": text }));
             }
-            ContentPart::File { uri, mime, .. } => {
+            ContentPart::File {
+                uri, mime, name, ..
+            } => {
                 if mime.starts_with("image/") {
                     blocks.push(json!({
                         "type": "image_url",
                         "image_url": { "url": uri },
+                    }));
+                } else if uri.starts_with("data:") {
+                    let name = name.as_deref().unwrap_or("attachment");
+                    blocks.push(json!({
+                        "type": "text",
+                        "text": format!("[file] {name} ({mime})"),
                     }));
                 } else {
                     blocks.push(json!({

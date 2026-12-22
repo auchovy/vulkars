@@ -13,7 +13,9 @@ use protocol::diff::FileDiffInfo;
 use protocol::event::Event;
 use protocol::id::{MessageId, PermissionId, SessionId, TurnId};
 use protocol::inbox::{CompactionPayload, InboxDelivery, InboxInfo, InboxItem, UserPayload};
-use protocol::message::{Message, SessionMessagesQuery, SessionMessagesResponse};
+use protocol::message::{
+    Message, MessageCursor, MessageOrder, SessionMessagesQuery, SessionMessagesResponse,
+};
 use protocol::model::{ModelRef, ProviderId, ProviderInfo};
 use protocol::permission::{
     PermissionAskRequest, PermissionAskResponse, PermissionEffect, PermissionReply,
@@ -49,6 +51,9 @@ use crate::shell;
 use crate::store::{BASELINE_PROJECT_ID, MemoryStore, SessionStore, SqliteStore};
 use crate::title::TitleDeps;
 use crate::tool::{LocalToolExecutor, ToolCatalog, ToolExecutor};
+
+/// 首次加载会话时只取最近的尾部窗口，更早历史按游标翻页。
+const SNAPSHOT_MESSAGE_LIMIT: u32 = 200;
 
 const INIT_DESCRIPTION: &str = "guided AGENTS.md setup";
 const REVIEW_DESCRIPTION: &str = "review changes [commit|branch|pr], defaults to uncommitted";
@@ -772,7 +777,14 @@ impl Runtime {
         let InboxItem::User { payload, .. } = info.item else {
             return Ok(());
         };
-        match self.start_turn(session, info.id.clone(), payload.text, None, None) {
+        match self.start_turn(
+            session,
+            info.id.clone(),
+            payload.text,
+            payload.files.unwrap_or_default(),
+            None,
+            None,
+        ) {
             Ok(()) => {
                 if self.store.inbox_remove(&info.id)? {
                     record_inbox_delivered(self.store.as_ref(), &self.bus, session_id, &info.id)?;
@@ -1235,7 +1247,31 @@ impl Runtime {
     }
 
     fn get_session(&self, session_id: &SessionId) -> Result<SessionSnapshot, KernelError> {
-        Ok(self.load_session(session_id)?.snapshot())
+        let session = self
+            .store
+            .load_info(session_id)?
+            .ok_or_else(|| KernelError::SessionNotFound(session_id.clone()))?;
+        let query = SessionMessagesQuery {
+            limit: Some(SNAPSHOT_MESSAGE_LIMIT),
+            order: Some(MessageOrder::Desc),
+            ..Default::default()
+        };
+        let page = self
+            .store
+            .message_page(session_id, &query)?
+            .unwrap_or_default();
+        let has_older = page.data.len() as u32 == SNAPSHOT_MESSAGE_LIMIT;
+        let cursor = Some(MessageCursor {
+            previous: has_older.then_some(page.cursor.next).flatten(),
+            next: None,
+        });
+        let mut messages = page.data;
+        messages.reverse();
+        Ok(SessionSnapshot {
+            session,
+            messages,
+            cursor,
+        })
     }
 
     fn update_session(
@@ -1397,7 +1433,14 @@ impl Runtime {
         let InboxItem::User { payload, .. } = item else {
             return Ok(());
         };
-        match self.start_turn(session, id.clone(), payload.text, None, None) {
+        match self.start_turn(
+            session,
+            id.clone(),
+            payload.text,
+            payload.files.unwrap_or_default(),
+            None,
+            None,
+        ) {
             Ok(()) => {
                 if self.store.inbox_remove(&id)? {
                     record_inbox_delivered(self.store.as_ref(), &self.bus, session_id, &id)?;
@@ -1517,6 +1560,7 @@ impl Runtime {
                 session,
                 message_id,
                 text.clone(),
+                request.files.clone().unwrap_or_default(),
                 agent_override,
                 model_override,
             ) {
@@ -1578,6 +1622,7 @@ impl Runtime {
         mut session: Session,
         user_message_id: MessageId,
         text: String,
+        files: Vec<Value>,
         agent_override: Option<String>,
         model_override: Option<ModelRef>,
     ) -> Result<(), KernelError> {
@@ -1618,6 +1663,7 @@ impl Runtime {
             session,
             user_message_id,
             text,
+            files,
             config: self.config.clone(),
             info: self.info.clone(),
             agent,
@@ -1652,7 +1698,9 @@ impl Runtime {
         session_id: &SessionId,
         query: &SessionMessagesQuery,
     ) -> Result<SessionMessagesResponse, KernelError> {
-        self.load_session(session_id)?.message_page(query)
+        self.store
+            .message_page(session_id, query)?
+            .ok_or_else(|| KernelError::SessionNotFound(session_id.clone()))
     }
 
     fn list_session_permissions(

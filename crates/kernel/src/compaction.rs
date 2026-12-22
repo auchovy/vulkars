@@ -460,7 +460,14 @@ fn render_part(role: Role, part: &ContentPart) -> Option<String> {
         ContentPart::Reasoning { text } => {
             (!text.is_empty()).then(|| format!("[Assistant thinking]: {text}"))
         }
-        ContentPart::File { uri, mime, .. } => Some(format!("[Attached {mime}: {uri}]")),
+        ContentPart::File { uri, mime, name } => {
+            let label = if uri.starts_with("data:") {
+                name.as_deref().unwrap_or("inline")
+            } else {
+                uri.as_str()
+            };
+            Some(format!("[Attached {mime}: {label}]"))
+        }
         ContentPart::ToolCall(call) => Some(format!(
             "[Assistant tool call]: {}({})",
             call.name, call.arguments
