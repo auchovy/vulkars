@@ -7,7 +7,7 @@ use gpui::{AnyElement, Div, FontWeight, Rgba, SharedString, TextAlign, div, prel
 
 use super::MarkdownKind;
 use super::ast::{Alignment, Block, Inline};
-use super::rich::{Fonts, InlineBase, render_rich_text};
+use super::rich::{Fonts, InlineBase, LayoutCache, render_rich_text};
 use crate::widgets::{SelectableText, SelectionHandle};
 use theme::Theme;
 
@@ -24,6 +24,7 @@ pub(super) struct RenderCtx<'a> {
     pub(super) in_list: bool,
     pub(super) ul_depth: usize,
     pub(super) fonts: &'a Fonts,
+    pub(super) layouts: Option<&'a LayoutCache>,
     pub(super) selection: Option<SelectionBinding>,
 }
 
@@ -83,6 +84,7 @@ fn render_block<'a>(
                 weight: FontWeight::NORMAL,
             },
             ctx.fonts,
+            ctx.layouts,
             ctx.kind,
             theme.typography.base_size,
             theme.typography.base_line_height,
@@ -136,6 +138,7 @@ fn render_heading<'a>(
         inlines,
         InlineBase { color, weight },
         ctx.fonts,
+        ctx.layouts,
         ctx.kind,
         size,
         line_height,
@@ -372,6 +375,7 @@ fn table_row<'a>(
             inlines,
             base,
             ctx.fonts,
+            ctx.layouts,
             MarkdownKind::Answer,
             theme.typography.base_size,
             20.,

@@ -6,6 +6,7 @@ use std::ops::Range;
 use gpui::{
     App, Bounds, CursorStyle, Element, ElementId, GlobalElementId, HighlightStyle, Hitbox,
     HitboxBehavior, InspectorElementId, LayoutId, Pixels, Rgba, SharedString, StyledText, Window,
+    fill,
 };
 
 use super::state::SelectionHandle;
@@ -55,7 +56,7 @@ impl SelectableText {
 
 impl Element for SelectableText {
     type RequestLayoutState = ();
-    type PrepaintState = Hitbox;
+    type PrepaintState = (Hitbox, usize);
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -83,35 +84,45 @@ impl Element for SelectableText {
         state: &mut Self::RequestLayoutState,
         window: &mut Window,
         cx: &mut App,
-    ) -> Hitbox {
+    ) -> Self::PrepaintState {
         self.styled
             .prepaint(None, inspector_id, bounds, state, window, cx);
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
-        self.selection.register(
+        let block_index = self.selection.register(
             self.block_id.clone(),
             self.text.clone(),
             self.styled.layout().clone(),
             bounds,
         );
-        hitbox
+        (hitbox, block_index)
     }
 
     fn paint(
         &mut self,
         _id: Option<&GlobalElementId>,
         _inspector_id: Option<&InspectorElementId>,
-        _bounds: Bounds<Pixels>,
+        bounds: Bounds<Pixels>,
         _state: &mut Self::RequestLayoutState,
-        hitbox: &mut Hitbox,
+        state: &mut Self::PrepaintState,
         window: &mut Window,
         cx: &mut App,
     ) {
+        if state.0.is_hovered(window) {
+            window.set_cursor_style(CursorStyle::IBeam, &state.0);
+        }
         let layout = self.styled.layout().clone();
+        let rects = self
+            .selection
+            .highlight_rects(&self.block_id, state.1, &layout);
+        if rects.is_empty() {
+            // 无选区时走 StyledText 单遍绘制，避免背景/前景两遍遍历文本行。
+            self.styled
+                .paint(None, None, bounds, _state, &mut (), window, cx);
+            return;
+        }
         let _ = layout.paint_background(window, cx);
-        self.selection
-            .paint_highlight(&self.block_id, &layout, window, self.highlight);
-        if hitbox.is_hovered(window) {
-            window.set_cursor_style(CursorStyle::IBeam, hitbox);
+        for rect in rects {
+            window.paint_quad(fill(rect, self.highlight));
         }
         let _ = layout.paint_foreground(window, cx);
     }

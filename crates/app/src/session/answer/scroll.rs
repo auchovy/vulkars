@@ -20,6 +20,7 @@ pub(crate) fn capped_scroll(
     content: impl IntoElement + 'static,
 ) -> Div {
     let handle = ctx.scroll_handle(key);
+    let scroll_lock = handle.clone();
     div()
         .relative()
         .flex()
@@ -39,6 +40,12 @@ pub(crate) fn capped_scroll(
                 .max_h(px(max_height))
                 .overflow_y_scroll()
                 .track_scroll(&handle)
+                // 内部滚动框能滚动时截断滚轮冒泡，避免同时带动外层时间线。
+                .on_scroll(move |_, _, cx| {
+                    if scroll_lock.max_offset().y > px(0.5) {
+                        cx.stop_propagation();
+                    }
+                })
                 .child(
                     div()
                         .flex()

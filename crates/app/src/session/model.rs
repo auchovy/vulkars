@@ -251,6 +251,8 @@ pub struct SessionModel {
     /// 清屏时间屏障：早于该时间创建的消息不再显示（对应 TS `clearedAt`）。
     pub cleared_at: Option<i64>,
     active_turn: Option<TurnId>,
+    /// 模型修订号：每次事件或可见性变更递增，供视图缓存投影结果。
+    revision: u64,
 }
 
 impl SessionModel {
@@ -268,6 +270,7 @@ impl SessionModel {
             revert_message_id: None,
             cleared_at: None,
             active_turn: None,
+            revision: 0,
         }
     }
 
@@ -285,6 +288,15 @@ impl SessionModel {
         }
         model.finish_streaming();
         model
+    }
+
+    /// 模型修订号；视图据此判断是否需要重算投影。
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    fn bump_revision(&mut self) {
+        self.revision = self.revision.wrapping_add(1);
     }
 
     pub fn session_id(&self) -> Option<&SessionId> {
@@ -338,14 +350,17 @@ impl SessionModel {
         if let Some(latest) = latest {
             self.cleared_at = Some(latest.saturating_add(1));
         }
+        self.bump_revision();
     }
 
     pub fn set_revert(&mut self, message_id: Option<MessageId>) {
         self.revert_message_id = message_id;
+        self.bump_revision();
     }
 
     /// 应用一条内核事件。来自其他会话的事件会被忽略；首个带会话标识的事件会确定归属。
     pub fn apply(&mut self, event: &Event) {
+        self.bump_revision();
         match event {
             Event::SessionCreated { session } => {
                 if let Some(current) = &self.session_id {

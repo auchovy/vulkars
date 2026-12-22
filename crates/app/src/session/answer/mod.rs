@@ -61,14 +61,6 @@ pub struct AnswerView<'a> {
     pub scrolls: &'a RefCell<HashMap<String, ScrollHandle>>,
 }
 
-/// 时间线条目的稳定键：节点带 `node:` 前缀，折叠块用自身键。
-pub(crate) fn entry_key(entry: &TimelineEntry) -> String {
-    match entry {
-        TimelineEntry::Node { key } => format!("node:{key}"),
-        TimelineEntry::Fold { key, .. } => key.clone(),
-    }
-}
-
 /// 按线上图标名解析内嵌图标，未知名称回退到通用工具图标。
 pub(crate) fn icon_from_name(name: &str) -> Icon {
     Icon::from_name(name).unwrap_or(match name {
@@ -141,10 +133,10 @@ pub(crate) struct Ctx<'a> {
     pub viewport_height: f32,
     scrolls: &'a RefCell<HashMap<String, ScrollHandle>>,
     handler: Rc<dyn Fn(AnswerAction, &mut Window, &mut App)>,
-    fold_keys: HashMap<usize, String>,
-    closing_reply: HashMap<usize, String>,
-    fold_of_child: HashMap<String, String>,
-    index: HashMap<String, TimelineEntry>,
+    fold_keys: HashMap<usize, &'a str>,
+    closing_reply: HashMap<usize, &'a str>,
+    fold_of_child: HashMap<&'a str, &'a str>,
+    index: HashMap<&'a str, &'a TimelineEntry>,
 }
 
 fn build_ctx<'b, F>(
@@ -160,7 +152,6 @@ where
     let mut fold_of_child = HashMap::new();
     let mut index = HashMap::new();
     for entry in &view.snapshot.entries {
-        index.insert(entry_key(entry), entry.clone());
         if let TimelineEntry::Fold {
             turn,
             key,
@@ -168,13 +159,14 @@ where
             ..
         } = entry
         {
-            fold_keys.insert(*turn, key.clone());
+            index.insert(key.as_str(), entry);
+            fold_keys.insert(*turn, key.as_str());
             for child in children {
                 let child_key = match child {
-                    TimelineChild::Node { key } => key.clone(),
-                    TimelineChild::Group { key } => key.clone(),
+                    TimelineChild::Node { key } => key.as_str(),
+                    TimelineChild::Group { key } => key.as_str(),
                 };
-                fold_of_child.insert(child_key, key.clone());
+                fold_of_child.insert(child_key, key.as_str());
             }
         }
     }
@@ -183,11 +175,7 @@ where
         .turns
         .values()
         .filter(|turn| turn.status != TurnStatus::Open)
-        .filter_map(|turn| {
-            turn.answer
-                .as_ref()
-                .map(|answer| (turn.turn, answer.clone()))
-        })
+        .filter_map(|turn| turn.answer.as_deref().map(|answer| (turn.turn, answer)))
         .collect();
     Ctx {
         theme,
@@ -213,7 +201,10 @@ impl<'a> Ctx<'a> {
         let Some(key) = key else {
             return false;
         };
-        let Some(TimelineEntry::Fold { turn, .. }) = self.index.get(key) else {
+        let Some(entry) = self.index.get(key) else {
+            return false;
+        };
+        let TimelineEntry::Fold { turn, .. } = *entry else {
             return false;
         };
         let Some(value) = self.snapshot.turns.get(turn) else {
@@ -229,15 +220,15 @@ impl<'a> Ctx<'a> {
     }
 
     pub(crate) fn closing_reply(&self, turn: usize) -> Option<&str> {
-        self.closing_reply.get(&turn).map(String::as_str)
+        self.closing_reply.get(&turn).copied()
     }
 
     pub(crate) fn fold_key(&self, turn: usize) -> Option<&str> {
-        self.fold_keys.get(&turn).map(String::as_str)
+        self.fold_keys.get(&turn).copied()
     }
 
     pub(crate) fn fold_of_child(&self, key: &str) -> Option<&str> {
-        self.fold_of_child.get(key).map(String::as_str)
+        self.fold_of_child.get(key).copied()
     }
 
     /// 取得内部固定滚动框的持久滚动句柄。

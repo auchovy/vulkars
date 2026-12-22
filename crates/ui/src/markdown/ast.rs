@@ -13,7 +13,7 @@ pub(super) enum Block<'a> {
         inlines: Vec<Inline<'a>>,
     },
     CodeBlock {
-        language: Option<&'a str>,
+        language: Option<String>,
         code: Cow<'a, str>,
     },
     List {
@@ -46,5 +46,83 @@ pub(super) enum Inline<'a> {
     Strong(Vec<Inline<'a>>),
     Emphasis(Vec<Inline<'a>>),
     Strike(Vec<Inline<'a>>),
-    Link { text: Vec<Inline<'a>>, url: &'a str },
+    Link { text: Vec<Inline<'a>>, url: String },
+}
+
+impl<'a> Block<'a> {
+    /// 把借用自源文本的语法树整体转成拥有所有权的版本，便于跨帧缓存。
+    pub(super) fn into_owned(self) -> Block<'static> {
+        match self {
+            Block::Paragraph(inlines) => {
+                Block::Paragraph(inlines.into_iter().map(Inline::into_owned).collect())
+            }
+            Block::Heading { level, inlines } => Block::Heading {
+                level,
+                inlines: inlines.into_iter().map(Inline::into_owned).collect(),
+            },
+            Block::CodeBlock { language, code } => Block::CodeBlock {
+                language,
+                code: Cow::Owned(code.into_owned()),
+            },
+            Block::List {
+                ordered,
+                start,
+                items,
+            } => Block::List {
+                ordered,
+                start,
+                items: items
+                    .into_iter()
+                    .map(|item| item.into_iter().map(Block::into_owned).collect())
+                    .collect(),
+            },
+            Block::Quote(blocks) => {
+                Block::Quote(blocks.into_iter().map(Block::into_owned).collect())
+            }
+            Block::Rule => Block::Rule,
+            Block::Table {
+                alignments,
+                headers,
+                rows,
+            } => Block::Table {
+                alignments,
+                headers: headers
+                    .into_iter()
+                    .map(|cell| cell.into_iter().map(Inline::into_owned).collect())
+                    .collect(),
+                rows: rows
+                    .into_iter()
+                    .map(|row| {
+                        row.into_iter()
+                            .map(|cell| cell.into_iter().map(Inline::into_owned).collect())
+                            .collect()
+                    })
+                    .collect(),
+            },
+        }
+    }
+}
+
+impl<'a> Inline<'a> {
+    fn into_owned(self) -> Inline<'static> {
+        match self {
+            Inline::Text(text) => Inline::Text(Cow::Owned(text.into_owned())),
+            Inline::SoftBreak => Inline::SoftBreak,
+            Inline::HardBreak => Inline::HardBreak,
+            Inline::Code(code) => Inline::Code(Cow::Owned(code.into_owned())),
+            Inline::Strong(children) => {
+                Inline::Strong(children.into_iter().map(Inline::into_owned).collect())
+            }
+            Inline::Emphasis(children) => {
+                Inline::Emphasis(children.into_iter().map(Inline::into_owned).collect())
+            }
+            Inline::Strike(children) => {
+                Inline::Strike(children.into_iter().map(Inline::into_owned).collect())
+            }
+            Inline::Link { text, url } => Inline::Link {
+                text: text.into_iter().map(Inline::into_owned).collect(),
+                url,
+            },
+        }
+    }
 }

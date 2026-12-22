@@ -37,7 +37,7 @@ fn parse_lines<'a>(lines: &[&'a str], depth: usize) -> Vec<Block<'a>> {
         if let Some(open) = fence_open(line) {
             let (code, next) = collect_fence(lines, i, &open);
             blocks.push(Block::CodeBlock {
-                language: open.language,
+                language: open.language.map(str::to_owned),
                 code,
             });
             i = next;

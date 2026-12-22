@@ -2,12 +2,13 @@
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    Bounds, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Rgba,
-    SharedString, TextLayout, Window, fill, point, px, size,
+    Bounds, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
+    SharedString, TextLayout, point, px, size,
 };
 
 /// 文本块内的字节位置。
@@ -53,6 +54,11 @@ struct SelectionState {
     blocks: Vec<RegisteredBlock>,
     /// 当前帧 `prepaint` 正在注册的块；非空时优先使用。
     pending: Vec<RegisteredBlock>,
+    /// `pending` 中块 id 到下标，重复 prepaint 时 O(1) 覆盖。
+    pending_index: HashMap<SharedString, usize>,
+    /// 缓存选区解析结果，块在 `paint` 时无需重复线性查找端点。
+    resolved: Option<OrderedSelection>,
+    resolved_dirty: bool,
 }
 
 impl SelectionState {
@@ -86,6 +92,17 @@ impl SelectionState {
 
     fn resolve(&self) -> Option<OrderedSelection> {
         self.resolve_in(self.active_blocks())
+    }
+
+    fn resolve_cached(&mut self) -> Option<OrderedSelection> {
+        if self.anchor.is_none() || self.focus.is_none() {
+            return None;
+        }
+        if self.resolved_dirty {
+            self.resolved = self.resolve_in(self.active_blocks());
+            self.resolved_dirty = false;
+        }
+        self.resolved.clone()
     }
 
     fn hit(&self, position: Point<Pixels>) -> Option<(usize, usize)> {
@@ -158,17 +175,22 @@ impl SelectionHandle {
     /// 每帧渲染入口调用：把上一帧 `prepaint` 注册的块转为本帧可读快照。
     pub fn begin_frame(&self) {
         let mut state = self.0.borrow_mut();
-        state.blocks = std::mem::take(&mut state.pending);
+        let state = &mut *state;
+        // 交换两个缓冲区，避免每帧重新分配块列表。
+        std::mem::swap(&mut state.blocks, &mut state.pending);
+        state.pending.clear();
+        state.pending_index.clear();
+        state.resolved_dirty = true;
     }
 
-    /// 在文本块的 `prepaint` 阶段登记文本内容、布局与窗口坐标。
+    /// 在文本块的 `prepaint` 阶段登记文本内容、布局与窗口坐标，返回块在当前帧的序号。
     pub fn register(
         &self,
         block_id: impl Into<SharedString>,
         text: impl Into<SharedString>,
         layout: TextLayout,
         bounds: Bounds<Pixels>,
-    ) {
+    ) -> usize {
         let id = block_id.into();
         let mut state = self.0.borrow_mut();
         let block = RegisteredBlock {
@@ -178,10 +200,15 @@ impl SelectionHandle {
             bounds,
         };
         // 滚动重绘只重复 prepaint 而不重建根视图，同块按 id 覆盖而不是追加。
-        match state.pending.iter_mut().find(|block| block.id == id) {
-            Some(existing) => *existing = block,
-            None => state.pending.push(block),
+        if let Some(&index) = state.pending_index.get(&id) {
+            state.pending[index] = block;
+            return index;
         }
+        let index = state.pending.len();
+        state.pending_index.insert(id, index);
+        state.pending.push(block);
+        state.resolved_dirty = true;
+        index
     }
 
     pub(super) fn set_viewport(&self, bounds: Bounds<Pixels>) {
@@ -194,6 +221,7 @@ impl SelectionHandle {
         state.anchor = None;
         state.focus = None;
         state.dragging = false;
+        state.resolved_dirty = true;
         changed
     }
 
@@ -248,6 +276,7 @@ impl SelectionHandle {
         state.anchor = Some(start);
         state.focus = Some(end);
         state.dragging = false;
+        state.resolved_dirty = true;
         true
     }
 
@@ -274,34 +303,27 @@ impl SelectionHandle {
         (!trimmed.is_empty()).then(|| trimmed.to_owned())
     }
 
-    /// 在文本块的 `paint` 阶段绘制本块内的选区高亮。
-    pub fn paint_highlight(
+    /// 计算本块内的选区高亮矩形；无选区或不落在本块时返回空列表。
+    ///
+    /// `index` 是 `prepaint` 登记时返回的块序号，用于直接定位块而不必每块线性查找。
+    pub fn highlight_rects(
         &self,
         block_id: &str,
+        index: usize,
         layout: &TextLayout,
-        window: &mut Window,
-        color: Rgba,
-    ) {
-        let rects = {
-            let state = self.0.borrow();
-            let blocks = state.active_blocks();
-            let Some(selection) = state.resolve_in(blocks) else {
-                return;
-            };
-            let Some(index) = blocks
-                .iter()
-                .position(|block| block.id.as_ref() == block_id)
-            else {
-                return;
-            };
-            let Some(range) = block_range(blocks, &selection, index) else {
-                return;
-            };
-            range_rects(layout, range)
+    ) -> Vec<Bounds<Pixels>> {
+        let mut state = self.0.borrow_mut();
+        let Some(selection) = state.resolve_cached() else {
+            return Vec::new();
         };
-        for rect in rects {
-            window.paint_quad(fill(rect, color));
-        }
+        let blocks = state.active_blocks();
+        let Some(index) = resolve_block_index(blocks, block_id, index) else {
+            return Vec::new();
+        };
+        let Some(range) = block_range(blocks, &selection, index) else {
+            return Vec::new();
+        };
+        range_rects(layout, range)
     }
 
     pub(super) fn mouse_down(&self, event: &MouseDownEvent) -> Vec<SelectionEvent> {
@@ -350,12 +372,14 @@ impl SelectionHandle {
                 state.focus = Some(position);
                 state.dragging = true;
             }
+            state.resolved_dirty = true;
             return vec![SelectionEvent::Focus, SelectionEvent::Changed];
         }
         let had_selection = state.anchor.is_some() || state.focus.is_some();
         state.anchor = None;
         state.focus = None;
         state.dragging = false;
+        state.resolved_dirty = true;
         if had_selection {
             vec![SelectionEvent::Changed]
         } else {
@@ -379,6 +403,7 @@ impl SelectionHandle {
             return false;
         }
         state.focus = Some(position);
+        state.resolved_dirty = true;
         true
     }
 
@@ -391,6 +416,16 @@ impl SelectionHandle {
         state.dragging = false;
         was_dragging
     }
+}
+
+fn resolve_block_index(blocks: &[RegisteredBlock], block_id: &str, index: usize) -> Option<usize> {
+    if blocks
+        .get(index)
+        .is_some_and(|block| block.id.as_ref() == block_id)
+    {
+        return Some(index);
+    }
+    blocks.iter().position(|block| block.id.as_ref() == block_id)
 }
 
 fn block_range(

@@ -3,7 +3,10 @@
 
 //! 行内富文本到 GPUI `StyledText` 的布局与高亮构造。
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ops::Range;
+use std::rc::Rc;
 
 use gpui::{
     Div, Font, FontStyle, FontWeight, HighlightStyle, Hsla, Rgba, SharedString, StrikethroughStyle,
@@ -50,6 +53,7 @@ pub(super) fn render_rich_text<'a>(
     inlines: &[Inline<'a>],
     base: InlineBase,
     fonts: &Fonts,
+    layouts: Option<&LayoutCache>,
     kind: MarkdownKind,
     font_size: f32,
     line_height: f32,
@@ -63,33 +67,86 @@ pub(super) fn render_rich_text<'a>(
         .line_height(px(line_height))
         .text_color(base.color)
         .font_weight(base.weight);
-    let layout = build_layout(theme, inlines, base, kind);
+    let layout = match layouts {
+        Some(cache) => cache.layout(theme, inlines, base, kind),
+        None => Rc::new(build_layout(theme, inlines, base, kind)),
+    };
     if layout.text.is_empty() {
         return wrapper;
     }
     if let Some((selection, block_id)) = select {
         let mut text = SelectableText::new(
             block_id,
-            layout.text,
+            layout.text.clone(),
             selection.clone(),
             theme.colors.quote_highlight_bg,
         )
-        .with_highlights(layout.highlights);
+        .with_highlights(layout.highlights.iter().cloned());
         if !layout.font_overrides.is_empty() {
-            text = text.with_font_family_overrides(layout.font_overrides);
+            text = text.with_font_family_overrides(layout.font_overrides.iter().cloned());
         }
         return wrapper.child(text);
     }
-    let mut styled =
-        StyledText::new(SharedString::from(layout.text)).with_highlights(layout.highlights);
+    let mut styled = StyledText::new(layout.text.clone())
+        .with_highlights(layout.highlights.iter().cloned());
     if !layout.font_overrides.is_empty() {
-        styled = styled.with_font_family_overrides(layout.font_overrides);
+        styled = styled.with_font_family_overrides(layout.font_overrides.iter().cloned());
     }
     wrapper.child(styled)
 }
 
-struct InlineLayout {
-    text: String,
+/// 行内布局缓存，挂在每段 Markdown 的解析缓存上，生命周期随解析结果一起释放。
+/// 键里的切片地址来自缓存语法树，保证同一地址下切片内容与生命周期不变。
+#[derive(Default)]
+pub(super) struct LayoutCache(RefCell<HashMap<LayoutKey, Rc<InlineLayout>>>);
+
+impl LayoutCache {
+    pub(super) fn new() -> Self {
+        Self::default()
+    }
+
+    fn layout<'a>(
+        &self,
+        theme: &Theme,
+        inlines: &[Inline<'a>],
+        base: InlineBase,
+        kind: MarkdownKind,
+    ) -> Rc<InlineLayout> {
+        let key = LayoutKey {
+            ptr: inlines.as_ptr() as usize,
+            len: inlines.len(),
+            base_color: u32::from(base.color),
+            base_weight: base.weight.0.to_bits(),
+            kind,
+            text_base: u32::from(theme.colors.text_base),
+            text_accent: u32::from(theme.colors.text_accent),
+            code_inline_ink: u32::from(theme.colors.code_inline_ink),
+            inline_code_bg: u32::from(theme.colors.inline_code_bg),
+        };
+        if let Some(found) = self.0.borrow().get(&key) {
+            return found.clone();
+        }
+        let layout = Rc::new(build_layout(theme, inlines, base, kind));
+        self.0.borrow_mut().insert(key, layout.clone());
+        layout
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct LayoutKey {
+    ptr: usize,
+    len: usize,
+    base_color: u32,
+    base_weight: u32,
+    kind: MarkdownKind,
+    text_base: u32,
+    text_accent: u32,
+    code_inline_ink: u32,
+    inline_code_bg: u32,
+}
+
+pub(super) struct InlineLayout {
+    text: SharedString,
     highlights: Vec<(Range<usize>, HighlightStyle)>,
     font_overrides: Vec<(Range<usize>, SharedString)>,
 }
@@ -169,7 +226,7 @@ fn build_layout<'a>(
     collect_layout(theme, inlines, style, kind, &mut builder);
     builder.flush(theme);
     InlineLayout {
-        text: builder.text,
+        text: SharedString::from(builder.text),
         highlights: builder.highlights,
         font_overrides: builder.font_overrides,
     }

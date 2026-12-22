@@ -27,7 +27,6 @@ pub(crate) mod view;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-use ::timeline::types::Snapshot;
 use gpui::{
     ClickEvent, ClipboardItem, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, Render,
     ScrollHandle, Window, prelude::*,
@@ -81,8 +80,10 @@ pub struct Screen {
     scroll: ScrollHandle,
     selection: SelectionHandle,
     focus_handle: FocusHandle,
-    /// 上一帧回答页快照，供行复用稳定键使用。
-    last_snapshot: Option<Snapshot>,
+    /// 缓存的时间线投影结果，模型未变化时跨帧复用。
+    projected: Option<timeline::ProjectedTimeline>,
+    /// 投影结果对应的模型修订号。
+    projected_revision: Option<u64>,
     fold_overrides: HashMap<String, bool>,
     open_groups: HashMap<String, bool>,
     open_rows: HashSet<String>,
@@ -112,7 +113,8 @@ impl Screen {
             scroll: ScrollHandle::new(),
             selection: SelectionHandle::new(),
             focus_handle: cx.focus_handle(),
-            last_snapshot: None,
+            projected: None,
+            projected_revision: None,
             fold_overrides: HashMap::new(),
             open_groups: HashMap::new(),
             open_rows: HashSet::new(),
@@ -389,8 +391,10 @@ impl Screen {
     }
 
     fn sync_scroll_follow(&mut self) {
-        let top = (-f32::from(self.scroll.offset().y)).max(0.);
         let max = f32::from(self.scroll.max_offset().y).max(0.);
+        // 滚动监听可能把 offset 推过底部边界，先收拢到合法范围再比较，
+        // 否则下一帧回落会被误判成用户向上滚动而脱离跟随。
+        let top = (-f32::from(self.scroll.offset().y)).max(0.).min(max);
         let moved_up = top < self.last_scroll_top - timeline::END_EPSILON;
         let shrank = max < self.last_max_scroll - timeline::END_EPSILON;
         if moved_up && !shrank {
@@ -422,9 +426,10 @@ impl Screen {
         }
     }
 
-    /// 清空回答页的折叠与展开状态，并丢弃上一帧快照。
+    /// 清空回答页的折叠与展开状态，并丢弃缓存的投影结果。
     fn reset_answer_state(&mut self) {
-        self.last_snapshot = None;
+        self.projected = None;
+        self.projected_revision = None;
         self.fold_overrides.clear();
         self.open_groups.clear();
         self.open_rows.clear();
@@ -543,7 +548,16 @@ impl Render for Screen {
         self.sync_scroll_follow();
         self.selection.begin_frame();
 
-        let projected = self::timeline::project_answer(&self.model, self.last_snapshot.as_ref());
+        let revision = self.model.revision();
+        if self.projected_revision != Some(revision) {
+            let projected = {
+                let previous = self.projected.as_ref().map(|item| &item.snapshot);
+                self::timeline::project_answer(&self.model, previous)
+            };
+            self.projected = Some(projected);
+            self.projected_revision = Some(revision);
+        }
+        let projected = self.projected.as_ref().expect("projected answer timeline");
         let now_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|elapsed| elapsed.as_millis() as i64)
@@ -566,7 +580,6 @@ impl Render for Screen {
                 });
             })
             .into_any_element();
-        self.last_snapshot = Some(projected.snapshot);
 
         let dock_view = requests::project(&self.dock);
         let dock_entity = cx.weak_entity();

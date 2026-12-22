@@ -296,7 +296,13 @@ fn parse_link<'a>(text: &'a str, start: usize, depth: usize) -> Option<(Inline<'
     };
     let label = &text[start + 1..close];
     let inner = parse_inline_depth(label, depth + 1);
-    Some((Inline::Link { text: inner, url }, end_paren + 1))
+    Some((
+        Inline::Link {
+            text: inner,
+            url: url.to_owned(),
+        },
+        end_paren + 1,
+    ))
 }
 
 fn find_link_label_end(text: &str, mut pos: usize) -> Option<usize> {
@@ -381,7 +387,7 @@ fn parse_autolink<'a>(text: &'a str, start: usize) -> Option<(Inline<'a>, usize)
         return Some((
             Inline::Link {
                 text: vec![Inline::Text(Cow::Borrowed(inner))],
-                url: inner,
+                url: inner.to_owned(),
             },
             end_offset,
         ));
@@ -391,7 +397,7 @@ fn parse_autolink<'a>(text: &'a str, start: usize) -> Option<(Inline<'a>, usize)
         return Some((
             Inline::Link {
                 text: vec![Inline::Text(Cow::Borrowed(display))],
-                url: inner,
+                url: inner.to_owned(),
             },
             end_offset,
         ));

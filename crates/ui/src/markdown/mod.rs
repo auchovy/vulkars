@@ -9,6 +9,7 @@
 
 mod ast;
 mod block;
+mod cache;
 mod inline;
 mod render;
 mod rich;
@@ -24,7 +25,7 @@ const MAX_INLINE_DEPTH: usize = 16;
 const MAX_BLOCK_DEPTH: usize = 32;
 
 /// 渲染场景，决定字号与间距的归属规则。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MarkdownKind {
     /// assistant 回答正文（`.answer-markdown`）
     Answer,
@@ -62,7 +63,7 @@ fn render_with_selection(
     kind: MarkdownKind,
     selection: Option<render::SelectionBinding>,
 ) -> AnyElement {
-    let blocks = block::parse_blocks(text);
+    let cached = cache::get(text);
     // 回答正文用 answer-ink；输入气泡继承 user-message-text 的 text-base。
     let ink = match kind {
         MarkdownKind::Answer => theme.colors.answer_ink,
@@ -75,6 +76,7 @@ fn render_with_selection(
         in_list: false,
         ul_depth: 0,
         fonts: &fonts,
+        layouts: Some(&cached.layouts),
         selection,
     };
     div()
@@ -86,6 +88,6 @@ fn render_with_selection(
         .text_size(px(theme.typography.base_size))
         .line_height(px(theme.typography.base_line_height))
         .text_color(ctx.ink)
-        .children(render::render_blocks(theme, &blocks, &ctx))
+        .children(render::render_blocks(theme, &cached.blocks, &ctx))
         .into_any_element()
 }

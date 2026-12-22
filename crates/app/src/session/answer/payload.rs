@@ -279,11 +279,6 @@ fn reasoning_row(
 ) -> AnyElement {
     let colors = ctx.theme.colors;
     let active_streaming = live && streaming;
-    let preview = if leading_thought {
-        None
-    } else {
-        labels::reasoning_preview(text, active_streaming)
-    };
     let title: &str = if leading_thought {
         if live {
             labels::STEP_FIRST_REQUEST_LIVE
@@ -293,7 +288,11 @@ fn reasoning_row(
     } else {
         labels::THINKING
     };
-    let summary = if expanded { None } else { preview };
+    let summary = if expanded || leading_thought {
+        None
+    } else {
+        labels::reasoning_preview(text, active_streaming)
+    };
     let leading = if active_streaming {
         spinner_slot(
             colors.answer_ink_secondary,
@@ -303,26 +302,28 @@ fn reasoning_row(
     } else {
         flow_icon("answer-thinking", colors.answer_ink_secondary)
     };
-    let body = capped_scroll(
-        ctx,
-        &format!("reasoning-body:{}", node.key),
-        228.0,
-        16.0,
-        colors.main_bg,
-        div()
-            .w_full()
-            .pl(px(30.))
-            .py(px(4.))
-            .min_w(px(0.))
-            .child(markdown::render_selectable(
-                ctx.theme,
-                text,
-                MarkdownKind::Answer,
-                ctx.selection,
-                format!("{}:", node.key),
-            )),
-    )
-    .into_any_element();
+    let children = expanded.then(|| {
+        capped_scroll(
+            ctx,
+            &format!("reasoning-body:{}", node.key),
+            228.0,
+            16.0,
+            colors.main_bg,
+            div()
+                .w_full()
+                .pl(px(30.))
+                .py(px(4.))
+                .min_w(px(0.))
+                .child(markdown::render_selectable(
+                    ctx.theme,
+                    text,
+                    MarkdownKind::Answer,
+                    ctx.selection,
+                    format!("{}:", node.key),
+                )),
+        )
+        .into_any_element()
+    });
     fold::disclosure_row(
         ctx,
         Disclosure {
@@ -334,7 +335,7 @@ fn reasoning_row(
             expanded,
             leading,
             on_toggle: ctx.toggle_row(&node.key),
-            children: Some(body),
+            children,
         },
     )
     .into_any_element()
@@ -363,14 +364,6 @@ fn tool_row(ctx: &Ctx, node: &TimelineNode, tool: &ToolPart, expanded: bool) -> 
             format!("调用 {}", tool::tool_label(&tool.name))
         }
     };
-    let input_text = match tool.state.input_view() {
-        ToolInput::Text(input) => input.to_string(),
-        ToolInput::Object(input) => serde_json::to_string_pretty(input).unwrap_or_default(),
-    };
-    let output_text = tool::tool_output(tool)
-        .or_else(|| tool::tool_error(tool))
-        .unwrap_or_default();
-    let memory_items = memory::memory_items(tool);
     let memory_row = tool::tool_activity(tool) == timeline::types::ProcessActivity::Memory;
     let summary = if failed {
         tool::tool_error(tool)
@@ -387,7 +380,6 @@ fn tool_row(ctx: &Ctx, node: &TimelineNode, tool: &ToolPart, expanded: bool) -> 
     } else {
         tool::tool_description(tool)
     };
-    let images = tool::tool_images(tool);
     let leading = if running {
         let state = if matches!(tool.state, ToolState::Streaming { .. }) {
             SpinnerState::Loading
@@ -402,6 +394,41 @@ fn tool_row(ctx: &Ctx, node: &TimelineNode, tool: &ToolPart, expanded: bool) -> 
     } else {
         flow_icon(icon_name, colors.answer_ink_secondary)
     };
+    // 折叠时完全跳过 JSON 格式化、输出预处理与图片/卡片元素构造。
+    let children = expanded.then(|| tool_body(ctx, node, tool, failed, memory_row, colors));
+    fold::disclosure_row(
+        ctx,
+        Disclosure {
+            id: node.key.clone(),
+            title,
+            title_color: if failed { Some(colors.danger) } else { None },
+            summary,
+            summary_danger: failed,
+            expanded,
+            leading,
+            on_toggle: ctx.toggle_row(&node.key),
+            children,
+        },
+    )
+    .into_any_element()
+}
+
+fn tool_body(
+    ctx: &Ctx,
+    node: &TimelineNode,
+    tool: &ToolPart,
+    failed: bool,
+    memory_row: bool,
+    colors: Colors,
+) -> AnyElement {
+    let input_text = match tool.state.input_view() {
+        ToolInput::Text(input) => input.to_string(),
+        ToolInput::Object(input) => serde_json::to_string_pretty(input).unwrap_or_default(),
+    };
+    let output_text = tool::tool_output(tool)
+        .or_else(|| tool::tool_error(tool))
+        .unwrap_or_default();
+    let images = tool::tool_images(tool);
     let mut body_children: Vec<AnyElement> = Vec::new();
     if !images.is_empty() {
         let nodes: Vec<AnyElement> = images
@@ -420,33 +447,19 @@ fn tool_row(ctx: &Ctx, node: &TimelineNode, tool: &ToolPart, expanded: bool) -> 
         );
     }
     if !failed && memory_row {
+        let memory_items = memory::memory_items(tool);
         body_children.push(memory::memory_card(ctx, &memory_items, &node.key).into_any_element());
     }
     if failed || (images.is_empty() && !memory_row) {
         body_children.push(io_card(ctx, &node.key, &input_text, &output_text, failed));
     }
-    let body = div()
+    div()
         .flex()
         .flex_col()
         .gap(px(4.))
         .min_w(px(0.))
         .children(body_children)
-        .into_any_element();
-    fold::disclosure_row(
-        ctx,
-        Disclosure {
-            id: node.key.clone(),
-            title,
-            title_color: if failed { Some(colors.danger) } else { None },
-            summary,
-            summary_danger: failed,
-            expanded,
-            leading,
-            on_toggle: ctx.toggle_row(&node.key),
-            children: Some(body),
-        },
-    )
-    .into_any_element()
+        .into_any_element()
 }
 
 fn tool_image_placeholder(colors: Colors) -> AnyElement {
@@ -704,7 +717,8 @@ fn notice_row(
                 expanded,
                 leading: flow_icon(icon, colors.answer_ink_secondary),
                 on_toggle: ctx.toggle_row(&node.key),
-                children: Some(memory::memory_card(ctx, &settled, &node.key).into_any_element()),
+                children: expanded
+                    .then(|| memory::memory_card(ctx, &settled, &node.key).into_any_element()),
             },
         )
         .into_any_element();
@@ -723,17 +737,19 @@ fn notice_row(
             .into_any_element();
     }
     let detail = detail.unwrap_or_default();
-    let body = div()
-        .pl(px(30.))
-        .py(px(4.))
-        .child(markdown::render_selectable(
-            ctx.theme,
-            detail,
-            MarkdownKind::Answer,
-            ctx.selection,
-            format!("{}:detail", node.key),
-        ))
-        .into_any_element();
+    let children = expanded.then(|| {
+        div()
+            .pl(px(30.))
+            .py(px(4.))
+            .child(markdown::render_selectable(
+                ctx.theme,
+                detail,
+                MarkdownKind::Answer,
+                ctx.selection,
+                format!("{}:detail", node.key),
+            ))
+            .into_any_element()
+    });
     fold::disclosure_row(
         ctx,
         Disclosure {
@@ -745,7 +761,7 @@ fn notice_row(
             expanded,
             leading: flow_icon(icon, colors.answer_ink_secondary),
             on_toggle: ctx.toggle_row(&node.key),
-            children: Some(body),
+            children,
         },
     )
     .into_any_element()
@@ -780,16 +796,33 @@ fn wake_notice_row(
         WakeSource::Shell => "answer-console",
         WakeSource::Subagent => "answer-subagent",
     };
-    let mut body = div()
-        .flex()
-        .flex_col()
-        .gap(px(8.))
-        .pl(px(24.))
-        .mt(px(4.))
-        .pt(px(8.))
-        .min_w(px(0.))
-        .child(hairline(colors.border_muted));
-    if let Some(command) = wake.command.as_deref() {
+    let children = expanded.then(|| {
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .pl(px(24.))
+            .mt(px(4.))
+            .pt(px(8.))
+            .min_w(px(0.))
+            .child(hairline(colors.border_muted));
+        if let Some(command) = wake.command.as_deref() {
+            body = body.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .line_height(px(20.))
+                            .text_color(colors.answer_ink_tertiary)
+                            .child(labels::IO_INPUT),
+                    )
+                    .child(pre_text(command, colors.answer_ink_secondary)),
+            );
+            body = body.child(hairline(colors.border_muted));
+        }
         body = body.child(
             div()
                 .flex()
@@ -800,33 +833,19 @@ fn wake_notice_row(
                         .text_size(px(11.))
                         .line_height(px(20.))
                         .text_color(colors.answer_ink_tertiary)
-                        .child(labels::IO_INPUT),
+                        .child(labels::IO_OUTPUT),
                 )
-                .child(pre_text(command, colors.answer_ink_secondary)),
+                .child(pre_text(
+                    &wake.output,
+                    if failed {
+                        colors.danger
+                    } else {
+                        colors.answer_ink_secondary
+                    },
+                )),
         );
-        body = body.child(hairline(colors.border_muted));
-    }
-    body = body.child(
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(4.))
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .line_height(px(20.))
-                    .text_color(colors.answer_ink_tertiary)
-                    .child(labels::IO_OUTPUT),
-            )
-            .child(pre_text(
-                &wake.output,
-                if failed {
-                    colors.danger
-                } else {
-                    colors.answer_ink_secondary
-                },
-            )),
-    );
+        body.into_any_element()
+    });
     let disclosure = fold::disclosure_row(
         ctx,
         Disclosure {
@@ -838,7 +857,7 @@ fn wake_notice_row(
             expanded,
             leading: flow_icon(icon, colors.answer_ink_secondary),
             on_toggle: ctx.toggle_row(node_key),
-            children: Some(body.into_any_element()),
+            children,
         },
     );
     div()
@@ -884,36 +903,38 @@ fn context_row(
                 .join(labels::STEP_COMMA),
         )
     };
-    let mut entries: Vec<AnyElement> = Vec::new();
-    for source in sources {
-        let (label, icon) = describe(&source.key);
-        if let Some(items) = source.items.as_ref().filter(|items| !items.is_empty()) {
-            for (index, item) in items.iter().enumerate() {
-                let key = format!("{}:context:{}:{}", node.key, source.key, index);
+    let children = expanded.then(|| {
+        let mut entries: Vec<AnyElement> = Vec::new();
+        for source in sources {
+            let (label, icon) = describe(&source.key);
+            if let Some(items) = source.items.as_ref().filter(|items| !items.is_empty()) {
+                for (index, item) in items.iter().enumerate() {
+                    let key = format!("{}:context:{}:{}", node.key, source.key, index);
+                    entries.push(context_entry(
+                        ctx,
+                        &key,
+                        &item.name,
+                        icon,
+                        item.chars,
+                        item.text.as_deref(),
+                    ));
+                }
+            } else {
+                let key = format!("{}:context:{}", node.key, source.key);
                 entries.push(context_entry(
                     ctx,
                     &key,
-                    &item.name,
+                    &label,
                     icon,
-                    item.chars,
-                    item.text.as_deref(),
+                    source.chars,
+                    source.text.as_deref(),
                 ));
             }
-        } else {
-            let key = format!("{}:context:{}", node.key, source.key);
-            entries.push(context_entry(
-                ctx,
-                &key,
-                &label,
-                icon,
-                source.chars,
-                source.text.as_deref(),
-            ));
         }
-    }
-    let body = tree(entries, 16.0, colors.answer_guide)
-        .py(px(4.))
-        .into_any_element();
+        tree(entries, 16.0, colors.answer_guide)
+            .py(px(4.))
+            .into_any_element()
+    });
     fold::disclosure_row(
         ctx,
         Disclosure {
@@ -925,7 +946,7 @@ fn context_row(
             expanded,
             leading: flow_icon("answer-context", colors.answer_ink_secondary),
             on_toggle: ctx.toggle_row(&node.key),
-            children: Some(body),
+            children,
         },
     )
     .into_any_element()
@@ -952,25 +973,27 @@ fn context_entry(
     match text {
         Some(text) => {
             let open = ctx.open_rows.contains(key);
-            let body = if labels::has_markdown_syntax(text) {
-                div()
-                    .pl(px(30.))
-                    .py(px(4.))
-                    .child(markdown::render_selectable(
-                        ctx.theme,
-                        text,
-                        MarkdownKind::Answer,
-                        ctx.selection,
-                        format!("{key}:text"),
-                    ))
-                    .into_any_element()
-            } else {
-                div()
-                    .pl(px(30.))
-                    .py(px(4.))
-                    .child(pre_text(text, colors.answer_ink_secondary))
-                    .into_any_element()
-            };
+            let children = open.then(|| {
+                if labels::has_markdown_syntax(text) {
+                    div()
+                        .pl(px(30.))
+                        .py(px(4.))
+                        .child(markdown::render_selectable(
+                            ctx.theme,
+                            text,
+                            MarkdownKind::Answer,
+                            ctx.selection,
+                            format!("{key}:text"),
+                        ))
+                        .into_any_element()
+                } else {
+                    div()
+                        .pl(px(30.))
+                        .py(px(4.))
+                        .child(pre_text(text, colors.answer_ink_secondary))
+                        .into_any_element()
+                }
+            });
             fold::disclosure_row(
                 ctx,
                 Disclosure {
@@ -982,7 +1005,7 @@ fn context_entry(
                     expanded: open,
                     leading: flow_icon(icon, colors.answer_ink_secondary),
                     on_toggle: ctx.toggle_row(key),
-                    children: Some(body),
+                    children,
                 },
             )
             .into_any_element()

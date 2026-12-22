@@ -613,12 +613,14 @@ fn repeat_row(
         None => count,
     };
     let state = repeat_state(members, ctx);
-    let children: Vec<AnyElement> = members
-        .iter()
-        .filter_map(|member| ctx.snapshot.nodes.get(member))
-        .map(|node| payload::node_row(ctx, node, live, false, false))
-        .collect();
-    let body = tree(children, 20.0, colors.answer_guide).into_any_element();
+    let children = expanded.then(|| {
+        let children: Vec<AnyElement> = members
+            .iter()
+            .filter_map(|member| ctx.snapshot.nodes.get(member))
+            .map(|node| payload::node_row(ctx, node, live, false, false))
+            .collect();
+        tree(children, 20.0, colors.answer_guide).into_any_element()
+    });
     disclosure_row(
         ctx,
         Disclosure {
@@ -630,7 +632,7 @@ fn repeat_row(
             expanded,
             leading,
             on_toggle: ctx.toggle_row(key),
-            children: Some(body),
+            children,
         },
     )
     .into_any_element()
