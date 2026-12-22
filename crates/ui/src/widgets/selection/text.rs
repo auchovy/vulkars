@@ -21,6 +21,7 @@ pub struct SelectableText {
     highlight: Rgba,
     rounded_backgrounds: Vec<(Range<usize>, Rgba)>,
     rounded_radius: Pixels,
+    rounded_padding: Pixels,
 }
 
 impl SelectableText {
@@ -38,6 +39,7 @@ impl SelectableText {
             highlight,
             rounded_backgrounds: Vec::new(),
             rounded_radius: px(0.),
+            rounded_padding: px(0.),
         }
     }
 
@@ -51,6 +53,7 @@ impl SelectableText {
             highlight: Rgba::default(),
             rounded_backgrounds: Vec::new(),
             rounded_radius: px(0.),
+            rounded_padding: px(0.),
         }
     }
 
@@ -75,12 +78,14 @@ impl SelectableText {
         ranges: impl IntoIterator<Item = Range<usize>>,
         background: Rgba,
         radius: Pixels,
+        padding: Pixels,
     ) -> Self {
         self.rounded_backgrounds = ranges
             .into_iter()
             .map(|range| (range, background))
             .collect();
         self.rounded_radius = radius;
+        self.rounded_padding = padding;
         self
     }
 }
@@ -161,6 +166,7 @@ impl Element for SelectableText {
         let _ = layout.paint_background(window, cx);
         for (range, background) in &self.rounded_backgrounds {
             for rect in range_rects(&layout, range.clone()) {
+                let rect = rect.dilate(self.rounded_padding);
                 window.paint_quad(
                     fill(rect, *background).corner_radii(Corners::all(self.rounded_radius)),
                 );

@@ -20,6 +20,8 @@ use theme::Theme;
 
 /// 行内代码背景的圆角半径。
 const INLINE_CODE_RADIUS: Pixels = px(4.);
+/// 行内代码背景相对文字向外扩出的间距。
+const INLINE_CODE_PADDING: Pixels = px(1.);
 
 pub(super) struct Fonts {
     pub(super) sans: Font,
@@ -90,6 +92,7 @@ pub(super) fn render_rich_text<'a>(
         layout.code_ranges.iter().cloned(),
         theme.colors.inline_code_bg,
         INLINE_CODE_RADIUS,
+        INLINE_CODE_PADDING,
     );
     if !layout.font_overrides.is_empty() {
         text = text.with_font_family_overrides(layout.font_overrides.iter().cloned());
