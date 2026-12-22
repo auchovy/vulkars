@@ -9,6 +9,7 @@ license.workspace = true
 
 [dependencies]
 protocol.workspace = true
+ai.workspace = true
 archive.workspace = true
 vkx.workspace = true
 serde.workspace = true

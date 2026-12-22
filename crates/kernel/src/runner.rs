@@ -27,7 +27,6 @@ use crate::error::{KernelError, ProviderFailureKind};
 use crate::ids;
 use crate::model::{ModelRequest, ModelStreamEvent, ResolvedModel, RetryDecision, RetryPolicy};
 use crate::permission::{PermissionBroker, PermissionResolution};
-use crate::provider::ModelProvider;
 use crate::session::Session;
 use crate::step_title::parse_step_title;
 use crate::store::SessionStore;
@@ -44,7 +43,6 @@ pub(crate) struct Run {
     pub(crate) info: ConfigInfo,
     pub(crate) agent: AgentInfo,
     pub(crate) resolution: ResolvedModel,
-    pub(crate) provider: Arc<dyn ModelProvider>,
     pub(crate) store: Arc<dyn SessionStore>,
     pub(crate) bus: EventBus,
     pub(crate) permissions: Arc<PermissionBroker>,
@@ -176,7 +174,7 @@ async fn run_step(run: &mut Run) -> Result<StepOutcome, KernelError> {
     let mut model_elapsed = 0u64;
     let (parts, calls, usage, step_title) = loop {
         let request = build_request(run);
-        let stream = run.provider.stream(request);
+        let stream = run.resolution.stream(request);
         let stream_started = now_millis().max(0) as u64;
         let outcome = stream_step(run, &assistant_message_id, stream).await?;
         model_elapsed = model_elapsed
@@ -193,13 +191,7 @@ async fn run_step(run: &mut Run) -> Result<StepOutcome, KernelError> {
                 calls,
                 step_title,
             } => {
-                persist_partial_attempt(
-                    run,
-                    &assistant_message_id,
-                    parts,
-                    calls,
-                    step_title,
-                )?;
+                persist_partial_attempt(run, &assistant_message_id, parts, calls, step_title)?;
                 step_interrupted(run, &session_id, &assistant_message_id)?;
                 return Ok(StepOutcome::Interrupted);
             }
@@ -216,13 +208,7 @@ async fn run_step(run: &mut Run) -> Result<StepOutcome, KernelError> {
                 error,
                 step_title,
             } => {
-                persist_partial_attempt(
-                    run,
-                    &assistant_message_id,
-                    parts,
-                    calls,
-                    step_title,
-                )?;
+                persist_partial_attempt(run, &assistant_message_id, parts, calls, step_title)?;
                 let failure = session_error(&error);
                 emit(
                     run,
@@ -433,7 +419,7 @@ struct StreamState<'a> {
 async fn stream_step(
     run: &Run,
     assistant_message_id: &MessageId,
-    mut stream: crate::provider::ProviderStream<'_>,
+    mut stream: ai::ProviderStream<'_>,
 ) -> Result<StreamOutcome, KernelError> {
     let mut state = StreamState {
         run,
@@ -462,17 +448,18 @@ async fn stream_step(
         };
         match next {
             Some(Ok(event)) => state.apply(event)?,
-            Some(Err(error)) => {
+            Some(Err(provider_failure)) => {
                 if !state.emitted {
-                    if let KernelError::Provider(failure) = &error {
-                        if let Some(decision) = policy.decide(failure) {
-                            if decision.retry {
-                                return Ok(StreamOutcome::Retry { decision, error });
-                            }
+                    if let Some(decision) = policy.decide(&provider_failure) {
+                        if decision.retry {
+                            return Ok(StreamOutcome::Retry {
+                                decision,
+                                error: KernelError::Provider(provider_failure),
+                            });
                         }
                     }
                 }
-                failure = Some(error);
+                failure = Some(KernelError::Provider(provider_failure));
                 break;
             }
             None => break,
@@ -846,7 +833,10 @@ fn attachment_parts(files: &[serde_json::Value]) -> Vec<ContentPart> {
             if uri.is_empty() {
                 return None;
             }
-            let mime = file.get("mime").and_then(|value| value.as_str()).unwrap_or("");
+            let mime = file
+                .get("mime")
+                .and_then(|value| value.as_str())
+                .unwrap_or("");
             let name = file.get("name").and_then(|value| value.as_str());
             Some(ContentPart::File {
                 uri: uri.to_owned(),
@@ -898,11 +888,7 @@ fn step_metadata(
 }
 
 /// 记录一次完成的模型步骤：累计 token 与耗时统计并持久化到会话行。
-fn record_step_usage(
-    run: &mut Run,
-    usage: TokenUsage,
-    elapsed_ms: u64,
-) -> Result<(), KernelError> {
+fn record_step_usage(run: &mut Run, usage: TokenUsage, elapsed_ms: u64) -> Result<(), KernelError> {
     run.session.tokens_mut().accumulate(&usage);
     let stats = run.session.stats_mut();
     stats.steps = stats.steps.saturating_add(1);

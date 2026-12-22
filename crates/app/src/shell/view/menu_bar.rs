@@ -14,6 +14,7 @@ use gpui::{
 };
 
 use theme::Theme;
+use ui::widgets;
 
 /// 菜单栏中的可点击菜单项。
 pub struct MenuItemView {
@@ -163,24 +164,14 @@ where
         })
         .collect::<Vec<_>>();
 
-    div()
-        .id("menu-panel")
+    widgets::floating(theme, "menu-panel")
         .flex()
         .flex_col()
         .p(theme.layout.menu_padding)
         .min_w(theme.layout.menu_min_width)
         .max_w(theme.layout.menu_max_width)
-        .rounded(theme.layout.menu_radius)
-        .border_1()
         .border_color(theme.colors.menu_border)
-        .bg(theme.colors.menu_bg)
-        .shadow(theme.menu_shadow())
-        // 挡住标题栏的 Drag 命中区，面板覆盖到标题栏的部分不能被当成拖窗。
-        .occlude()
         .on_mouse_down_out(on_out)
-        // 面板自身的鼠标按下不向标题栏传播，避免打开菜单时拖窗。
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
         .children(rows)
 }
 
@@ -207,8 +198,6 @@ fn item_row(
         } else {
             theme.colors.text_base
         })
-        // 菜单行点击先于面板处理并阻止传播，不触发拖窗或底层监听。
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(item.label)
         .when_some(item.shortcut.as_ref(), |el, label| {
             el.child(

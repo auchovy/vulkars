@@ -10,9 +10,7 @@ use gpui::{App, Context, FocusHandle, IntoElement, KeyDownEvent, Render, Window}
 use crate::providers::view::models::{ModelAction, ModelListView, ModelRowView};
 use theme::Theme;
 
-use super::catalog::{
-    ModelInfo, ModelKey, demo_models, is_free_model, latest_models, unique_models,
-};
+use super::catalog::{ModelInfo, ModelKey, is_free_model, latest_models, unique_models};
 
 pub const RECENT_LIMIT: usize = 5;
 
@@ -245,10 +243,6 @@ impl ModelList {
             search_focus: cx.focus_handle(),
             now_ms: now_millis(),
         }
-    }
-
-    pub fn demo(cx: &mut Context<Self>) -> Self {
-        Self::new(cx, demo_models())
     }
 
     pub fn selected(&self) -> Option<&ModelKey> {

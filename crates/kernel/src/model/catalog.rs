@@ -57,8 +57,8 @@ impl ModelCatalog {
                     merge_headers(&provider.overlays.headers, &model.overlays.headers);
                 merged.overlays.body = merge_overlay(&provider.overlays.body, &model.overlays.body);
 
-                // OpenCode Go 不提供免费档：零成本模型不可被选择器、默认值或解析器触达。
-                if provider.id.as_str() == "opencode-go"
+                // 该提供商不提供的模型类型不可被选择器、默认值或解析器触达。
+                if ai::providers::filters_zero_cost_models(provider.id.as_str())
                     && !merged.cost.iter().any(|cost| cost.input > 0.0)
                 {
                     continue;

@@ -56,8 +56,7 @@ pub fn render(
     scroll: &ScrollHandle,
     on_pick: impl Fn(&str, &ClickEvent, &mut Window, &mut App) + Clone + 'static,
 ) -> Option<AnyElement> {
-    let mut panel = widgets::surface(theme)
-        .id("composer-suggestions")
+    let mut panel = widgets::floating(theme, "composer-suggestions")
         .w_full()
         .p(px(PANEL_PADDING))
         .flex()

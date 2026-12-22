@@ -9,7 +9,8 @@ use protocol::provider::ProviderModelsEntry;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::error::KernelError;
+use crate::error::ProviderModelsError;
+use crate::select::Vendor;
 
 const TIMEOUT: Duration = Duration::from_secs(8);
 
@@ -19,12 +20,21 @@ const ENDPOINT_MESSAGE: &str = "This endpoint did not return a model list. Check
 const CONNECTION_MESSAGE: &str =
     "Could not connect to this endpoint. Check the URL and that the server is reachable.";
 
-/// 探测 `GET {baseURL}/models`；坏条目丢弃，整体失败带稳定 `kind`。
-pub(crate) async fn list(
+/// 探测 OpenAI 兼容端点的 `GET {baseURL}/models`；坏条目丢弃，整体失败带稳定 `kind`。
+pub async fn list_models(
     base_url: &str,
     api_key: Option<&str>,
-) -> Result<Vec<ProviderModelsEntry>, KernelError> {
+) -> Result<Vec<ProviderModelsEntry>, ProviderModelsError> {
     let url = format!("{}/models", base_url.trim_end_matches('/'));
+    list_at(&url, api_key, Vendor::OpenAi).await
+}
+
+/// 探测指定协议族的模型列表地址。
+pub(crate) async fn list_at(
+    url: &str,
+    api_key: Option<&str>,
+    vendor: Vendor,
+) -> Result<Vec<ProviderModelsEntry>, ProviderModelsError> {
     let client = reqwest::Client::builder()
         .timeout(TIMEOUT)
         .build()
@@ -34,9 +44,19 @@ pub(crate) async fn list(
                 "provider.models",
             )
         })?;
-    let mut request = client.get(&url);
-    if let Some(key) = api_key.filter(|key| !key.is_empty()) {
-        request = request.bearer_auth(key);
+    let mut request = client.get(url);
+    match vendor {
+        Vendor::OpenAi => {
+            if let Some(key) = api_key.filter(|key| !key.is_empty()) {
+                request = request.bearer_auth(key);
+            }
+        }
+        Vendor::Anthropic => {
+            request = request.header("anthropic-version", crate::anthropic::ANTHROPIC_VERSION);
+            if let Some(key) = api_key.filter(|key| !key.is_empty()) {
+                request = request.header("x-api-key", key);
+            }
+        }
     }
     let response = request.send().await.map_err(map_transport_error)?;
     let status = response.status();
@@ -61,15 +81,15 @@ pub(crate) async fn list(
         .ok_or_else(|| failure(ENDPOINT_MESSAGE, "provider.models.address"))?)
 }
 
-fn map_transport_error(error: reqwest::Error) -> KernelError {
+fn map_transport_error(error: reqwest::Error) -> ProviderModelsError {
     if error.is_timeout() {
         return failure(TIMEOUT_MESSAGE, "provider.models.timeout");
     }
     failure(CONNECTION_MESSAGE, "provider.models.connection")
 }
 
-fn failure(message: impl Into<String>, kind: &str) -> KernelError {
-    KernelError::ProviderModels {
+fn failure(message: impl Into<String>, kind: &str) -> ProviderModelsError {
+    ProviderModelsError {
         message: message.into(),
         kind: kind.to_owned(),
     }
@@ -84,7 +104,7 @@ fn parse_entries(value: &Value) -> Option<Vec<ProviderModelsEntry>> {
 #[derive(Deserialize)]
 struct RawEntry {
     id: String,
-    #[serde(default)]
+    #[serde(default, alias = "display_name")]
     name: Option<String>,
 }
 

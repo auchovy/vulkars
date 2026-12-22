@@ -6,8 +6,6 @@
 //! 视觉外壳、导航、搜索与分页容器位于 [`crate::settings::view`]；设置页以弹窗叠加在
 //! 根视图上，由 `root.rs` 负责开合与关闭后的路由恢复。
 
-use std::collections::BTreeSet;
-
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, Render,
     Stateful, Subscription, Window, div, prelude::*, px,
@@ -25,7 +23,7 @@ use crate::settings::view::sidebar::Section as UiSection;
 
 use super::model::{MemorySettings, Settings};
 use super::pages;
-use super::pages::providers::state::{self, ProvidersPage};
+use super::pages::providers::state::ProvidersPage;
 use super::search::{
     SettingsSearchCategory, SettingsSearchItem, group_results, rank, settings_search_index,
 };
@@ -464,7 +462,7 @@ impl Screen {
             None => page_view,
         };
 
-        crate::settings::view::search::render_content_scroll(page_view).into_any_element()
+        crate::settings::view::search::render_content_scroll(theme, page_view).into_any_element()
     }
 
     fn search_results(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -497,7 +495,7 @@ impl Screen {
             }
         }
 
-        crate::settings::view::search::render_results_scroll(children).into_any_element()
+        crate::settings::view::search::render_results_scroll(theme, children).into_any_element()
     }
 }
 
@@ -530,21 +528,11 @@ impl Render for Screen {
                 cx.notify();
             });
         };
-        let mut provider_ids: BTreeSet<String> = self
-            .providers
-            .iter()
-            .map(|provider| provider.id.to_string())
-            .collect();
-        provider_ids.extend(state::custom_ids(self));
-        let provider_count = provider_ids.len();
-        let model_count = self.models.len();
         let content = self.content(&theme, cx);
         let dialog = crate::settings::view::dialog::render(
             &theme,
             section,
             &search,
-            provider_count,
-            model_count,
             content,
             on_select,
             on_search_key,

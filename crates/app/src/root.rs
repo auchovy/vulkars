@@ -2025,7 +2025,7 @@ impl Render for VulkarsApp {
                 app.handle_resize(ResizeTarget::SidePanel, event, cx);
             });
         };
-        let handles_enabled = self.connect_dialog.is_none();
+        let handles_enabled = self.connect_dialog.is_none() && !settings_open;
         let sidebar_width = self.layout.sidebar.width;
         let sidebar_dragging = dragging == Some(ResizeTarget::Sidebar);
         let sidebar_target = if sidebar_visible { sidebar_width } else { 0. };

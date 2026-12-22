@@ -21,7 +21,7 @@ use crate::bus::EventBus;
 use crate::credential::CredentialService;
 use crate::error::{KernelError, ProviderFailure};
 use crate::model::{ModelCatalog, ModelResolver, ResolvedModel, stream_text};
-use crate::provider::{ModelProvider, ProviderCatalog, ProviderRegistry};
+use crate::provider::ProviderCatalog;
 use crate::session::Session;
 use crate::store::SessionStore;
 
@@ -96,7 +96,6 @@ pub(crate) struct CompactionDeps {
     pub(crate) providers: ProviderCatalog,
     pub(crate) models: ModelCatalog,
     pub(crate) credentials: CredentialService,
-    pub(crate) registry: ProviderRegistry,
     pub(crate) home: Option<PathBuf>,
 }
 
@@ -192,11 +191,7 @@ pub(crate) async fn compact(
         split.previous.as_deref(),
         transcript_budget(&resolved.selected.limit),
     );
-    let provider = deps
-        .registry
-        .get(&resolved.selected.provider_id)
-        .unwrap_or_else(|| crate::provider::adapter(resolved.vendor));
-    let summary = match summarize(provider.as_ref(), &resolved, &transcript).await {
+    let summary = match summarize(&resolved, &transcript).await {
         Ok(summary) => summary,
         Err(error) => {
             record_failure(&deps, session_id, reason.as_str(), &error.to_string());
@@ -350,18 +345,14 @@ fn record_failure(deps: &CompactionDeps, session_id: &SessionId, reason: &str, m
     );
 }
 
-async fn summarize(
-    provider: &dyn ModelProvider,
-    resolved: &ResolvedModel,
-    transcript: &str,
-) -> Result<String, KernelError> {
+async fn summarize(resolved: &ResolvedModel, transcript: &str) -> Result<String, KernelError> {
     let mut messages = vec![user_message(build_prompt(transcript))];
-    let reply = request_summary(provider, resolved, messages.clone()).await?;
+    let reply = request_summary(resolved, messages.clone()).await?;
     if summary_filled(&reply) {
         return Ok(reply);
     }
     messages.push(user_message(NUDGE.to_owned()));
-    let retry = request_summary(provider, resolved, messages).await?;
+    let retry = request_summary(resolved, messages).await?;
     if summary_filled(&retry) {
         return Ok(retry);
     }
@@ -371,7 +362,6 @@ async fn summarize(
 }
 
 async fn request_summary(
-    provider: &dyn ModelProvider,
     resolved: &ResolvedModel,
     messages: Vec<Message>,
 ) -> Result<String, KernelError> {
@@ -380,7 +370,7 @@ async fn request_summary(
         messages,
         Vec::new(),
     );
-    stream_text(provider, request).await
+    stream_text(resolved, request).await
 }
 
 fn summary_filled(text: &str) -> bool {

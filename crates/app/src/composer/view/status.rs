@@ -11,9 +11,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{
-    Anchor, AnchoredPositionMode, AnyElement, App, Bounds, ClickEvent, Div, MouseButton,
-    MouseDownEvent, Pixels, Point, Window, anchored, canvas, deferred, div, point, prelude::*,
-    px, relative,
+    Anchor, AnchoredPositionMode, AnyElement, App, Bounds, ClickEvent, Div, MouseDownEvent, Pixels,
+    Point, Window, anchored, canvas, deferred, div, point, prelude::*, px, relative,
 };
 
 use protocol::model::TokenUsage;
@@ -21,9 +20,7 @@ use theme::Theme;
 use ui::icons::Icon;
 use ui::widgets;
 
-use crate::composer::model::{
-    ComposerStatusView, ContextStatusView, StatusPromptChars,
-};
+use crate::composer::model::{ComposerStatusView, ContextStatusView, StatusPromptChars};
 
 /// 当前展开的状态弹层。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,12 +115,14 @@ pub fn render(
     if stats_visible(status) {
         let label = stats_label(status);
         let panel = (open == Some(StatusPanel::Stats))
-            .then(|| status_panel(stats_card(theme, status), on_dismiss.clone()));
+            .then(|| status_panel(theme, stats_card(theme, status), on_dismiss.clone()));
         row = row.child(status_entry(
             theme,
             "composer-status-stats",
             StatusPanel::Stats,
-            Icon::Gauge.view(14., theme.colors.text_muted).into_any_element(),
+            Icon::Gauge
+                .view(14., theme.colors.text_muted)
+                .into_any_element(),
             label,
             open == Some(StatusPanel::Stats),
             panel,
@@ -137,7 +136,7 @@ pub fn render(
     if usage_visible(status) {
         let label = usage_label(status);
         let panel = (open == Some(StatusPanel::Usage))
-            .then(|| status_panel(usage_card(theme, status), on_dismiss.clone()));
+            .then(|| status_panel(theme, usage_card(theme, status), on_dismiss.clone()));
         row = row.child(status_entry(
             theme,
             "composer-status-usage",
@@ -165,7 +164,7 @@ pub fn render(
         )
         .into_any_element();
         let panel = (open == Some(StatusPanel::Context))
-            .then(|| status_panel(context_card(theme, context), on_dismiss.clone()));
+            .then(|| status_panel(theme, context_card(theme, context), on_dismiss.clone()));
         row = row.child(status_entry(
             theme,
             "composer-status-context",
@@ -249,25 +248,18 @@ fn status_entry(
 
 /// 让卡片自身拦截鼠标并吞掉卡片内的按下，避免穿透编辑器抢焦点。
 fn status_panel(
+    theme: &Theme,
     content: AnyElement,
     on_dismiss: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
-    div()
-        .id("composer-status-card")
-        .occlude()
+    widgets::floating(theme, "composer-status-card")
         .on_mouse_down_out(move |event, window, cx| on_dismiss(event, window, cx))
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
         .child(content)
         .into_any_element()
 }
 
-fn card(theme: &Theme) -> Div {
-    widgets::surface(theme)
-        .w(px(248.))
-        .p(px(4.))
-        .flex()
-        .flex_col()
+fn card() -> Div {
+    div().w(px(248.)).p(px(4.)).flex().flex_col()
 }
 
 fn card_head(theme: &Theme, title: &str, value: String) -> Div {
@@ -331,9 +323,8 @@ fn stats_label(status: &ComposerStatusView) -> String {
 }
 
 fn stats_rate(stats: &protocol::session::SessionStats) -> Option<f64> {
-    (stats.model_time > 0 && stats.output_tokens > 0).then(|| {
-        stats.output_tokens as f64 / stats.model_time as f64 * 1000.0
-    })
+    (stats.model_time > 0 && stats.output_tokens > 0)
+        .then(|| stats.output_tokens as f64 / stats.model_time as f64 * 1000.0)
 }
 
 fn stats_card(theme: &Theme, status: &ComposerStatusView) -> AnyElement {
@@ -342,7 +333,7 @@ fn stats_card(theme: &Theme, status: &ComposerStatusView) -> AnyElement {
         .map(format_number)
         .map(|rate| format!("{rate} tok/s"))
         .unwrap_or_else(|| "—".to_owned());
-    card(theme)
+    card()
         .child(card_head(
             theme,
             "会话统计",
@@ -383,7 +374,7 @@ fn usage_card(theme: &Theme, status: &ComposerStatusView) -> AnyElement {
     let tokens = &status.tokens;
     let total = tokens.total();
     let cache_hit = cache_hit_percent(tokens);
-    let mut body = card(theme)
+    let mut body = card()
         .child(card_head(
             theme,
             "Token 用量",
@@ -417,8 +408,7 @@ fn usage_card(theme: &Theme, status: &ComposerStatusView) -> AnyElement {
 }
 
 fn context_card(theme: &Theme, context: &ContextStatusView) -> AnyElement {
-    let (system_tokens, history_tokens, tool_tokens) =
-        composition(context.split, context.used);
+    let (system_tokens, history_tokens, tool_tokens) = composition(context.split, context.used);
     let parts = [
         ("系统提示词", system_tokens, theme.colors.chart_system),
         ("对话历史", history_tokens, theme.colors.chart_history),
@@ -426,7 +416,13 @@ fn context_card(theme: &Theme, context: &ContextStatusView) -> AnyElement {
         ("输出预留", context.output, theme.colors.chart_output),
         ("安全余量", context.safety, theme.colors.chart_safety),
     ];
-    let percents = percentages(&parts.iter().map(|(_, tokens, _)| *tokens).collect::<Vec<_>>(), context.limit);
+    let percents = percentages(
+        &parts
+            .iter()
+            .map(|(_, tokens, _)| *tokens)
+            .collect::<Vec<_>>(),
+        context.limit,
+    );
     let track = div()
         .flex()
         .gap(px(2.))
@@ -477,7 +473,7 @@ fn context_card(theme: &Theme, context: &ContextStatusView) -> AnyElement {
                         .child(format!("{}%", percents[index])),
                 )
         }));
-    card(theme)
+    card()
         .child(
             div()
                 .p(px(8.))
@@ -497,10 +493,7 @@ fn context_card(theme: &Theme, context: &ContextStatusView) -> AnyElement {
                                 .ml_auto()
                                 .font_weight(gpui::FontWeight::MEDIUM)
                                 .text_color(theme.colors.text_base)
-                                .child(format!(
-                                    "{} tokens",
-                                    format_int(context.limit)
-                                )),
+                                .child(format!("{} tokens", format_int(context.limit))),
                         ),
                 )
                 .child(track)
@@ -518,11 +511,10 @@ fn composition(split: StatusPromptChars, prompt: u64) -> (u64, u64, u64) {
     if total == 0 {
         return (prompt, 0, 0);
     }
-    let system = (((split.system as f64 / total as f64) * prompt as f64).round() as u64)
-        .min(prompt);
-    let history =
-        (((split.history as f64 / total as f64) * prompt as f64).round() as u64)
-            .min(prompt.saturating_sub(system));
+    let system =
+        (((split.system as f64 / total as f64) * prompt as f64).round() as u64).min(prompt);
+    let history = (((split.history as f64 / total as f64) * prompt as f64).round() as u64)
+        .min(prompt.saturating_sub(system));
     let tool = prompt.saturating_sub(system).saturating_sub(history);
     (system, history, tool)
 }

@@ -9,7 +9,6 @@ use std::pin::Pin;
 
 use protocol::message::ToolCall;
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::KernelError;
@@ -18,14 +17,7 @@ mod files;
 mod search;
 mod shell;
 
-/// 提供给模型选用的工具定义。
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct ToolDefinition {
-    pub name: String,
-    pub description: String,
-    /// JSON Schema 描述工具参数。
-    pub parameters: Value,
-}
+pub(crate) use ai::ToolDefinition;
 
 /// 本回合暴露给模型的工具集合。
 #[derive(Clone, Debug, Default)]

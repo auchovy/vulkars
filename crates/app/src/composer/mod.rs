@@ -38,6 +38,7 @@ use gpui::{
     Stateful, Subscription, Window, div, point, prelude::*, px,
 };
 
+use ai::provider_rank;
 use protocol::agent::AgentInfo;
 use protocol::model::{ModelInfo, ModelRef, ProviderInfo};
 use theme::Theme;
@@ -51,7 +52,6 @@ use crate::composer::view::model_card::{
     ModelMainView, ModelRowView, VariantView,
 };
 use crate::navigation::Navigation;
-use crate::providers::catalog::provider_rank;
 use crate::providers::models::matches_model_search;
 
 use self::editor::EditorAction;

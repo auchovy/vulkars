@@ -6,8 +6,9 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use ai::{merge_compatibility, merge_json};
 use protocol::config::{ConfigEntry, ConfigInfo, ConfigPatch, ModelConfig, ProviderConfig};
-use protocol::model::{Compatibility, ModelLimit};
+use protocol::model::ModelLimit;
 
 use super::discovery::{self, Sources};
 use super::jsonc;
@@ -320,59 +321,5 @@ fn merge_limit(base: Option<ModelLimit>, overlay: Option<ModelLimit>) -> Option<
                 },
             })
         }
-    }
-}
-
-fn merge_compatibility(
-    base: Option<Compatibility>,
-    overlay: Option<Compatibility>,
-) -> Option<Compatibility> {
-    match (base, overlay) {
-        (None, None) => None,
-        (base, overlay) => {
-            let base = base.unwrap_or_default();
-            let overlay = overlay.unwrap_or_default();
-            Some(Compatibility {
-                reasoning_field: overlay.reasoning_field.or(base.reasoning_field),
-                require_reasoning: overlay.require_reasoning.or(base.require_reasoning),
-                max_tokens_field: overlay.max_tokens_field.or(base.max_tokens_field),
-                require_finish_reason: overlay.require_finish_reason.or(base.require_finish_reason),
-                require_assistant_after_tool: overlay
-                    .require_assistant_after_tool
-                    .or(base.require_assistant_after_tool),
-                supports_prompt_cache_key: overlay
-                    .supports_prompt_cache_key
-                    .or(base.supports_prompt_cache_key),
-                stream_usage: overlay.stream_usage.or(base.stream_usage),
-                cache_format: overlay.cache_format.or(base.cache_format),
-                supports_thinking_block_binding: overlay
-                    .supports_thinking_block_binding
-                    .or(base.supports_thinking_block_binding),
-                supports_effort_updates: overlay
-                    .supports_effort_updates
-                    .or(base.supports_effort_updates),
-                media_input: overlay.media_input.or(base.media_input),
-            })
-        }
-    }
-}
-
-fn merge_json(base: serde_json::Value, overlay: serde_json::Value) -> serde_json::Value {
-    match (base, overlay) {
-        (serde_json::Value::Object(base), serde_json::Value::Object(overlay)) => {
-            let mut merged = base;
-            for (key, value) in overlay {
-                match merged.remove(&key) {
-                    Some(existing) => {
-                        merged.insert(key, merge_json(existing, value));
-                    }
-                    None => {
-                        merged.insert(key, value);
-                    }
-                }
-            }
-            serde_json::Value::Object(merged)
-        }
-        (_, overlay) => overlay,
     }
 }

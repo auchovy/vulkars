@@ -44,7 +44,7 @@ use crate::kernel::Kernel;
 use crate::model::{ModelCatalog, ModelResolver, with_variant};
 use crate::permission::{self, PermissionBroker, PermissionResolution, ResolvedPermission};
 use crate::plugin::PluginService;
-use crate::provider::{self, ProviderCatalog, ProviderRegistry};
+use crate::provider::ProviderCatalog;
 use crate::runner::{self, Run};
 use crate::session::Session;
 use crate::shell;
@@ -387,7 +387,6 @@ struct Runtime {
     info: ConfigInfo,
     home: Option<PathBuf>,
     store: Arc<dyn SessionStore>,
-    registry: ProviderRegistry,
     config_service: ConfigService,
     credentials: CredentialService,
     integrations: IntegrationService,
@@ -412,7 +411,6 @@ pub(crate) fn start(config: KernelConfig) -> Result<Kernel, KernelError> {
     start_runtime(
         config,
         store,
-        ProviderRegistry::default(),
         LocalToolExecutor::catalog(),
         Arc::new(LocalToolExecutor::new(workspace)),
     )
@@ -451,7 +449,6 @@ fn workspace_dir(root: Option<&Path>) -> Result<PathBuf, KernelError> {
 fn start_runtime(
     config: KernelConfig,
     store: Arc<dyn SessionStore>,
-    registry: ProviderRegistry,
     tools: ToolCatalog,
     executor: Arc<dyn ToolExecutor>,
 ) -> Result<Kernel, KernelError> {
@@ -480,7 +477,6 @@ fn start_runtime(
         info,
         home,
         store,
-        registry,
         config_service,
         credentials,
         integrations,
@@ -978,8 +974,9 @@ impl Runtime {
             }
             Command::ListProviderModels { input, reply } => {
                 tokio::spawn(async move {
-                    let result =
-                        provider::list_models(&input.base_url, input.api_key.as_deref()).await;
+                    let result = ai::list_models(&input.base_url, input.api_key.as_deref())
+                        .await
+                        .map_err(KernelError::from);
                     respond(reply, result);
                 });
             }
@@ -1206,7 +1203,6 @@ impl Runtime {
             providers: self.providers.clone(),
             models: self.models.clone(),
             credentials: self.credentials.clone(),
-            registry: self.registry.clone(),
             home: self.home.clone(),
         }
     }
@@ -1219,7 +1215,6 @@ impl Runtime {
             providers: self.providers.clone(),
             models: self.models.clone(),
             credentials: self.credentials.clone(),
-            registry: self.registry.clone(),
             home: self.home.clone(),
         }
     }
@@ -1649,10 +1644,6 @@ impl Runtime {
                 .resolve(None)?
                 .ok_or(KernelError::ModelNotConfigured)?,
         };
-        let provider = self
-            .registry
-            .get(&resolution.selected.provider_id)
-            .unwrap_or_else(|| provider::adapter(resolution.vendor));
         let turn_id = ids::turn_id();
         let (cancel_tx, cancel_rx) = watch::channel(false);
         self.turns
@@ -1671,7 +1662,6 @@ impl Runtime {
             info: self.info.clone(),
             agent,
             resolution,
-            provider,
             store: self.store.clone(),
             bus: self.bus.clone(),
             permissions: self.permissions.clone(),

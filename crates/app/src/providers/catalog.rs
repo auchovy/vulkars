@@ -5,33 +5,6 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-/// 客户端推荐并置顶的供应商顺序（对应 `catalog/order.ts`）。
-pub const POPULAR_PROVIDERS: [&str; 11] = [
-    "opencode-go",
-    "anthropic",
-    "openai",
-    "google",
-    "deepseek",
-    "github-copilot",
-    "zhipuai",
-    "alibaba",
-    "alibaba-cn",
-    "moonshotai",
-    "moonshotai-cn",
-];
-
-pub fn is_popular_provider(id: &str) -> bool {
-    POPULAR_PROVIDERS.contains(&id)
-}
-
-/// 置顶供应商按顺序排前，其余供应商并列排在最后。
-pub fn provider_rank(id: &str) -> usize {
-    POPULAR_PROVIDERS
-        .iter()
-        .position(|item| *item == id)
-        .unwrap_or(usize::MAX)
-}
-
 /// 冷启动时目录同步的重试参数（对应 `catalog/sync.ts`）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SyncRetryPolicy {
@@ -265,7 +238,7 @@ pub fn sort_providers(providers: &[ProviderInfo]) -> Vec<ProviderInfo> {
     let mut indexed = providers
         .iter()
         .enumerate()
-        .map(|(index, provider)| (index, provider_rank(&provider.id), provider))
+        .map(|(index, provider)| (index, ai::provider_rank(&provider.id), provider))
         .collect::<Vec<_>>();
 
     indexed.sort_by(|left, right| left.1.cmp(&right.1).then(left.0.cmp(&right.0)));
@@ -273,74 +246,4 @@ pub fn sort_providers(providers: &[ProviderInfo]) -> Vec<ProviderInfo> {
         .into_iter()
         .map(|(_, _, provider)| provider.clone())
         .collect()
-}
-
-pub fn demo_providers() -> Vec<ProviderInfo> {
-    vec![
-        ProviderInfo::new("openai", "OpenAI"),
-        ProviderInfo::new("anthropic", "Anthropic"),
-        ProviderInfo::new("opencode-go", "OpenCode Go"),
-        ProviderInfo::new("opencode", "Anomaly / OpenCode").with_integration("opencode"),
-        ProviderInfo::new("console-openai", "Anomaly / OpenAI").with_integration("opencode"),
-    ]
-}
-
-pub fn demo_models() -> Vec<ModelInfo> {
-    vec![
-        ModelInfo {
-            id: "gpt-5.2".to_string(),
-            provider_id: "openai".to_string(),
-            name: "GPT-5.2".to_string(),
-            family: Some("gpt-5".to_string()),
-            release_date: "2026-01-15".to_string(),
-            cost: Some(ModelCost { input: Some(2.0) }),
-            variants: vec!["low".to_string(), "high".to_string(), "xhigh".to_string()],
-            enabled: true,
-            status: None,
-        },
-        ModelInfo {
-            id: "gpt-5.1".to_string(),
-            provider_id: "openai".to_string(),
-            name: "GPT-5.1".to_string(),
-            family: Some("gpt-5".to_string()),
-            release_date: "2025-11-01".to_string(),
-            cost: Some(ModelCost { input: Some(2.0) }),
-            variants: vec!["low".to_string(), "high".to_string()],
-            enabled: true,
-            status: None,
-        },
-        ModelInfo {
-            id: "claude-sonnet-4".to_string(),
-            provider_id: "anthropic".to_string(),
-            name: "Claude Sonnet 4 (latest)".to_string(),
-            family: Some("claude".to_string()),
-            release_date: "2025-09-30".to_string(),
-            cost: Some(ModelCost { input: Some(3.0) }),
-            variants: vec!["low".to_string(), "high".to_string()],
-            enabled: true,
-            status: None,
-        },
-        ModelInfo {
-            id: "big-pickle".to_string(),
-            provider_id: "opencode".to_string(),
-            name: "Big Pickle".to_string(),
-            family: Some("pickle".to_string()),
-            release_date: "2024-01-01".to_string(),
-            cost: None,
-            variants: Vec::new(),
-            enabled: true,
-            status: None,
-        },
-        ModelInfo {
-            id: "pickle-pro".to_string(),
-            provider_id: "opencode".to_string(),
-            name: "Pickle Pro".to_string(),
-            family: Some("pickle".to_string()),
-            release_date: "2025-06-01".to_string(),
-            cost: Some(ModelCost { input: Some(1.0) }),
-            variants: Vec::new(),
-            enabled: true,
-            status: None,
-        },
-    ]
 }

@@ -21,7 +21,7 @@ use crate::agent::{self, PROMPT_TITLE};
 use crate::bus::EventBus;
 use crate::credential::CredentialService;
 use crate::model::{ModelCatalog, ModelResolver, ResolvedModel};
-use crate::provider::{ProviderCatalog, ProviderRegistry};
+use crate::provider::ProviderCatalog;
 use crate::session::Session;
 use crate::store::SessionStore;
 
@@ -44,7 +44,6 @@ pub(crate) struct TitleDeps {
     pub(crate) providers: ProviderCatalog,
     pub(crate) models: ModelCatalog,
     pub(crate) credentials: CredentialService,
-    pub(crate) registry: ProviderRegistry,
     pub(crate) home: Option<PathBuf>,
 }
 
@@ -185,7 +184,7 @@ async fn generate_title(deps: &TitleDeps, session: &Session, text: &str) -> Opti
             } else {
                 &choice.primary
             };
-            if let Some(title) = attempt(deps, model, text).await {
+            if let Some(title) = attempt(model, text).await {
                 return Some(title);
             }
         }
@@ -253,11 +252,7 @@ fn lower_variant(info: &ModelInfo, selected: Option<&str>) -> Option<&'static st
     })
 }
 
-async fn attempt(deps: &TitleDeps, model: &ResolvedModel, text: &str) -> Option<String> {
-    let provider = deps
-        .registry
-        .get(&model.selected.provider_id)
-        .unwrap_or_else(|| crate::provider::adapter(model.vendor));
+async fn attempt(model: &ResolvedModel, text: &str) -> Option<String> {
     let message = Message {
         id: crate::ids::message_id(),
         role: Role::User,
@@ -268,13 +263,10 @@ async fn attempt(deps: &TitleDeps, model: &ResolvedModel, text: &str) -> Option<
         metadata: None,
     };
     let request = model.request(PROMPT_TITLE.to_owned(), vec![message], Vec::new());
-    let reply = tokio::time::timeout(
-        ATTEMPT_TIMEOUT,
-        crate::model::stream_text(provider.as_ref(), request),
-    )
-    .await
-    .ok()?
-    .ok()?;
+    let reply = tokio::time::timeout(ATTEMPT_TIMEOUT, crate::model::stream_text(model, request))
+        .await
+        .ok()?
+        .ok()?;
     parse_title(&reply)
 }
 

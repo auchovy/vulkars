@@ -12,9 +12,7 @@ use serde_json::Value;
 use super::{ModelCatalog, supports_text};
 use crate::credential::CredentialService;
 use crate::error::KernelError;
-use crate::provider::{
-    ProviderCatalog, Vendor, merge_headers, merge_overlay, model_settings, vendor_for,
-};
+use crate::provider::{ProviderCatalog, merge_headers, merge_overlay, model_settings};
 
 /// 解析后的运行时模型：请求构造所需的一切都已展开。
 #[derive(Clone, Debug)]
@@ -24,7 +22,7 @@ pub(crate) struct ResolvedModel {
     pub(crate) settings: BTreeMap<String, Value>,
     pub(crate) headers: BTreeMap<String, String>,
     pub(crate) body: BTreeMap<String, Value>,
-    pub(crate) vendor: Vendor,
+    pub(crate) client: ai::Provider,
     pub(crate) variant: Option<String>,
     pub(crate) api_key: Option<String>,
     pub(crate) auth_token: Option<String>,
@@ -146,7 +144,7 @@ impl<'a> ModelResolver<'a> {
         let (api_key, auth_token) = match credential {
             Some(CredentialValue::Key { key, .. }) => (Some(key), None),
             Some(CredentialValue::OAuth { access, .. }) => {
-                token_settings(package.as_deref(), access)
+                ai::token_settings(package.as_deref(), access)
             }
             Some(CredentialValue::External { .. }) => (None, None),
             None => match legacy_key {
@@ -162,7 +160,7 @@ impl<'a> ModelResolver<'a> {
         let (api_key, auth_token) = if provider_enabled
             && !had_credential
             && !has_configured_auth
-            && uses_api_key_auth(package.as_deref())
+            && ai::uses_api_key_auth(package.as_deref())
         {
             (None, None)
         } else {
@@ -174,7 +172,16 @@ impl<'a> ModelResolver<'a> {
         runtime.overlays.settings = settings.clone();
         let headers = runtime.overlays.headers.clone();
         let body = runtime.overlays.body.clone();
-        let vendor = vendor_for(package.as_deref());
+        let base_url = settings
+            .get("baseURL")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let client = ai::Provider::from_package(
+            package.as_deref(),
+            base_url.as_deref(),
+            api_key.clone(),
+            auth_token.clone(),
+        );
 
         Ok(ResolvedModel {
             selected,
@@ -182,7 +189,7 @@ impl<'a> ModelResolver<'a> {
             settings,
             headers,
             body,
-            vendor,
+            client,
             variant,
             api_key,
             auth_token,
@@ -242,60 +249,4 @@ fn has_configured_auth(settings: &BTreeMap<String, Value>) -> bool {
                 .and_then(Value::as_str)
                 .is_some_and(|value| !value.is_empty())
         })
-}
-
-fn token_settings(package: Option<&str>, token: String) -> (Option<String>, Option<String>) {
-    let name = package
-        .map(|value| value.strip_prefix("aisdk:").unwrap_or(value))
-        .unwrap_or_default();
-    if name == "@vulkara/ai/providers/anthropic"
-        || name == "@vulkara/ai/providers/anthropic-compatible"
-    {
-        (None, Some(token))
-    } else {
-        (Some(token), None)
-    }
-}
-
-const API_KEY_AUTH_PACKAGES: [&str; 30] = [
-    "@ai-sdk/openai",
-    "@ai-sdk/anthropic",
-    "@ai-sdk/cerebras",
-    "@ai-sdk/deepinfra",
-    "@ai-sdk/openai-compatible",
-    "@ai-sdk/google",
-    "@ai-sdk/groq",
-    "@ai-sdk/mistral",
-    "@ai-sdk/togetherai",
-    "@ai-sdk/xai",
-    "@openrouter/ai-sdk-provider",
-    "@ai-sdk/azure",
-    "@vulkara/ai/providers/openai",
-    "@vulkara/ai/providers/anthropic",
-    "@vulkara/ai/providers/anthropic-compatible",
-    "@vulkara/ai/providers/baseten",
-    "@vulkara/ai/providers/cerebras",
-    "@vulkara/ai/providers/cloudflare-ai-gateway",
-    "@vulkara/ai/providers/cloudflare-workers-ai",
-    "@vulkara/ai/providers/deepinfra",
-    "@vulkara/ai/providers/deepseek",
-    "@vulkara/ai/providers/fireworks",
-    "@vulkara/ai/providers/openai-compatible",
-    "@vulkara/ai/providers/google",
-    "@vulkara/ai/providers/google/interactions",
-    "@vulkara/ai/providers/groq",
-    "@vulkara/ai/providers/mistral",
-    "@vulkara/ai/providers/togetherai",
-    "@vulkara/ai/providers/xai",
-    "@vulkara/ai/providers/openrouter",
-];
-
-fn uses_api_key_auth(package: Option<&str>) -> bool {
-    let Some(name) = package else {
-        return false;
-    };
-    let name = name.strip_prefix("aisdk:").unwrap_or(name);
-    API_KEY_AUTH_PACKAGES.contains(&name)
-        || name.starts_with("@vulkara/ai/providers/openai/")
-        || name.starts_with("@vulkara/ai/providers/azure/")
 }

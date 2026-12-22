@@ -1554,9 +1554,7 @@ fn query_message_page<'c>(
     anchor_seq: Option<i64>,
 ) -> Result<(Vec<(String, String, i64, String)>, Statement<'c>), KernelError> {
     let mut conditions = vec!["session_id = ?1".to_owned()];
-    let mut args = vec![rusqlite::types::Value::Text(
-        session_id.as_str().to_owned(),
-    )];
+    let mut args = vec![rusqlite::types::Value::Text(session_id.as_str().to_owned())];
     let mut next = 2;
     if let Some(seq) = anchor_seq {
         let operator = match plan.effective {

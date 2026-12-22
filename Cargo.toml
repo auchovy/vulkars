@@ -20,6 +20,7 @@ theme = { path = "crates/theme" }
 ui = { path = "crates/ui" }
 platform = { path = "crates/platform" }
 protocol = { path = "crates/protocol" }
+ai = { path = "crates/ai" }
 timeline = { path = "crates/timeline" }
 archive = { path = "crates/archive" }
 vkx = { path = "crates/vkx" }

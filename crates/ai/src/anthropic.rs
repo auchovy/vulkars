@@ -12,14 +12,15 @@ use protocol::model::TokenUsage;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
-use super::http;
-use super::overlays::{DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_HEADER_TIMEOUT_MS, merge_json};
-use super::sse::SseDecoder;
-use super::{ModelProvider, ProviderStream};
-use crate::error::{KernelError, ProviderFailure};
-use crate::model::{ModelRequest, ModelStreamEvent};
+use crate::error::{ProviderFailure, closed};
+use crate::http;
+use crate::overlays::{
+    DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_HEADER_TIMEOUT_MS, duration_ms, merge_json,
+};
+use crate::sse::SseDecoder;
+use crate::{ModelProvider, ModelRequest, ModelStreamEvent, ProviderStream};
 
-const ANTHROPIC_VERSION: &str = "2023-06-01";
+pub(crate) const ANTHROPIC_VERSION: &str = "2023-06-01";
 const DEFAULT_MAX_TOKENS: u64 = 8192;
 
 pub(crate) struct AnthropicProvider;
@@ -41,29 +42,21 @@ impl ModelProvider for AnthropicProvider {
 
 async fn pump(
     request: ModelRequest,
-    sender: &mpsc::Sender<Result<ModelStreamEvent, KernelError>>,
-) -> Result<(), KernelError> {
+    sender: &mpsc::Sender<Result<ModelStreamEvent, ProviderFailure>>,
+) -> Result<(), ProviderFailure> {
     let base_url = base_url(&request)?;
     let url = format!("{}/messages", base_url.trim_end_matches('/'));
     let header_timeout = Duration::from_millis(
-        super::overlays::duration_ms(&request.settings, "headerTimeout")
-            .unwrap_or(DEFAULT_HEADER_TIMEOUT_MS),
+        duration_ms(&request.settings, "headerTimeout").unwrap_or(DEFAULT_HEADER_TIMEOUT_MS),
     );
     let chunk_timeout = Duration::from_millis(
-        super::overlays::duration_ms(&request.settings, "chunkTimeout")
-            .unwrap_or(DEFAULT_CHUNK_TIMEOUT_MS),
+        duration_ms(&request.settings, "chunkTimeout").unwrap_or(DEFAULT_CHUNK_TIMEOUT_MS),
     );
-    let total_timeout =
-        super::overlays::duration_ms(&request.settings, "timeout").map(Duration::from_millis);
+    let total_timeout = duration_ms(&request.settings, "timeout").map(Duration::from_millis);
 
-    let client = reqwest::Client::builder().build().map_err(|error| {
-        KernelError::Provider(ProviderFailure::transport(
-            false,
-            true,
-            None,
-            error.to_string(),
-        ))
-    })?;
+    let client = reqwest::Client::builder()
+        .build()
+        .map_err(|error| ProviderFailure::transport(false, true, None, error.to_string()))?;
     let mut builder = client
         .post(&url)
         .header("anthropic-version", ANTHROPIC_VERSION)
@@ -94,9 +87,7 @@ async fn pump(
         }
     }
 
-    let response = http::send(builder, header_timeout, total_timeout)
-        .await
-        .map_err(KernelError::Provider)?;
+    let response = http::send(builder, header_timeout, total_timeout).await?;
     let mut stream = response.bytes_stream();
     let mut decoder = SseDecoder::default();
     let mut calls: BTreeMap<usize, PendingCall> = BTreeMap::new();
@@ -112,24 +103,20 @@ async fn pump(
         let next = tokio::time::timeout(chunk_timeout, stream.next()).await;
         let chunk = match next {
             Ok(Some(Ok(chunk))) => chunk,
-            Ok(Some(Err(error))) => {
-                return Err(KernelError::Provider(http::stream_failure(error)));
-            }
+            Ok(Some(Err(error))) => return Err(http::stream_failure(error)),
             Ok(None) => break,
             Err(_) => {
-                return Err(KernelError::Provider(ProviderFailure::transport(
+                return Err(ProviderFailure::transport(
                     true,
                     false,
                     None,
                     "provider stream timed out while waiting for the next chunk",
-                )));
+                ));
             }
         };
         for frame in decoder.push(&chunk) {
             let value: Value = serde_json::from_str(&frame.data).map_err(|error| {
-                KernelError::Provider(ProviderFailure::protocol(format!(
-                    "invalid Anthropic stream chunk: {error}"
-                )))
+                ProviderFailure::protocol(format!("invalid Anthropic stream chunk: {error}"))
             })?;
             let kind = value
                 .get("type")
@@ -299,9 +286,8 @@ async fn pump(
                             input_tokens = tokens;
                             saw_usage = true;
                         }
-                        if let Some(tokens) = usage
-                            .get("cache_read_input_tokens")
-                            .and_then(Value::as_u64)
+                        if let Some(tokens) =
+                            usage.get("cache_read_input_tokens").and_then(Value::as_u64)
                         {
                             cache_read_tokens = tokens;
                             saw_usage = true;
@@ -325,7 +311,7 @@ async fn pump(
                         .and_then(Value::as_str)
                         .or_else(|| error.and_then(Value::as_str))
                         .unwrap_or("provider returned a stream error");
-                    return Err(KernelError::Provider(ProviderFailure::protocol(message)));
+                    return Err(ProviderFailure::protocol(message));
                 }
                 _ => {}
             }
@@ -380,9 +366,9 @@ struct PendingCall {
 }
 
 async fn send_tool_call(
-    sender: &mpsc::Sender<Result<ModelStreamEvent, KernelError>>,
+    sender: &mpsc::Sender<Result<ModelStreamEvent, ProviderFailure>>,
     call: PendingCall,
-) -> Result<(), KernelError> {
+) -> Result<(), ProviderFailure> {
     let arguments = if call.arguments.trim().is_empty() {
         json!({})
     } else {
@@ -400,27 +386,20 @@ async fn send_tool_call(
 }
 
 async fn send_event(
-    sender: &mpsc::Sender<Result<ModelStreamEvent, KernelError>>,
+    sender: &mpsc::Sender<Result<ModelStreamEvent, ProviderFailure>>,
     event: ModelStreamEvent,
-) -> Result<(), KernelError> {
-    sender
-        .send(Ok(event))
-        .await
-        .map_err(|_| KernelError::RuntimeStopped)
+) -> Result<(), ProviderFailure> {
+    sender.send(Ok(event)).await.map_err(|_| closed())
 }
 
-fn base_url(request: &ModelRequest) -> Result<String, KernelError> {
+fn base_url(request: &ModelRequest) -> Result<String, ProviderFailure> {
     request
         .settings
         .get("baseURL")
         .and_then(Value::as_str)
         .filter(|base| !base.is_empty())
         .map(str::to_owned)
-        .ok_or_else(|| {
-            KernelError::Provider(ProviderFailure::protocol(
-                "provider baseURL is not configured",
-            ))
-        })
+        .ok_or_else(|| ProviderFailure::protocol("provider baseURL is not configured"))
 }
 
 fn request_body(request: &ModelRequest) -> Value {

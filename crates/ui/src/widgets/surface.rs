@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-use gpui::{Div, div, prelude::*, px};
+use gpui::{Div, ElementId, MouseButton, Stateful, div, prelude::*, px};
 
 use theme::Theme;
 
@@ -16,4 +16,18 @@ pub fn surface(theme: &Theme) -> Div {
         .border(px(1.))
         .border_color(theme.colors.border_base)
         .shadow(theme.menu_shadow())
+}
+
+/// 浮层表面：在 [`surface`] 材质之上屏蔽背景命中、鼠标按下与点击。
+///
+/// 浮层盖在页面之上时，背景元素与窗口级鼠标监听（例如会话页的选区层）
+/// 都不应收到按下事件；冒泡阶段在此收口，避免点击浮层穿透到背景。
+/// 点击在子元素自身回调之后才冒泡到这里，因此不会影响浮层内控件。
+pub fn floating(theme: &Theme, id: impl Into<ElementId>) -> Stateful<Div> {
+    surface(theme)
+        .id(id)
+        .occlude()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        .on_click(|_, _, cx| cx.stop_propagation())
 }

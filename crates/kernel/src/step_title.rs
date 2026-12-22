@@ -22,7 +22,11 @@ pub(crate) fn parse_step_title(raw: &str, streaming: bool) -> ParsedStepTitle {
     if start.is_empty() {
         return ParsedStepTitle {
             title: None,
-            text: if streaming { String::new() } else { raw.to_owned() },
+            text: if streaming {
+                String::new()
+            } else {
+                raw.to_owned()
+            },
         };
     }
 
@@ -30,7 +34,11 @@ pub(crate) fn parse_step_title(raw: &str, streaming: bool) -> ParsedStepTitle {
         let Some(close) = rest.find(STEP_CLOSE) else {
             return ParsedStepTitle {
                 title: None,
-                text: if streaming { String::new() } else { raw.to_owned() },
+                text: if streaming {
+                    String::new()
+                } else {
+                    raw.to_owned()
+                },
             };
         };
 

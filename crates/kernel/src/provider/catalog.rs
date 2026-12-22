@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 
+use ai::DEFAULT_PACKAGE;
 use protocol::config::{
     ConfigInfo, ModelCapabilitiesOverride, ModelConfig, ModelCostList,
     ProviderConfig as ConfiguredProvider,
@@ -19,11 +20,8 @@ use protocol::model::{
 };
 use serde_json::Value;
 
-use super::overlays::{merge_compatibility, merge_headers, merge_overlay};
+use super::{merge_compatibility, merge_headers, merge_overlay};
 use crate::config::KernelConfig;
-
-/// 未声明 package 的配置 provider 使用 OpenAI 兼容协议。
-pub(crate) const DEFAULT_PACKAGE: &str = "@vulkara/ai/providers/openai-compatible";
 
 /// 一个 provider 及其原始模型定义（尚未应用 provider 级合并）。
 #[derive(Clone, Debug)]
@@ -42,32 +40,32 @@ pub(crate) struct ProviderCatalog {
 }
 
 impl ProviderCatalog {
-    /// 按启动配置 + 配置文档构建 provider 目录。
+    /// 按内置预设、启动配置与配置文档构建 provider 目录。
     pub(crate) fn build(config: &KernelConfig, info: &ConfigInfo) -> Self {
-        let mut records: BTreeMap<ProviderId, ProviderRecord> = BTreeMap::new();
+        let mut records = preset_records();
 
         for legacy in &config.providers {
             let id = legacy.id.clone();
-            let mut info = empty_provider(id.clone());
-            info.activation = ProviderActivation::Enabled;
-            info.overlays
+            let record = records.entry(id.clone()).or_insert_with(|| ProviderRecord {
+                info: empty_provider(id.clone()),
+                models: BTreeMap::new(),
+            });
+            record.info.activation = ProviderActivation::Enabled;
+            record
+                .info
+                .overlays
                 .settings
                 .insert("baseURL".to_owned(), Value::String(legacy.base_url.clone()));
-            let mut record = ProviderRecord {
-                info,
-                models: BTreeMap::new(),
-            };
             if let Some(default_model) = config
                 .default_model
                 .as_ref()
                 .filter(|model| model.provider == id)
             {
-                record.models.insert(
-                    default_model.model.clone(),
-                    default_model_info(&id, &default_model.model),
-                );
+                record
+                    .models
+                    .entry(default_model.model.clone())
+                    .or_insert_with(|| default_model_info(&id, &default_model.model));
             }
-            records.insert(id, record);
         }
 
         if let Some(providers) = &info.providers {
@@ -112,6 +110,36 @@ fn available(info: &ProviderInfo) -> bool {
         // 尚未接入 integration 连接：无显式集成绑定的 auto provider 视为可用。
         ProviderActivation::Auto => info.integration_id.is_none(),
     }
+}
+
+fn preset_records() -> BTreeMap<ProviderId, ProviderRecord> {
+    let mut records = BTreeMap::new();
+    for preset in ai::providers() {
+        let id = ProviderId::new(preset.id);
+        let mut info = empty_provider(id.clone());
+        info.name = preset.name.to_owned();
+        info.package = Some(preset.package.to_owned());
+        info.env = preset.env.iter().map(|name| (*name).to_owned()).collect();
+        info.overlays.settings = preset.settings();
+        let mut models = BTreeMap::new();
+        for model in preset.models {
+            let mut entry = empty_model(&id, model.id);
+            entry.name = model.name.to_owned();
+            entry.family = model.family.map(str::to_owned);
+            entry.time = ModelTime {
+                released: parse_release_date(model.released).unwrap_or(0.0),
+            };
+            entry.cost = vec![ModelCost {
+                tier: None,
+                input: model.input_cost,
+                output: model.output_cost,
+                cache: ModelCostCache::default(),
+            }];
+            models.insert(model.id.to_owned(), entry);
+        }
+        records.insert(id, ProviderRecord { info, models });
+    }
+    records
 }
 
 fn empty_provider(id: ProviderId) -> ProviderInfo {

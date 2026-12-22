@@ -17,6 +17,7 @@ theme.workspace = true
 gpui_platform.workspace = true
 platform.workspace = true
 protocol.workspace = true
+ai.workspace = true
 client.workspace = true
 ui.workspace = true
 timeline.workspace = true

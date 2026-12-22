@@ -13,8 +13,8 @@ use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ClickEvent, Div, ElementInputHandler, Entity,
-    FocusHandle, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, ScrollHandle, Stateful,
-    Window, canvas, div, ease_out_quint, prelude::*, px,
+    FocusHandle, FontWeight, KeyDownEvent, MouseDownEvent, ScrollHandle, Stateful, Window, canvas,
+    div, ease_out_quint, prelude::*, px,
 };
 
 use theme::Theme;
@@ -109,7 +109,7 @@ pub fn render(
 ) -> AnyElement {
     let max_height =
         px((window.viewport_size().height.as_f32() - VIEWPORT_RESERVED).clamp(0., MAX_HEIGHT));
-    let panel = widgets::surface(theme)
+    let panel = widgets::floating(theme, "composer-model-card")
         .flex()
         .flex_col()
         .w(px(PANEL_WIDTH))
@@ -118,26 +118,19 @@ pub fn render(
         .max_h(max_height);
     let panel = match content {
         ModelCardContent::Main(view) => panel.child(main_page(theme, &view, &handlers)),
-        ModelCardContent::Models(view) => panel
-            .h(max_height)
-            .child(models_page(
-                theme,
-                &view,
-                scroll,
-                search_focus,
-                input_view,
-                &handlers,
-            )),
+        ModelCardContent::Models(view) => panel.h(max_height).child(models_page(
+            theme,
+            &view,
+            scroll,
+            search_focus,
+            input_view,
+            &handlers,
+        )),
     };
     let on_out = handlers.on_out.clone();
 
     panel
-        .id("composer-model-card")
-        .occlude()
         .on_mouse_down_out(move |event, window, cx| on_out(event, window, cx))
-        // 卡片盖在编辑器上方，面板自身的按下不能穿透去抢编辑器焦点。
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
         .with_animation(
             ("composer-model-card", serial),
             Animation::new(Duration::from_millis(POPUP_DURATION_MS)).with_easing(ease_out_quint()),
@@ -254,7 +247,13 @@ fn models_page(
         .flex_1()
         .min_h(px(0.))
         .child(list_header(theme, view.has_variants, handlers))
-        .child(search_field(theme, view.query, search_focus, input_view, handlers))
+        .child(search_field(
+            theme,
+            view.query,
+            search_focus,
+            input_view,
+            handlers,
+        ))
         .child(model_list(theme, view, scroll, handlers))
 }
 
@@ -311,17 +310,19 @@ fn search_field(
     let focus_for_click = search_focus.clone();
     let focus_for_input = search_focus.clone();
     let on_key = handlers.on_search_key.clone();
-    let input_layer = super::editor::input_layer(canvas(
-        |_, _, _| {},
-        move |bounds, _, window, cx| {
-            window.handle_input(
-                &focus_for_input,
-                ElementInputHandler::new(bounds, input_view.clone()),
-                cx,
-            );
-        },
-    )
-    .size_full());
+    let input_layer = super::editor::input_layer(
+        canvas(
+            |_, _, _| {},
+            move |bounds, _, window, cx| {
+                window.handle_input(
+                    &focus_for_input,
+                    ElementInputHandler::new(bounds, input_view.clone()),
+                    cx,
+                );
+            },
+        )
+        .size_full(),
+    );
     let mut field = div()
         .id("composer-model-search")
         .relative()

@@ -1,33 +1,20 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-//! provider 覆盖项合并（对应 TS `Provider.mergeOverlay` / `mergeHeaders` / `modelSettings`）。
+//! 供应商请求公共项：请求体深合并、覆盖项合并与毫秒级超时读取。
 
 use std::collections::BTreeMap;
 
 use protocol::model::Compatibility;
 use serde_json::Value;
 
-/// 深合并 `settings` 或 `body`：对象逐层合并，其余值以后者为准。
-pub(crate) fn merge_overlay(
-    base: &BTreeMap<String, Value>,
-    overlay: &BTreeMap<String, Value>,
-) -> BTreeMap<String, Value> {
-    let mut merged = base.clone();
-    for (key, value) in overlay {
-        match merged.remove(key) {
-            Some(existing) => {
-                merged.insert(key.clone(), merge_json(existing, value.clone()));
-            }
-            None => {
-                merged.insert(key.clone(), value.clone());
-            }
-        }
-    }
-    merged
-}
+/// provider 默认的响应头超时（5 分钟）。
+pub const DEFAULT_HEADER_TIMEOUT_MS: u64 = 300_000;
+/// provider 默认的流分块超时（15 分钟）。
+pub const DEFAULT_CHUNK_TIMEOUT_MS: u64 = 900_000;
 
-pub(crate) fn merge_json(base: Value, overlay: Value) -> Value {
+/// 深合并 `settings` 或 `body`：对象逐层合并，其余值以后者为准。
+pub fn merge_json(base: Value, overlay: Value) -> Value {
     match (base, overlay) {
         (Value::Object(base), Value::Object(overlay)) => {
             let mut merged = base;
@@ -47,8 +34,27 @@ pub(crate) fn merge_json(base: Value, overlay: Value) -> Value {
     }
 }
 
+/// 深合并 `settings` 或 `body` 映射：对象逐层合并，其余值以后者为准。
+pub fn merge_overlay(
+    base: &BTreeMap<String, Value>,
+    overlay: &BTreeMap<String, Value>,
+) -> BTreeMap<String, Value> {
+    let mut merged = base.clone();
+    for (key, value) in overlay {
+        match merged.remove(key) {
+            Some(existing) => {
+                merged.insert(key.clone(), merge_json(existing, value.clone()));
+            }
+            None => {
+                merged.insert(key.clone(), value.clone());
+            }
+        }
+    }
+    merged
+}
+
 /// 请求头大小写不敏感合并；同名时保留 overlay 的键名与值。
-pub(crate) fn merge_headers(
+pub fn merge_headers(
     base: &BTreeMap<String, String>,
     overlay: &BTreeMap<String, String>,
 ) -> BTreeMap<String, String> {
@@ -69,7 +75,7 @@ pub(crate) fn merge_headers(
 const PROVIDER_ONLY_SETTINGS: [&str; 4] = ["timeout", "headerTimeout", "chunkTimeout", "transport"];
 
 /// 模型可从 provider 继承的设置（对应 TS `Provider.modelSettings`）。
-pub(crate) fn model_settings(settings: &BTreeMap<String, Value>) -> BTreeMap<String, Value> {
+pub fn model_settings(settings: &BTreeMap<String, Value>) -> BTreeMap<String, Value> {
     settings
         .iter()
         .filter(|(key, _)| !PROVIDER_ONLY_SETTINGS.contains(&key.as_str()))
@@ -78,7 +84,7 @@ pub(crate) fn model_settings(settings: &BTreeMap<String, Value>) -> BTreeMap<Str
 }
 
 /// 合并两个可选兼容性覆盖；字段逐个以 overlay 为准。
-pub(crate) fn merge_compatibility(
+pub fn merge_compatibility(
     base: Option<Compatibility>,
     overlay: Option<Compatibility>,
 ) -> Option<Compatibility> {
@@ -112,13 +118,8 @@ pub(crate) fn merge_compatibility(
     }
 }
 
-/// provider 默认的响应头超时（5 分钟）。
-pub(crate) const DEFAULT_HEADER_TIMEOUT_MS: u64 = 300_000;
-/// provider 默认的流分块超时（15 分钟）。
-pub(crate) const DEFAULT_CHUNK_TIMEOUT_MS: u64 = 900_000;
-
 /// 读取设置里的毫秒超时；`false` 或非法值视为未设置。
-pub(crate) fn duration_ms(settings: &BTreeMap<String, Value>, key: &str) -> Option<u64> {
+pub fn duration_ms(settings: &BTreeMap<String, Value>, key: &str) -> Option<u64> {
     settings.get(key).and_then(|value| match value {
         Value::Number(number) => number
             .as_u64()

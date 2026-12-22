@@ -10,8 +10,8 @@ use gpui::{
     Window, div, prelude::*, px,
 };
 
-use ui::icons::Icon;
 use theme::Theme;
+use ui::icons::Icon;
 use ui::widgets;
 
 /// 入口输入框视图。
@@ -330,29 +330,15 @@ where
         })
         .when(!view.can_back, |el| el.child(div()));
 
-    div()
-        .id("provider-connect-backdrop")
-        .size_full()
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(theme.colors.scrim)
+    widgets::overlay(theme, "provider-connect-backdrop")
         .text_color(theme.colors.text_base)
-        .on_click(|_, _, cx| cx.stop_propagation())
         .child(
-            div()
-                .id("provider-connect-dialog")
+            widgets::dialog(theme, "provider-connect-dialog")
                 .w(px(480.))
-                .flex()
-                .flex_col()
                 .gap(px(12.))
                 .p(px(20.))
                 .rounded(theme.layout.menu_radius)
-                .bg(theme.colors.menu_bg)
-                .border(px(1.))
                 .border_color(theme.colors.menu_border)
-                .shadow(theme.menu_shadow())
-                .on_click(|_, _, cx| cx.stop_propagation())
                 .child(
                     div()
                         .flex()

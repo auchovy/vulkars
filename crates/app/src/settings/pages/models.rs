@@ -3,7 +3,7 @@
 
 //! 模型设置分页（对应 `packages/app/src/settings/models/models.tsx`）。
 
-use gpui::{AnyElement, ClickEvent, Context, FontWeight, IntoElement, div, prelude::*, px};
+use gpui::{AnyElement, ClickEvent, Context, Div, FontWeight, IntoElement, div, prelude::*, px};
 use protocol::model::ModelInfo;
 use theme::Theme;
 use ui::widgets::{BadgeVariant, ButtonVariant, badge, button, empty_state, section_label, switch};
@@ -19,13 +19,10 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
         .flex()
         .items_center()
         .justify_between()
-        .gap(px(12.))
-        .rounded(theme.layout.menu_item_radius)
-        .border_1()
-        .border_color(theme.colors.hairline)
-        .bg(theme.colors.raised_bg)
-        .px(px(12.))
-        .h(px(46.))
+        .gap(px(16.))
+        .px(px(16.))
+        .py(px(12.))
+        .min_h(px(56.))
         .child(
             div()
                 .flex()
@@ -34,6 +31,7 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
                 .child(
                     div()
                         .text_size(px(13.))
+                        .line_height(px(20.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme.colors.text_base)
                         .child("当前模型"),
@@ -41,11 +39,12 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
                 .child(
                     div()
                         .text_size(px(12.))
+                        .line_height(px(18.))
                         .text_color(theme.colors.text_secondary)
                         .child("在会话中默认使用的模型。"),
                 ),
         )
-        .child(badge(theme, current, BadgeVariant::Neutral));
+        .child(badge(theme, current, BadgeVariant::Subtle));
 
     let count = screen.models().len();
     let mut controls = div().flex().items_center().gap(px(8.)).child(
@@ -87,46 +86,65 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
         .map(|(index, model)| model_row(screen, theme, index, model, cx))
         .collect();
     let list = if rows.is_empty() {
-        vec![
-            empty_state(
-                theme,
-                "暂无可用模型",
-                "连接提供商后，可用模型会显示在这里。",
-            )
-            .into_any_element(),
-        ]
+        empty_state(
+            theme,
+            "暂无可用模型",
+            "连接提供商后，可用模型会显示在这里。",
+        )
+        .into_any_element()
     } else {
-        rows
+        card(theme, rows).into_any_element()
     };
 
     div()
         .flex()
         .flex_col()
-        .gap(px(24.))
+        .gap(px(28.))
         .child(
             div()
                 .flex()
                 .flex_col()
-                .gap(px(8.))
+                .gap(px(10.))
                 .child(section_label(theme, "当前模型"))
-                .child(current_row),
+                .child(card(theme, vec![current_row.into_any_element()])),
         )
         .child(
             div()
                 .flex()
                 .flex_col()
-                .gap(px(8.))
+                .gap(px(10.))
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .justify_between()
+                        .gap(px(12.))
                         .child(section_label(theme, "模型"))
                         .child(controls),
                 )
-                .children(list),
+                .child(list),
         )
         .into_any_element()
+}
+
+/// 卡片容器：圆角、发丝描边与行间分隔线。
+fn card(theme: &Theme, rows: Vec<AnyElement>) -> Div {
+    let mut column = div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .rounded(theme.layout.radius_card)
+        .border_1()
+        .border_color(theme.colors.hairline)
+        .bg(theme.colors.raised_bg)
+        .overflow_hidden();
+    for (index, row) in rows.into_iter().enumerate() {
+        if index > 0 {
+            column = column.child(div().w_full().h(px(1.)).bg(theme.colors.hairline));
+        }
+        column = column.child(row);
+    }
+    column
 }
 
 fn model_row(
@@ -164,21 +182,20 @@ fn model_row(
         .flex()
         .items_center()
         .gap(px(10.))
-        .rounded(theme.layout.menu_item_radius)
-        .border_1()
-        .border_color(theme.colors.hairline)
-        .bg(theme.colors.raised_bg)
-        .px(px(12.))
-        .min_h(px(46.))
+        .px(px(16.))
+        .py(px(12.))
+        .min_h(px(56.))
         .child(
             div()
                 .flex()
                 .flex_col()
                 .flex_1()
+                .min_w(px(0.))
                 .gap(px(2.))
                 .child(
                     div()
                         .text_size(px(13.))
+                        .line_height(px(20.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme.colors.text_base)
                         .child(model.name.clone()),
@@ -186,6 +203,7 @@ fn model_row(
                 .child(
                     div()
                         .text_size(px(12.))
+                        .line_height(px(18.))
                         .text_color(theme.colors.text_secondary)
                         .child(description),
                 ),

@@ -22,9 +22,6 @@ use crate::settings::Screen;
 use crate::settings::SettingsCommand;
 use crate::settings::view::input::{apply_search_edit, apply_text_edit};
 
-/// 自定义 provider 固定使用的 OpenAI 兼容包。
-pub(crate) const CUSTOM_PROVIDER_PACKAGE: &str = "@vulkara/ai/providers/openai-compatible";
-
 /// 探测结果中的单个模型。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ModelOption {
@@ -576,7 +573,7 @@ pub(crate) fn base_available(screen: &Screen) -> Vec<&ProviderInfo> {
             provider.id.as_str() != "opencode" || managed_console || console_connected || paid
         })
         .collect();
-    providers.sort_by_key(|provider| provider.id.as_str() != "opencode-go");
+    providers.sort_by_key(|provider| ai::provider_rank(provider.id.as_str()));
     providers
 }
 
@@ -638,7 +635,7 @@ pub(crate) fn popular_providers(screen: &Screen) -> Vec<&IntegrationInfo> {
         .integrations()
         .iter()
         .filter(|integration| !custom.contains(&integration.id))
-        .filter(|integration| catalog::is_popular_provider(&integration.id))
+        .filter(|integration| ai::is_popular_provider(&integration.id))
         .filter(|integration| {
             if integration.id != "opencode" || account.is_none() {
                 return !connected.contains(&integration.id);
@@ -656,7 +653,7 @@ pub(crate) fn popular_providers(screen: &Screen) -> Vec<&IntegrationInfo> {
                 .is_none_or(|method| method != ConnectionMethod::OAuth)
         })
         .collect();
-    items.sort_by_key(|integration| catalog::provider_rank(&integration.id));
+    items.sort_by_key(|integration| ai::provider_rank(&integration.id));
     items
 }
 
@@ -722,23 +719,6 @@ pub(crate) fn can_manage_accounts(screen: &Screen, provider: &ProviderInfo) -> b
 
 pub(crate) fn can_store_key(screen: &Screen, provider: &ProviderInfo) -> bool {
     provider_source(screen, provider) != ProviderSource::Environment
-}
-
-pub(crate) fn provider_note(id: &str) -> Option<&'static str> {
-    match id {
-        "opencode" => Some("精选模型，包括 Claude、GPT、Gemini 等"),
-        "opencode-go" => Some("适合所有人的低成本订阅"),
-        "anthropic" => Some("通过 API 密钥直接使用 Claude 模型"),
-        "claude-agent" => Some("使用你的 Claude 方案或其他 Claude Code 登录方式"),
-        "openai" => Some("适合快速处理各类 AI 任务的 GPT 模型"),
-        "google" => Some("可快速生成结构化回复的 Gemini 模型"),
-        "openrouter" => Some("通过一个提供商使用所有受支持的模型"),
-        "vercel" => Some("通过智能路由统一使用 AI 模型"),
-        other if other.starts_with("github-copilot") => {
-            Some("通过 GitHub Copilot 使用辅助编程 AI 模型")
-        }
-        _ => None,
-    }
 }
 
 /// 自定义提供商 ID 规则：小写字母、数字和连字符，且以字母或数字开头。
@@ -1554,7 +1534,7 @@ impl Screen {
             } else {
                 draft.name.trim().to_owned()
             }),
-            package: Some(CUSTOM_PROVIDER_PACKAGE.to_owned()),
+            package: Some(ai::DEFAULT_PACKAGE.to_owned()),
             settings: Some(settings),
             models: Some(models),
             ..ProviderPatch::default()

@@ -175,7 +175,7 @@ where
             .top(px(38.))
             .left(px(0.))
             .child(
-                widgets::popover(theme)
+                widgets::popover(theme, format!("{id}-popover"))
                     .min_w(px(220.))
                     .when(rows.is_empty(), |el| {
                         el.child(

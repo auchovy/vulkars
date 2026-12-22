@@ -16,9 +16,9 @@ use protocol::model::ProviderInfo;
 use theme::Theme;
 use ui::icons::Icon;
 use ui::widgets::{
-    BadgeVariant, ButtonVariant, SegmentedEvent, SpinnerState, badge, button, checkbox,
-    field_label, hairline, input_box, list_row, popover, section_label, segmented, spinner,
-    subtle_button, surface, vertical_hairline,
+    BadgeVariant, ButtonVariant, SegmentedEvent, SpinnerState, badge, button, checkbox, dialog,
+    field_label, hairline, input_box, list_row, overlay, popover, section_label, segmented,
+    spinner, subtle_button, vertical_hairline,
 };
 
 use crate::settings::Screen;
@@ -404,9 +404,7 @@ fn provider_row(
     }
 
     if menu_open {
-        let mut menu = popover(theme)
-            .id(("provider-menu", index))
-            .on_click(|_, _, cx| cx.stop_propagation());
+        let mut menu = popover(theme, ("provider-menu", index));
         if can_store && !is_custom {
             let integration_for_add = integration_id.clone();
             menu = menu.child(list_row(
@@ -441,14 +439,7 @@ fn provider_row(
                 .justify_end()
                 .px(px(12.))
                 .pb(px(8.))
-                .child(
-                    div()
-                        .absolute()
-                        .top(px(0.))
-                        .right(px(12.))
-                        .occlude()
-                        .child(menu),
-                )
+                .child(div().absolute().top(px(0.)).right(px(12.)).child(menu))
                 .into_any_element(),
         );
     }
@@ -495,7 +486,7 @@ fn popular_section(
         .iter()
         .enumerate()
         .map(|(index, integration)| {
-            let recommended = integration.id == "opencode" || integration.id == "opencode-go";
+            let recommended = ai::is_recommended_provider(&integration.id);
             let mut top = div()
                 .flex()
                 .items_center()
@@ -529,7 +520,7 @@ fn popular_section(
                                 .text_size(px(12.))
                                 .text_color(theme.colors.text_secondary)
                                 .child(
-                                    state::provider_note(&integration.id)
+                                    ai::provider_description(&integration.id)
                                         .unwrap_or("")
                                         .to_owned(),
                                 ),
@@ -705,9 +696,7 @@ fn custom_row(
     if menu_open {
         let edit_id = provider.id.to_string();
         let delete_id = provider.id.to_string();
-        let menu = popover(theme)
-            .id(("custom-row-menu-popover", index))
-            .on_click(|_, _, cx| cx.stop_propagation())
+        let menu = popover(theme, ("custom-row-menu-popover", index))
             .child(list_row(
                 theme,
                 ("custom-row-edit", index),
@@ -737,14 +726,7 @@ fn custom_row(
                 .justify_end()
                 .px(px(12.))
                 .pb(px(8.))
-                .child(
-                    div()
-                        .absolute()
-                        .top(px(0.))
-                        .right(px(12.))
-                        .occlude()
-                        .child(menu),
-                )
+                .child(div().absolute().top(px(0.)).right(px(12.)).child(menu))
                 .into_any_element(),
         );
     }
@@ -982,10 +964,11 @@ fn account_row(
         let rename_id = id.clone();
         let rename_label = label.clone();
         let remove_id = id.clone();
-        let menu = popover(theme)
-            .id(("provider-account-menu-popover", slot * 100 + account_index))
-            .on_click(|_, _, cx| cx.stop_propagation())
-            .child(list_row(
+        let menu = popover(
+            theme,
+            ("provider-account-menu-popover", slot * 100 + account_index),
+        )
+        .child(list_row(
                 theme,
                 ("provider-account-rename", slot * 100 + account_index),
                 "重命名",
@@ -1009,14 +992,7 @@ fn account_row(
                     cx.notify();
                 }),
             ));
-        top = top.child(
-            div()
-                .absolute()
-                .top(px(26.))
-                .right(px(0.))
-                .occlude()
-                .child(menu),
-        );
+        top = top.child(div().absolute().top(px(26.)).right(px(0.)).child(menu));
     }
 
     let mut children: Vec<AnyElement> = vec![top.into_any_element()];
@@ -1181,15 +1157,9 @@ pub(crate) fn render_editor(
         CustomMode::Create => "添加自定义提供商",
         CustomMode::Edit => "编辑自定义提供商",
     };
-    let panel = surface(theme)
-        .id("provider-editor-panel")
+    let panel = dialog(theme, "provider-editor-panel")
         .w(px(920.))
         .max_h(px(640.))
-        .flex()
-        .flex_col()
-        .overflow_hidden()
-        .on_click(|_, _, cx| cx.stop_propagation())
-        .occlude()
         .child(
             div()
                 .flex()
@@ -1270,14 +1240,7 @@ pub(crate) fn render_editor(
         .child(hairline(theme.colors.hairline))
         .child(editor_footer(screen, theme, editor, busy, cx));
 
-    div()
-        .id("provider-editor-scrim")
-        .absolute()
-        .inset_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(theme.colors.scrim)
+    overlay(theme, "provider-editor-scrim")
         .on_click(cx.listener(|screen, _: &ClickEvent, _, cx| {
             screen.request_close_editor();
             cx.notify();
@@ -1937,15 +1900,15 @@ pub(crate) fn render_delete_dialog(
     theme: &Theme,
     cx: &mut Context<Screen>,
 ) -> AnyElement {
-    let Some(dialog) = screen.providers_page().delete_dialog.as_ref() else {
+    let Some(state) = screen.providers_page().delete_dialog.as_ref() else {
         return div().into_any_element();
     };
-    let deleting = dialog.deleting;
-    let name = dialog.name.clone();
-    let provider_id = dialog.provider_id.clone();
-    let models = dialog.models;
-    let accounts = dialog.accounts;
-    let error = dialog.error.clone();
+    let deleting = state.deleting;
+    let name = state.name.clone();
+    let provider_id = state.provider_id.clone();
+    let models = state.models;
+    let accounts = state.accounts;
+    let error = state.error.clone();
 
     let mut content = div()
         .flex()
@@ -1996,14 +1959,8 @@ pub(crate) fn render_delete_dialog(
     } else {
         "删除提供商"
     };
-    let panel = surface(theme)
-        .id("provider-delete-panel")
+    let panel = dialog(theme, "provider-delete-panel")
         .w(px(400.))
-        .flex()
-        .flex_col()
-        .overflow_hidden()
-        .on_click(|_, _, cx| cx.stop_propagation())
-        .occlude()
         .child(content)
         .child(hairline(theme.colors.hairline))
         .child(
@@ -2036,14 +1993,7 @@ pub(crate) fn render_delete_dialog(
                 )),
         );
 
-    div()
-        .id("provider-delete-scrim")
-        .absolute()
-        .inset_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(theme.colors.scrim)
+    overlay(theme, "provider-delete-scrim")
         .on_click(cx.listener(|screen, _: &ClickEvent, _, cx| {
             screen.cancel_delete_dialog();
             cx.notify();
@@ -2060,14 +2010,8 @@ pub(crate) fn render_discard_dialog(
     if screen.providers_page().editor.is_none() {
         return div().into_any_element();
     }
-    let panel = surface(theme)
-        .id("provider-discard-panel")
+    let panel = dialog(theme, "provider-discard-panel")
         .w(px(380.))
-        .flex()
-        .flex_col()
-        .overflow_hidden()
-        .on_click(|_, _, cx| cx.stop_propagation())
-        .occlude()
         .child(
             div()
                 .flex()
@@ -2119,14 +2063,7 @@ pub(crate) fn render_discard_dialog(
                 )),
         );
 
-    div()
-        .id("provider-discard-scrim")
-        .absolute()
-        .inset_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(theme.colors.scrim)
+    overlay(theme, "provider-discard-scrim")
         .on_click(cx.listener(|screen, _: &ClickEvent, _, cx| {
             screen.cancel_editor_discard();
             cx.notify();

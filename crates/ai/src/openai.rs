@@ -3,21 +3,22 @@
 
 //! OpenAI 兼容 `/chat/completions` 流式适配器。
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use futures_util::StreamExt;
 use protocol::message::{ContentPart, Message, Role};
 use protocol::model::TokenUsage;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
-use super::http;
-use super::overlays::{DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_HEADER_TIMEOUT_MS, merge_json};
-use super::sse::SseDecoder;
-use super::{ModelProvider, ProviderStream};
-use crate::error::{KernelError, ProviderFailure};
-use crate::model::{ModelRequest, ModelStreamEvent};
+use crate::error::{ProviderFailure, closed};
+use crate::http;
+use crate::overlays::{
+    DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_HEADER_TIMEOUT_MS, duration_ms, merge_json,
+};
+use crate::sse::SseDecoder;
+use crate::{ModelProvider, ModelRequest, ModelStreamEvent, ProviderStream};
 
 pub(crate) struct OpenAiProvider;
 
@@ -38,29 +39,21 @@ impl ModelProvider for OpenAiProvider {
 
 async fn pump(
     request: ModelRequest,
-    sender: &mpsc::Sender<Result<ModelStreamEvent, KernelError>>,
-) -> Result<(), KernelError> {
+    sender: &mpsc::Sender<Result<ModelStreamEvent, ProviderFailure>>,
+) -> Result<(), ProviderFailure> {
     let base_url = base_url(&request)?;
     let url = format!("{}/chat/completions", base_url.trim_end_matches('/'));
     let header_timeout = Duration::from_millis(
-        super::overlays::duration_ms(&request.settings, "headerTimeout")
-            .unwrap_or(DEFAULT_HEADER_TIMEOUT_MS),
+        duration_ms(&request.settings, "headerTimeout").unwrap_or(DEFAULT_HEADER_TIMEOUT_MS),
     );
     let chunk_timeout = Duration::from_millis(
-        super::overlays::duration_ms(&request.settings, "chunkTimeout")
-            .unwrap_or(DEFAULT_CHUNK_TIMEOUT_MS),
+        duration_ms(&request.settings, "chunkTimeout").unwrap_or(DEFAULT_CHUNK_TIMEOUT_MS),
     );
-    let total_timeout =
-        super::overlays::duration_ms(&request.settings, "timeout").map(Duration::from_millis);
+    let total_timeout = duration_ms(&request.settings, "timeout").map(Duration::from_millis);
 
-    let client = reqwest::Client::builder().build().map_err(|error| {
-        KernelError::Provider(ProviderFailure::transport(
-            false,
-            true,
-            None,
-            error.to_string(),
-        ))
-    })?;
+    let client = reqwest::Client::builder()
+        .build()
+        .map_err(|error| ProviderFailure::transport(false, true, None, error.to_string()))?;
     let mut builder = client.post(&url).json(&request_body(&request));
     for (key, value) in &request.headers {
         builder = builder.header(key, value);
@@ -80,9 +73,7 @@ async fn pump(
         }
     }
 
-    let response = http::send(builder, header_timeout, total_timeout)
-        .await
-        .map_err(KernelError::Provider)?;
+    let response = http::send(builder, header_timeout, total_timeout).await?;
     let mut stream = response.bytes_stream();
     let mut decoder = SseDecoder::default();
     let mut calls: BTreeMap<usize, PendingCall> = BTreeMap::new();
@@ -93,17 +84,15 @@ async fn pump(
         let next = tokio::time::timeout(chunk_timeout, stream.next()).await;
         let chunk = match next {
             Ok(Some(Ok(chunk))) => chunk,
-            Ok(Some(Err(error))) => {
-                return Err(KernelError::Provider(http::stream_failure(error)));
-            }
+            Ok(Some(Err(error))) => return Err(http::stream_failure(error)),
             Ok(None) => break,
             Err(_) => {
-                return Err(KernelError::Provider(ProviderFailure::transport(
+                return Err(ProviderFailure::transport(
                     true,
                     false,
                     None,
                     "provider stream timed out while waiting for the next chunk",
-                )));
+                ));
             }
         };
         for frame in decoder.push(&chunk) {
@@ -112,16 +101,14 @@ async fn pump(
                 break;
             }
             let value: Value = serde_json::from_str(&frame.data).map_err(|error| {
-                KernelError::Provider(ProviderFailure::protocol(format!(
-                    "invalid OpenAI stream chunk: {error}"
-                )))
+                ProviderFailure::protocol(format!("invalid OpenAI stream chunk: {error}"))
             })?;
             if let Some(error) = value.get("error") {
                 let message = error
                     .get("message")
                     .and_then(Value::as_str)
                     .unwrap_or("provider returned a stream error");
-                return Err(KernelError::Provider(ProviderFailure::protocol(message)));
+                return Err(ProviderFailure::protocol(message));
             }
             handle_chunk(&request, &value, sender, &mut calls, &mut usage).await?;
         }
@@ -131,22 +118,18 @@ async fn pump(
     sender
         .send(Ok(ModelStreamEvent::Finished { usage }))
         .await
-        .map_err(|_| KernelError::RuntimeStopped)?;
+        .map_err(|_| closed())?;
     Ok(())
 }
 
-fn base_url(request: &ModelRequest) -> Result<String, KernelError> {
+fn base_url(request: &ModelRequest) -> Result<String, ProviderFailure> {
     request
         .settings
         .get("baseURL")
         .and_then(Value::as_str)
         .filter(|base| !base.is_empty())
         .map(str::to_owned)
-        .ok_or_else(|| {
-            KernelError::Provider(ProviderFailure::protocol(
-                "provider baseURL is not configured",
-            ))
-        })
+        .ok_or_else(|| ProviderFailure::protocol("provider baseURL is not configured"))
 }
 
 #[derive(Default)]
@@ -160,10 +143,10 @@ struct PendingCall {
 async fn handle_chunk(
     request: &ModelRequest,
     value: &Value,
-    sender: &mpsc::Sender<Result<ModelStreamEvent, KernelError>>,
+    sender: &mpsc::Sender<Result<ModelStreamEvent, ProviderFailure>>,
     calls: &mut BTreeMap<usize, PendingCall>,
     usage: &mut Option<TokenUsage>,
-) -> Result<(), KernelError> {
+) -> Result<(), ProviderFailure> {
     if let Some(raw) = value.get("usage").and_then(Value::as_object) {
         let prompt = raw
             .get("prompt_tokens")
@@ -212,7 +195,7 @@ async fn handle_chunk(
         sender
             .send(Ok(ModelStreamEvent::TextDelta(content.to_owned())))
             .await
-            .map_err(|_| KernelError::RuntimeStopped)?;
+            .map_err(|_| closed())?;
     }
     let reasoning_field = request
         .compatibility
@@ -228,7 +211,7 @@ async fn handle_chunk(
         sender
             .send(Ok(ModelStreamEvent::ReasoningDelta(reasoning.to_owned())))
             .await
-            .map_err(|_| KernelError::RuntimeStopped)?;
+            .map_err(|_| closed())?;
     }
 
     let Some(entries) = delta.get("tool_calls").and_then(Value::as_array) else {
@@ -275,7 +258,7 @@ async fn handle_chunk(
                     name,
                 }))
                 .await
-                .map_err(|_| KernelError::RuntimeStopped)?;
+                .map_err(|_| closed())?;
             if !arguments.is_empty() {
                 sender
                     .send(Ok(ModelStreamEvent::ToolInputDelta {
@@ -283,7 +266,7 @@ async fn handle_chunk(
                         delta: arguments,
                     }))
                     .await
-                    .map_err(|_| KernelError::RuntimeStopped)?;
+                    .map_err(|_| closed())?;
             }
         } else if pending.started {
             if let Some(arguments) = arguments.filter(|arguments| !arguments.is_empty()) {
@@ -293,7 +276,7 @@ async fn handle_chunk(
                         delta: arguments.to_owned(),
                     }))
                     .await
-                    .map_err(|_| KernelError::RuntimeStopped)?;
+                    .map_err(|_| closed())?;
             }
         }
     }
@@ -302,8 +285,8 @@ async fn handle_chunk(
 
 async fn flush_calls(
     calls: &mut BTreeMap<usize, PendingCall>,
-    sender: &mpsc::Sender<Result<ModelStreamEvent, KernelError>>,
-) -> Result<(), KernelError> {
+    sender: &mpsc::Sender<Result<ModelStreamEvent, ProviderFailure>>,
+) -> Result<(), ProviderFailure> {
     for (_, call) in std::mem::take(calls) {
         if !call.started {
             sender
@@ -312,7 +295,7 @@ async fn flush_calls(
                     name: call.name.clone(),
                 }))
                 .await
-                .map_err(|_| KernelError::RuntimeStopped)?;
+                .map_err(|_| closed())?;
         }
         let arguments = if call.arguments.trim().is_empty() {
             json!({})
@@ -326,7 +309,7 @@ async fn flush_calls(
                 arguments,
             }))
             .await
-            .map_err(|_| KernelError::RuntimeStopped)?;
+            .map_err(|_| closed())?;
     }
     Ok(())
 }
@@ -514,9 +497,4 @@ fn text_content(message: &Message) -> String {
         }
     }
     parts.join("")
-}
-
-#[allow(dead_code)]
-fn _keep_map(_: Map<String, Value>) -> BTreeSet<String> {
-    BTreeSet::new()
 }

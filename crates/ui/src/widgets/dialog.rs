@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-use gpui::{Div, prelude::*, px};
+use gpui::{Div, ElementId, Stateful, prelude::*};
 
 use theme::Theme;
 
-use super::surface::surface;
+use super::surface::floating;
 
-/// 对话框表面：在 surface 基础上按 dialog.css 固定 480px 阅读宽度，
-/// 纵向排列并裁剪溢出；内部间距遵循 dialog.css（头部 20/24/12、正文 0/24/20、底部 8/24/20）。
-pub fn dialog(theme: &Theme) -> Div {
-    surface(theme)
-        .w(px(480.))
-        .flex()
-        .flex_col()
-        .overflow_hidden()
+/// 对话框表面：在 [`floating`] 材质之上纵向排列并裁剪溢出，
+/// 具体宽度与间距由业务按内容尺寸通过样式覆盖设置。
+pub fn dialog(theme: &Theme, id: impl Into<ElementId>) -> Stateful<Div> {
+    floating(theme, id).flex().flex_col().overflow_hidden()
 }

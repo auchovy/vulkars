@@ -34,7 +34,7 @@ pub fn render_search_field(
 
     div()
         .id(view.id)
-        .h(px(32.))
+        .h(px(34.))
         .w_full()
         .flex()
         .items_center()
@@ -45,6 +45,7 @@ pub fn render_search_field(
         .border_color(theme.colors.hairline)
         .bg(theme.colors.raised_bg)
         .text_size(px(13.))
+        .line_height(px(20.))
         .text_color(if view.query.is_empty() {
             theme.colors.text_muted
         } else {
@@ -85,12 +86,12 @@ pub fn render_result_row(
     div()
         .id(id)
         .w_full()
-        .px(px(12.))
-        .py(px(10.))
+        .px(px(16.))
+        .py(px(12.))
         .flex()
         .flex_col()
-        .gap_1()
-        .rounded(theme.layout.menu_item_radius)
+        .gap(px(2.))
+        .rounded(theme.layout.radius_card)
         .border_1()
         .border_color(theme.colors.hairline)
         .bg(theme.colors.raised_bg)
@@ -100,6 +101,7 @@ pub fn render_result_row(
         .child(
             div()
                 .text_size(px(13.))
+                .line_height(px(20.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.colors.text_base)
                 .child(item.title.to_owned()),
@@ -109,14 +111,14 @@ pub fn render_result_row(
                 div()
                     .text_size(px(12.))
                     .line_height(relative(1.5))
-                    .text_color(theme.colors.text_muted)
+                    .text_color(theme.colors.text_secondary)
                     .child(description),
             )
         })
         .child(
             div()
                 .text_size(px(11.))
-                .text_color(theme.colors.text_secondary)
+                .text_color(theme.colors.text_muted)
                 .child(meta),
         )
 }
@@ -125,36 +127,42 @@ pub fn render_result_row(
 pub fn render_group_label(theme: &Theme, label: &str) -> Div {
     div()
         .text_size(px(12.))
+        .line_height(px(18.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme.colors.text_secondary)
         .child(label.to_owned())
 }
 
+/// 居中宽列：左右留白、顶部对齐，作为滚动区的唯一子节点。
+fn centered_column(theme: &Theme) -> Div {
+    div().w_full().flex().justify_center().child(
+        div()
+            .w_full()
+            .max_w(theme.layout.conversation_max_width)
+            .px(px(32.))
+            .pt(px(24.))
+            .pb(px(32.)),
+    )
+}
+
 /// 搜索结果滚动区域。
-pub fn render_results_scroll(children: Vec<AnyElement>) -> Stateful<Div> {
+pub fn render_results_scroll(theme: &Theme, children: Vec<AnyElement>) -> Stateful<Div> {
     div()
         .id("settings-search-results")
         .flex_1()
         .min_h(px(0.))
         .overflow_y_scroll()
         .child(
-            div()
-                .w_full()
-                .px(px(28.))
-                .py(px(24.))
-                .flex()
-                .flex_col()
-                .gap(px(12.))
-                .children(children),
+            centered_column(theme).child(div().flex().flex_col().gap(px(12.)).children(children)),
         )
 }
 
 /// 分页内容滚动区域。
-pub fn render_content_scroll(content: impl IntoElement) -> Stateful<Div> {
+pub fn render_content_scroll(theme: &Theme, content: impl IntoElement) -> Stateful<Div> {
     div()
         .id("settings-page-scroll")
         .flex_1()
         .min_h(px(0.))
         .overflow_y_scroll()
-        .child(div().w_full().px(px(28.)).py(px(24.)).child(content))
+        .child(centered_column(theme).child(content))
 }
