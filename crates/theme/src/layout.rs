@@ -62,6 +62,8 @@ pub struct Layout {
     pub radius_card: Pixels,
     /// replica.css：输入卡片圆角（--radius-composer）
     pub radius_composer: Pixels,
+    /// 大弹窗圆角，用于接近铺满窗口的设置弹窗
+    pub radius_dialog: Pixels,
 }
 
 impl Default for Layout {
@@ -95,6 +97,7 @@ impl Default for Layout {
             radius_row: px(8.),
             radius_card: px(12.),
             radius_composer: px(24.),
+            radius_dialog: px(16.),
         }
     }
 }

@@ -437,7 +437,8 @@ impl LayoutState {
         self.mobile_sidebar_opened = false;
     }
 
-    /// 当前路由下侧栏是否显示：设置页占满整窗，其余页面跟随开合状态。
+    /// 当前路由下侧栏是否显示：设置以覆盖层打开时由根视图传入底层路由，
+    /// 其余页面跟随开合状态。
     pub fn sidebar_visible_on(&self, route: &Route) -> bool {
         self.sidebar.opened && !matches!(route, Route::Settings { .. })
     }

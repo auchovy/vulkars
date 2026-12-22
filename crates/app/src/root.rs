@@ -1758,7 +1758,7 @@ impl Render for VulkarsApp {
                                 title: &title,
                                 workspace: None,
                                 branch: None,
-                                review_open: self.layout.side_panel_visible_on(&route),
+                                review_open: self.layout.side_panel_visible_on(effective_route),
                                 main_view: &main_view,
                             },
                             on_review,
@@ -1856,8 +1856,9 @@ impl Render for VulkarsApp {
             .terminal
             .opened
             .then(|| self.terminal.clone().into_any_element());
-        let sidebar_visible = self.layout.sidebar_visible_on(&route);
-        let side_panel_visible = self.layout.side_panel_visible_on(&route);
+        // 设置弹窗叠在底层路由之上，开合弹窗不改变左右侧栏的可见状态。
+        let sidebar_visible = self.layout.sidebar_visible_on(effective_route);
+        let side_panel_visible = self.layout.side_panel_visible_on(effective_route);
         let dragging = self.layout.resize_target();
         let weak = cx.weak_entity();
         let on_sidebar_resize = {
