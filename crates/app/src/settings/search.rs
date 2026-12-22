@@ -50,8 +50,8 @@ pub fn settings_search_index() -> Vec<SettingsSearchItem> {
         (
             "page|general",
             "通用",
-            "general 设置 外观 界面 字体 字号 工作步骤",
-            "管理外观、字体、正文与工作步骤展示等常规偏好。",
+            "general 设置 外观 界面 字体 代码字体 字号 工作步骤",
+            "管理外观、字体、代码字体、正文与工作步骤展示等常规偏好。",
             SettingsPage::General,
         ),
         (
@@ -75,6 +75,13 @@ pub fn settings_search_index() -> Vec<SettingsSearchItem> {
             "界面字体",
             "font 字体 字体族",
             "选择整个界面使用的字体。",
+            SettingsPage::General,
+        ),
+        (
+            "general|code-font",
+            "代码字体",
+            "code font 等宽字体 monospace 代码",
+            "选择代码块与行内代码使用的等宽字体。",
             SettingsPage::General,
         ),
         (

@@ -12,6 +12,8 @@ pub mod typography;
 mod colors;
 mod layout;
 
+use std::sync::{OnceLock, RwLock};
+
 use gpui::{BoxShadow, WindowAppearance, px, rgba};
 
 pub use colors::Colors;
@@ -19,8 +21,64 @@ pub use layout::Layout;
 pub use themes::{ThemeDefinition, ThemeMode, Vk};
 pub use typography::Typography;
 
+/// 应用外观设置映射到主题的配置。
+#[derive(Clone, Debug, PartialEq)]
+pub struct ThemeConfig {
+    /// 强制浅色或深色；`None` 表示跟随窗口外观。
+    pub mode: Option<ThemeMode>,
+    pub sans: String,
+    pub mono: String,
+    pub base_size: f32,
+}
+
+impl Default for ThemeConfig {
+    fn default() -> Self {
+        Self {
+            mode: None,
+            sans: String::new(),
+            mono: String::new(),
+            base_size: typography::BASE_FONT_SIZE,
+        }
+    }
+}
+
+struct ResolvedTheme {
+    mode: Option<ThemeMode>,
+    typography: Typography,
+}
+
+fn resolved_theme() -> &'static RwLock<ResolvedTheme> {
+    static RESOLVED: OnceLock<RwLock<ResolvedTheme>> = OnceLock::new();
+    RESOLVED.get_or_init(|| {
+        RwLock::new(ResolvedTheme {
+            mode: None,
+            typography: Typography::default(),
+        })
+    })
+}
+
+/// 写入全局界面外观；之后构造的 [`Theme`] 都使用这份配置。
+pub fn set_config(config: ThemeConfig) {
+    let resolved = ResolvedTheme {
+        mode: config.mode,
+        typography: Typography::new(&config.sans, &config.mono, config.base_size),
+    };
+    match resolved_theme().write() {
+        Ok(mut guard) => *guard = resolved,
+        Err(poisoned) => *poisoned.into_inner() = resolved,
+    }
+}
+
+fn config_snapshot() -> (Option<ThemeMode>, Typography) {
+    let guard = match resolved_theme().read() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    (guard.mode, guard.typography.clone())
+}
+
 /// 当前生效的主题快照。
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Theme {
     pub colors: Colors,
     pub layout: Layout,
@@ -31,6 +89,10 @@ pub struct Theme {
 impl Theme {
     /// 用指定主题定义和模式构造主题。
     pub fn from_definition<T: ThemeDefinition>(mode: ThemeMode) -> Self {
+        Self::with_typography::<T>(mode, Typography::default())
+    }
+
+    fn with_typography<T: ThemeDefinition>(mode: ThemeMode, typography: Typography) -> Self {
         let colors = match mode {
             ThemeMode::Light => T::light(),
             ThemeMode::Dark => T::dark(),
@@ -38,7 +100,7 @@ impl Theme {
         Self {
             colors,
             layout: Layout::default(),
-            typography: Typography::default(),
+            typography,
             is_dark: mode.is_dark(),
         }
     }
@@ -56,9 +118,13 @@ impl Theme {
         Self::from_mode(ThemeMode::Dark)
     }
 
-    /// 按窗口外观在默认主题 VK 的浅色和深色模式间切换。
+    /// 按窗口外观与全局外观配置构造默认主题 VK。
+    ///
+    /// 配置强制配色方案时忽略窗口外观；字体族与字号始终取配置值。
     pub fn from_appearance(appearance: WindowAppearance) -> Self {
-        Self::from_mode(ThemeMode::from_appearance(appearance))
+        let (mode, typography) = config_snapshot();
+        let mode = mode.unwrap_or_else(|| ThemeMode::from_appearance(appearance));
+        Self::with_typography::<Vk>(mode, typography)
     }
 
     /// --v2-elevation-floating：与 theme.css 的 4 层阴影逐层一致。

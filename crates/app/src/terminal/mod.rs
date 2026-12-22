@@ -45,6 +45,8 @@ pub struct Screen {
     drag_anchor: Option<(usize, usize)>,
     scroll_remainder: f32,
     lines: Vec<CachedLine>,
+    /// 最近一次绘制使用的等宽字体族，用于检测代码字体设置变化。
+    font_family: Option<SharedString>,
 }
 
 impl Screen {
@@ -65,6 +67,7 @@ impl Screen {
             drag_anchor: None,
             scroll_remainder: 0.,
             lines: Vec::new(),
+            font_family: None,
         }
     }
 
@@ -118,9 +121,10 @@ impl Screen {
         self.dirty = true;
         self.lines.clear();
 
-        let palette = palette_from_theme(&Theme::from_appearance(window.appearance()));
+        let theme = Theme::from_appearance(window.appearance());
+        let palette = palette_from_theme(&theme);
         self.palette = Some(palette);
-        let (cell_width, cell_height) = measure_cell(window);
+        let (cell_width, cell_height) = measure_cell(window, &theme.typography);
         self.cell_width = cell_width;
         self.cell_height = cell_height;
 
@@ -304,6 +308,14 @@ impl Screen {
         self.bounds = Some(bounds);
         let theme = Theme::from_appearance(window.appearance());
         let palette = palette_from_theme(&theme);
+        if self.font_family.as_ref() != Some(&theme.typography.mono) {
+            self.font_family = Some(theme.typography.mono.clone());
+            let (cell_width, cell_height) = measure_cell(window, &theme.typography);
+            self.cell_width = cell_width;
+            self.cell_height = cell_height;
+            self.lines.clear();
+            self.dirty = true;
+        }
         let cell_width = self.cell_width;
         let cell_height = self.cell_height;
         let (cols, rows) = grid_size(bounds, cell_width, cell_height);
@@ -356,6 +368,7 @@ impl Screen {
                 cache,
                 snapshot,
                 &palette,
+                &theme.typography,
                 px(FONT_SIZE),
                 row,
                 window,
@@ -370,7 +383,7 @@ impl Screen {
                         let color: Hsla = rgb_hsla(cell.bg);
                         let text_run = TextRun {
                             len: cell.ch.len_utf8(),
-                            font: mono_font(cell.attrs.bold, cell.attrs.italic),
+                            font: mono_font(&theme.typography, cell.attrs.bold, cell.attrs.italic),
                             color,
                             background_color: None,
                             underline: None,
@@ -504,6 +517,7 @@ fn prepare_line(
     cache: &mut CachedLine,
     snapshot: &Snapshot,
     palette: &Palette,
+    typography: &Typography,
     font_size: Pixels,
     row: usize,
     window: &Window,
@@ -516,7 +530,7 @@ fn prepare_line(
             let color: Hsla = rgb_hsla(run.fg);
             let text_run = TextRun {
                 len: run.text.len(),
-                font: mono_font(run.bold, run.italic),
+                font: mono_font(typography, run.bold, run.italic),
                 color,
                 background_color: None,
                 underline: run.underline.then(|| UnderlineStyle {
@@ -784,7 +798,7 @@ fn rgb_hsla(rgb: Rgb) -> Hsla {
     .into()
 }
 
-fn mono_font(bold: bool, italic: bool) -> Font {
+fn mono_font(typography: &Typography, bold: bool, italic: bool) -> Font {
     Font {
         weight: if bold {
             FontWeight::BOLD
@@ -796,13 +810,13 @@ fn mono_font(bold: bool, italic: bool) -> Font {
         } else {
             FontStyle::Normal
         },
-        ..Typography::default().mono_font()
+        ..typography.mono_font()
     }
 }
 
-fn measure_cell(window: &Window) -> (Pixels, Pixels) {
+fn measure_cell(window: &Window, typography: &Typography) -> (Pixels, Pixels) {
     let text_system = window.text_system();
-    let font_id = text_system.resolve_font(&mono_font(false, false));
+    let font_id = text_system.resolve_font(&mono_font(typography, false, false));
     let width = text_system
         .ch_advance(font_id, px(FONT_SIZE))
         .unwrap_or(px(8.));

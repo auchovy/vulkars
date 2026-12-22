@@ -726,6 +726,7 @@ impl Render for Screen {
         let open_rows = self.open_rows.clone();
         let scrolls = self.answer_scrolls.clone();
         let selection = self.selection.clone();
+        let row_theme = theme.clone();
         let timeline_content = gpui::list(self.list_state.clone(), move |position, _, _| {
             let Some(row) = rows.borrow().row_at(position) else {
                 return div().into_any_element();
@@ -741,7 +742,7 @@ impl Render for Screen {
                 scrolls: scrolls.as_ref(),
                 docs: docs_rc.as_ref(),
             };
-            let entry = answer_view.render_row(&theme, &selection, row, handler.clone());
+            let entry = answer_view.render_row(&row_theme, &selection, row, handler.clone());
             div()
                 .w_full()
                 .flex()
@@ -749,7 +750,7 @@ impl Render for Screen {
                 .child(
                     div()
                         .w_full()
-                        .max_w(theme.layout.session_max_width)
+                        .max_w(row_theme.layout.session_max_width)
                         .px(px(16.))
                         .when(position == 0, |el| el.pt(px(16.)))
                         .when(position + 1 == total_rows, |el| el.pb(px(40.)))

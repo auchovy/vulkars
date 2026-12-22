@@ -50,6 +50,7 @@ use crate::servers::connect::{ServerConnectEffect, ServerConnectError, ServerCon
 use crate::session::commands::CommandId;
 use crate::session::requests::AutoApproveEffect;
 use crate::session::{self, Outgoing};
+use crate::settings::model::{ColorScheme, ReduceMotion};
 use crate::settings::{self, SettingsCommand};
 use crate::shell::layout::{LayoutState, MainView, ResizeTarget};
 use crate::shell::menu_bar::MenuBar;
@@ -103,6 +104,8 @@ pub struct VulkarsApp {
     composer_submission: composer::SubmissionState,
     /// 当前生效的外观设置，供布局与主题读取。
     appearance: settings::AppearanceSettings,
+    /// 平台的减少动态效果初始值，供“跟随系统”恢复。
+    system_reduce_motion: bool,
     /// 递增的动作尝试编号，用于 `UpdateSession`/`CompactSession`/`ListInbox`。
     action_attempt: u32,
     error: Option<String>,
@@ -116,6 +119,7 @@ impl VulkarsApp {
         let (backend, events) = backend::start(backend::server_url());
         let loaded_settings = settings::storage::load_settings();
         let appearance = loaded_settings.appearance.clone();
+        let system_reduce_motion = cx.reduce_motion();
         let mut layout = LayoutState::default();
         // 对应 Electron 的 appearance.sidebarOpen 默认开；右侧面板默认关闭。
         layout.set_sidebar_opened(appearance.sidebar_open.unwrap_or(true));
@@ -194,11 +198,14 @@ impl VulkarsApp {
             creating: false,
             composer_submission: composer::SubmissionState::Idle,
             appearance,
+            system_reduce_motion,
             action_attempt: 0,
             error: None,
             last_route: Route::NewSession { draft_id: None },
             _subscriptions: Vec::new(),
         };
+        app.sync_theme_config();
+        app.sync_reduce_motion(cx);
         app.seed_screen_data(cx);
         app.subscribe(cx);
         app.pump(events, cx);
@@ -993,6 +1000,8 @@ impl VulkarsApp {
     }
 
     fn apply_appearance(&mut self, cx: &mut Context<Self>) {
+        self.sync_theme_config();
+        self.sync_reduce_motion(cx);
         if let Some(open) = self.appearance.sidebar_open {
             self.layout.set_sidebar_opened(open);
         }
@@ -1003,6 +1012,32 @@ impl VulkarsApp {
             }
         }
         cx.notify();
+    }
+
+    /// 把配色方案、字体族与字号写入全局主题配置，供各屏幕的
+    /// `Theme::from_appearance` 读取。
+    fn sync_theme_config(&self) {
+        let mode = match self.appearance.color_scheme {
+            ColorScheme::Light => Some(theme::ThemeMode::Light),
+            ColorScheme::Dark => Some(theme::ThemeMode::Dark),
+            ColorScheme::System => None,
+        };
+        theme::set_config(theme::ThemeConfig {
+            mode,
+            sans: self.appearance.sans.clone(),
+            mono: self.appearance.mono.clone(),
+            base_size: self.appearance.font_size as f32,
+        });
+    }
+
+    /// 把减少动态效果设置同步到 GPUI 的全局开关，动画组件会自动遵守。
+    fn sync_reduce_motion(&self, cx: &mut Context<Self>) {
+        let reduce_motion = match self.appearance.reduce_motion {
+            ReduceMotion::Always => true,
+            ReduceMotion::Never => false,
+            ReduceMotion::System => self.system_reduce_motion,
+        };
+        cx.set_reduce_motion(reduce_motion);
     }
 
     fn theme(&self, appearance: WindowAppearance) -> Theme {
@@ -1889,6 +1924,7 @@ fn working_project() -> (String, String) {
 impl Render for VulkarsApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme(window.appearance());
+        window.set_rem_size(px(theme.typography.base_size));
         let title = session::header::session_title(self.session.read(cx).model());
         let main_view = self.session.read(cx).main_view().clone();
         let weak_main_view = cx.weak_entity();
@@ -2140,12 +2176,12 @@ pub fn open_window(cx: &mut App) {
             ..Default::default()
         },
         |window, cx| {
+            let app = cx.new(VulkarsApp::new);
             let theme = Theme::from_appearance(window.appearance());
             // GPUI 默认 1rem 为 16px；让 rem 单位也跟随主题默认字号。
             window.set_rem_size(px(theme.typography.base_size));
             #[cfg(target_os = "windows")]
             clear_always_on_top(window);
-            let app = cx.new(VulkarsApp::new);
             let weak = app.downgrade();
             window
                 .observe_window_appearance(move |_, cx| {

@@ -94,6 +94,7 @@ pub struct Screen {
     query: String,
     search_focus: FocusHandle,
     font_focus: FocusHandle,
+    code_font_focus: FocusHandle,
     close_requested: bool,
     models: Vec<ModelInfo>,
     providers: Vec<ProviderInfo>,
@@ -121,11 +122,18 @@ pub(crate) enum GeneralDropdown {
     FollowUpBehavior,
 }
 
+/// 设置页可编辑的字体族字段。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum FontTarget {
+    Interface,
+    Code,
+}
+
 /// 设置页中可接收系统输入法文本的聚焦字段。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum InputField {
     Search,
-    InterfaceFont,
+    Font(FontTarget),
     Editor(EditorField),
     Account(AccountField),
     AccountRename,
@@ -147,6 +155,7 @@ impl Screen {
             query: String::new(),
             search_focus: cx.focus_handle(),
             font_focus: cx.focus_handle(),
+            code_font_focus: cx.focus_handle(),
             close_requested: false,
             models: Vec::new(),
             providers: Vec::new(),
@@ -199,18 +208,26 @@ impl Screen {
         self.error = storage::save_settings(&self.settings).err();
     }
 
-    /// 输入时把按键写回界面字体设置并保存。
-    pub(crate) fn font_field_key(&mut self, event: &KeyDownEvent, cx: &App) -> bool {
-        self.apply_input_key(InputField::InterfaceFont, event, cx) != TextInputKey::Ignored
+    /// 输入时把按键写回指定字体设置并保存。
+    pub(crate) fn font_field_key(
+        &mut self,
+        target: FontTarget,
+        event: &KeyDownEvent,
+        cx: &App,
+    ) -> bool {
+        self.apply_input_key(InputField::Font(target), event, cx) != TextInputKey::Ignored
     }
 
-    /// 界面字体输入框的光标与选区状态。
-    pub(crate) fn font_input_state(&self) -> TextInputState {
-        self.state_for(InputField::InterfaceFont)
+    /// 字体输入框的光标与选区状态。
+    pub(crate) fn font_input_state(&self, target: FontTarget) -> TextInputState {
+        self.state_for(InputField::Font(target))
     }
 
-    pub(crate) fn font_focus(&self) -> &FocusHandle {
-        &self.font_focus
+    pub(crate) fn font_focus(&self, target: FontTarget) -> &FocusHandle {
+        match target {
+            FontTarget::Interface => &self.font_focus,
+            FontTarget::Code => &self.code_font_focus,
+        }
     }
 
     /// 灌入服务端返回的模型目录。
@@ -602,7 +619,9 @@ impl Screen {
         if self.search_focus.is_focused(window) {
             Some(InputField::Search)
         } else if self.font_focus.is_focused(window) {
-            Some(InputField::InterfaceFont)
+            Some(InputField::Font(FontTarget::Interface))
+        } else if self.code_font_focus.is_focused(window) {
+            Some(InputField::Font(FontTarget::Code))
         } else if focus.name.is_focused(window) {
             Some(InputField::Editor(EditorField::Name))
         } else if focus.id.is_focused(window) {
@@ -630,7 +649,10 @@ impl Screen {
         let focus = &self.providers_page.focus;
         match field {
             InputField::Search => &self.search_focus,
-            InputField::InterfaceFont => &self.font_focus,
+            InputField::Font(target) => match target {
+                FontTarget::Interface => &self.font_focus,
+                FontTarget::Code => &self.code_font_focus,
+            },
             InputField::Editor(field) => match field {
                 EditorField::Name => &focus.name,
                 EditorField::Id => &focus.id,
@@ -650,7 +672,10 @@ impl Screen {
     fn input_text(&self, field: InputField) -> Option<&str> {
         match field {
             InputField::Search => Some(self.query.as_str()),
-            InputField::InterfaceFont => Some(self.settings.appearance.sans.as_str()),
+            InputField::Font(target) => Some(match target {
+                FontTarget::Interface => self.settings.appearance.sans.as_str(),
+                FontTarget::Code => self.settings.appearance.mono.as_str(),
+            }),
             InputField::Editor(field) => {
                 let editor = self.providers_page.editor.as_ref()?;
                 Some(match field {
@@ -778,13 +803,22 @@ impl Screen {
                     true
                 }
             }
-            InputField::InterfaceFont => {
-                if self.settings.appearance.sans == updated {
-                    false
-                } else {
-                    self.edit_settings(|settings| settings.appearance.sans = updated);
-                    true
+            InputField::Font(target) => {
+                let current = match target {
+                    FontTarget::Interface => &self.settings.appearance.sans,
+                    FontTarget::Code => &self.settings.appearance.mono,
+                };
+                if *current == updated {
+                    return false;
                 }
+                self.edit_settings(|settings| {
+                    let slot = match target {
+                        FontTarget::Interface => &mut settings.appearance.sans,
+                        FontTarget::Code => &mut settings.appearance.mono,
+                    };
+                    *slot = updated;
+                });
+                true
             }
             InputField::Editor(field) => self.replace_editor_field_text(field, updated),
             InputField::Account(field) => self.replace_account_field_text(field, updated),

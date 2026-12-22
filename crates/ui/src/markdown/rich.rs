@@ -17,7 +17,6 @@ use super::MarkdownKind;
 use super::ast::Inline;
 use crate::widgets::{SelectableText, SelectionHandle};
 use theme::Theme;
-use theme::typography::MONO_FAMILY;
 
 pub(super) struct Fonts {
     pub(super) sans: Font,
@@ -28,7 +27,7 @@ impl Fonts {
     pub(super) fn new(theme: &Theme) -> Self {
         Self {
             sans: theme.typography.sans_font(),
-            mono: theme.typography.mono_font(),
+            mono: theme.typography.code_mono_font(),
         }
     }
 }
@@ -122,6 +121,7 @@ impl LayoutCache {
             text_accent: u32::from(theme.colors.text_accent),
             code_inline_ink: u32::from(theme.colors.code_inline_ink),
             inline_code_bg: u32::from(theme.colors.inline_code_bg),
+            mono_family: theme.typography.code_mono.clone(),
         };
         if let Some(found) = self.0.borrow().get(&key) {
             return found.clone();
@@ -132,7 +132,7 @@ impl LayoutCache {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 struct LayoutKey {
     ptr: usize,
     len: usize,
@@ -143,6 +143,7 @@ struct LayoutKey {
     text_accent: u32,
     code_inline_ink: u32,
     inline_code_bg: u32,
+    mono_family: SharedString,
 }
 
 pub(super) struct InlineLayout {
@@ -155,15 +156,17 @@ struct LayoutBuilder {
     text: String,
     highlights: Vec<(Range<usize>, HighlightStyle)>,
     font_overrides: Vec<(Range<usize>, SharedString)>,
+    mono_family: SharedString,
     open: Option<(usize, InlineStyle)>,
 }
 
 impl LayoutBuilder {
-    fn new() -> Self {
+    fn new(mono_family: SharedString) -> Self {
         Self {
             text: String::new(),
             highlights: Vec::new(),
             font_overrides: Vec::new(),
+            mono_family,
             open: None,
         }
     }
@@ -204,7 +207,8 @@ impl LayoutBuilder {
         };
         self.highlights.push((start..end, highlight));
         if style.code {
-            self.font_overrides.push((start..end, MONO_FAMILY.into()));
+            self.font_overrides
+                .push((start..end, self.mono_family.clone()));
         }
     }
 }
@@ -215,7 +219,7 @@ fn build_layout<'a>(
     base: InlineBase,
     kind: MarkdownKind,
 ) -> InlineLayout {
-    let mut builder = LayoutBuilder::new();
+    let mut builder = LayoutBuilder::new(theme.typography.code_mono.clone());
     let style = InlineStyle {
         color: base.color,
         weight: base.weight,

@@ -19,7 +19,7 @@ use crate::settings::model::{
     CollapseTiming, ColorScheme, FollowUpBehavior, ReduceMotion, Settings, TimelineWidth,
     TranscriptView, WorkspaceDefaultDestination,
 };
-use crate::settings::screen::GeneralDropdown;
+use crate::settings::screen::{FontTarget, GeneralDropdown};
 use crate::settings::view::{divider, group_title, setting_row};
 
 pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -> AnyElement {
@@ -36,7 +36,36 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
         "界面字体",
         "选择整个界面使用的字体，留空使用默认字体。",
     )
-    .child(font_control(screen, theme, &appearance.sans, cx));
+    .child(font_control(
+        screen,
+        theme,
+        FontControl {
+            target: FontTarget::Interface,
+            id: "settings-interface-font",
+            reset_id: "settings-interface-font-reset",
+            placeholder: "默认字体",
+            value: &appearance.sans,
+        },
+        cx,
+    ));
+
+    let code_font = setting_row(
+        theme,
+        "代码字体",
+        "选择代码块与行内代码使用的等宽字体，留空使用默认字体。",
+    )
+    .child(font_control(
+        screen,
+        theme,
+        FontControl {
+            target: FontTarget::Code,
+            id: "settings-code-font",
+            reset_id: "settings-code-font-reset",
+            placeholder: "默认等宽字体",
+            value: &appearance.mono,
+        },
+        cx,
+    ));
 
     let font_size =
         setting_row(theme, "正文字号", "调整对话正文的文字大小。").child(select_setting(
@@ -194,6 +223,7 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
             vec![
                 color_scheme.into_any_element(),
                 interface_font.into_any_element(),
+                code_font.into_any_element(),
                 font_size.into_any_element(),
                 reduce_motion.into_any_element(),
             ],
@@ -351,17 +381,32 @@ fn switch_setting(
     )
 }
 
-fn font_control(screen: &Screen, theme: &Theme, value: &str, cx: &mut Context<Screen>) -> Div {
+/// 字体族输入框的静态配置；`value` 为设置里保存的字体族文本。
+struct FontControl<'a> {
+    target: FontTarget,
+    id: &'static str,
+    reset_id: &'static str,
+    placeholder: &'static str,
+    value: &'a str,
+}
+
+fn font_control(
+    screen: &Screen,
+    theme: &Theme,
+    control: FontControl<'_>,
+    cx: &mut Context<Screen>,
+) -> Div {
     let entity = cx.entity();
     let weak = entity.downgrade();
-    let state = screen.font_input_state();
+    let state = screen.font_input_state(control.target);
+    let target = control.target;
     let input = text_input(
         theme,
         &TextInputView {
-            id: "settings-interface-font",
-            value,
-            placeholder: "默认字体",
-            focus: screen.font_focus(),
+            id: control.id,
+            value: control.value,
+            placeholder: control.placeholder,
+            focus: screen.font_focus(target),
             masked: false,
             invalid: false,
             state: &state,
@@ -369,7 +414,7 @@ fn font_control(screen: &Screen, theme: &Theme, value: &str, cx: &mut Context<Sc
         entity,
         move |event, _, cx| {
             weak.update(cx, |screen, cx| {
-                let handled = screen.font_field_key(event, cx);
+                let handled = screen.font_field_key(target, event, cx);
                 if handled {
                     cx.notify();
                 }
@@ -382,14 +427,17 @@ fn font_control(screen: &Screen, theme: &Theme, value: &str, cx: &mut Context<Sc
         .flex()
         .items_center()
         .gap(px(8.))
-        .child(div().w(px(180.)).child(input));
-    if !value.trim().is_empty() {
+        .child(div().w(px(200.)).child(input));
+    if !control.value.trim().is_empty() {
         controls = controls.child(subtle_button(
             theme,
-            "settings-font-reset",
+            control.reset_id,
             "恢复默认",
-            cx.listener(|screen, _: &ClickEvent, _, cx| {
-                screen.edit_settings(|settings| settings.appearance.sans.clear());
+            cx.listener(move |screen, _: &ClickEvent, _, cx| {
+                screen.edit_settings(|settings| match target {
+                    FontTarget::Interface => settings.appearance.sans.clear(),
+                    FontTarget::Code => settings.appearance.mono.clear(),
+                });
                 cx.notify();
             }),
         ));
