@@ -79,6 +79,11 @@ impl ThemeDefinition for Vk {
             inverse_hover_bg: rgb(0x323232),
             inverse_fg: rgb(0xffffff),
             warning: rgb(0xcb9f34),
+            chart_system: rgb(0x3b5cf6),
+            chart_history: rgb(0x2db396),
+            chart_tools: rgb(0xffa478),
+            chart_output: rgb(0x8271f8),
+            chart_safety: rgb(0x5c5c5c),
             brand_tone: [
                 rgb(0x2f66d0),
                 rgb(0x5b46d9),
@@ -190,6 +195,11 @@ impl ThemeDefinition for Vk {
             inverse_hover_bg: rgb(0xc2c2c2),
             inverse_fg: rgb(0x161616),
             warning: rgb(0xf2cf76),
+            chart_system: rgb(0x3b5cf6),
+            chart_history: rgb(0x2db396),
+            chart_tools: rgb(0xffa478),
+            chart_output: rgb(0x8271f8),
+            chart_safety: rgb(0x5c5c5c),
             brand_tone: [
                 rgb(0x2f66d0),
                 rgb(0x5b46d9),

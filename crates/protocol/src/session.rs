@@ -9,8 +9,26 @@ use serde_json::Value;
 use crate::id::{MessageId, SessionId};
 use crate::inbox::InboxDelivery;
 use crate::message::Message;
-use crate::model::ModelRef;
+use crate::model::{ModelRef, TokenUsage};
 use crate::permission::PermissionRuleset;
+
+/// 会话运行时累计的回合、步骤与耗时统计。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionStats {
+    #[serde(default)]
+    pub turns: u64,
+    #[serde(default)]
+    pub steps: u64,
+    #[serde(default)]
+    pub model_time: u64,
+    #[serde(default)]
+    pub tool_time: u64,
+    #[serde(default)]
+    pub output_tokens: u64,
+    #[serde(default)]
+    pub context_tokens: u64,
+}
 
 /// 会话索引信息。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -20,6 +38,10 @@ pub struct SessionInfo {
     pub title: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tokens: Option<TokenUsage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stats: Option<SessionStats>,
 }
 
 /// 会话当前状态与完整时间线。

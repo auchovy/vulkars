@@ -10,9 +10,9 @@ use protocol::message::{
     ContentPart, Message, MessageCursor, MessageOrder, Role, SessionMessagesQuery,
     SessionMessagesResponse, ToolCall, ToolResult,
 };
-use protocol::model::ModelRef;
+use protocol::model::{ModelRef, TokenUsage};
 use protocol::permission::PermissionRuleset;
-use protocol::session::{SessionInfo, SessionSnapshot};
+use protocol::session::{SessionInfo, SessionSnapshot, SessionStats};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -50,6 +50,8 @@ impl Session {
                 title,
                 created_at: now,
                 updated_at: now,
+                tokens: Some(TokenUsage::default()),
+                stats: Some(SessionStats::default()),
             },
             messages: Vec::new(),
             agent: None,
@@ -72,6 +74,16 @@ impl Session {
             session: self.info.clone(),
             messages: self.messages.clone(),
         }
+    }
+
+    /// 会话累计 token 用量的可变引用；按需初始化以兼容旧数据。
+    pub(crate) fn tokens_mut(&mut self) -> &mut TokenUsage {
+        self.info.tokens.get_or_insert_default()
+    }
+
+    /// 会话运行时统计的可变引用；按需初始化以兼容旧数据。
+    pub(crate) fn stats_mut(&mut self) -> &mut SessionStats {
+        self.info.stats.get_or_insert_default()
     }
 
     /// 按 TS `session.messages` 的游标语义切分时间线：`cursor` 指向的锚点本身不重复返回，

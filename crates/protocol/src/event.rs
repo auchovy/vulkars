@@ -128,6 +128,9 @@ pub enum Event {
         #[serde(rename = "rawFinish", default, skip_serializing_if = "Option::is_none")]
         raw_finish: Option<String>,
         tokens: TokenUsage,
+        /// 本步骤模型流式调用的累计耗时（毫秒），不含工具执行与重试退避。
+        #[serde(rename = "elapsedMs", default)]
+        elapsed_ms: u64,
     },
     #[serde(rename = "session.step.failed")]
     StepFailed {

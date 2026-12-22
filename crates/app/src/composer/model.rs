@@ -10,7 +10,8 @@
 use std::ops::Range;
 
 use base64::Engine;
-use protocol::model::{ModelInfo, ModelRef};
+use protocol::model::{ModelInfo, ModelRef, ModelStatus, TokenUsage};
+use protocol::session::SessionStats;
 use serde_json::{Value, json};
 
 /// 历史保留条数，对应 `history/entry.ts` 的 `MAX_HISTORY`。
@@ -747,6 +748,82 @@ pub struct ModelOption {
     pub variants: Vec<String>,
     /// 当前变体 ID；`"default"` 表示不指定变体。
     pub variant: String,
+    /// 上下文窗口上限（token）。
+    pub context_limit: u64,
+    /// 单次回复输出上限（token）。
+    pub output_limit: u64,
+    /// 是否已弃用；弃用模型不再作为上下文预算的测量上限来源。
+    pub deprecated: bool,
+}
+
+/// 输入区底部状态行展示的提示词来源字符数。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StatusPromptChars {
+    pub system: u64,
+    pub history: u64,
+    pub tool_results: u64,
+}
+
+/// 上下文窗口预算拆分视图。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ContextStatusView {
+    pub limit: u64,
+    pub used: u64,
+    pub output: u64,
+    pub safety: u64,
+    pub percent: u32,
+    pub split: StatusPromptChars,
+}
+
+/// 输入区底部状态行的数据快照。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ComposerStatusView {
+    pub stats: SessionStats,
+    pub tokens: TokenUsage,
+    pub context: Option<ContextStatusView>,
+}
+
+/// 按旧版上下文预算算法计算窗口占用、输出预留与安全余量。
+///
+/// `measured` 是最近一次实测的提示词 token；`limit` 为测量该步骤的模型上下文上限，
+/// `output_limit` 为同一模型的输出上限（为 0 时回退到 32k）。
+pub fn context_status_view(
+    limit: u64,
+    output_limit: u64,
+    measured: u64,
+    split: StatusPromptChars,
+) -> Option<ContextStatusView> {
+    if limit == 0 || measured == 0 {
+        return None;
+    }
+    let limit_i = limit as i128;
+    let measured_i = measured as i128;
+    let used_i = measured_i.min(limit_i);
+    let requested = if output_limit > 0 {
+        output_limit.min(256_000)
+    } else {
+        32_000
+    };
+    let room = (limit_i * 99 / 100) - measured_i;
+    let output_i = (requested as i128)
+        .min(limit_i)
+        .min((limit_i - used_i).max(0))
+        .min(room.max(1_024));
+    let safety_i = (limit_i - used_i - output_i).max(0);
+    let used = used_i.max(0) as u64;
+    let output = output_i.max(0) as u64;
+    let safety = safety_i as u64;
+    let percent = ((used as f64 / limit as f64) * 100.0)
+        .round()
+        .clamp(0.0, 100.0) as u32;
+    Some(ContextStatusView {
+        limit,
+        used,
+        output,
+        safety,
+        percent,
+        split,
+    })
 }
 
 impl ModelOption {
@@ -817,6 +894,9 @@ impl From<ModelInfo> for ModelOption {
                 .map(|variant| variant.id)
                 .collect(),
             variant: "default".to_owned(),
+            context_limit: model.limit.context,
+            output_limit: model.limit.output,
+            deprecated: model.status == ModelStatus::Deprecated,
         }
     }
 }

@@ -89,8 +89,46 @@ impl ModelRef {
 /// 模型报告的 token 用量。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TokenUsage {
+    #[serde(default)]
     pub input_tokens: u64,
+    #[serde(default)]
     pub output_tokens: u64,
+    #[serde(default)]
+    pub reasoning_tokens: u64,
+    #[serde(default)]
+    pub cache_read_tokens: u64,
+    #[serde(default)]
+    pub cache_write_tokens: u64,
+}
+
+impl TokenUsage {
+    /// 提示词侧 token：未缓存输入加缓存读写。
+    pub fn prompt_tokens(&self) -> u64 {
+        self.input_tokens
+            .saturating_add(self.cache_read_tokens)
+            .saturating_add(self.cache_write_tokens)
+    }
+
+    /// 输出侧 token：正文加推理。
+    pub fn output_total(&self) -> u64 {
+        self.output_tokens.saturating_add(self.reasoning_tokens)
+    }
+
+    /// 全部 token 用量。
+    pub fn total(&self) -> u64 {
+        self.prompt_tokens().saturating_add(self.output_total())
+    }
+
+    /// 把另一份用量逐项累加到自身。
+    pub fn accumulate(&mut self, other: &Self) {
+        self.input_tokens = self.input_tokens.saturating_add(other.input_tokens);
+        self.output_tokens = self.output_tokens.saturating_add(other.output_tokens);
+        self.reasoning_tokens = self.reasoning_tokens.saturating_add(other.reasoning_tokens);
+        self.cache_read_tokens = self.cache_read_tokens.saturating_add(other.cache_read_tokens);
+        self.cache_write_tokens = self
+            .cache_write_tokens
+            .saturating_add(other.cache_write_tokens);
+    }
 }
 
 /// 配置与事件中的模型选择；读取时兼容 `provider/model#variant` 短字符串。

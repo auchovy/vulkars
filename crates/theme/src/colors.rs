@@ -133,6 +133,16 @@ pub struct Colors {
     pub warning: Rgba,
     /// --v2-explore-tone-0..7：目录条目标识色（品牌调色板，不随主题变化）
     pub brand_tone: [Rgba; 8],
+    /// 上下文预算拆分的五段配色：系统提示词（--v2-blue-600）。
+    pub chart_system: Rgba,
+    /// 上下文预算：对话历史（green-600 55% 与 cyan-700 的 oklab 混合）。
+    pub chart_history: Rgba,
+    /// 上下文预算：工具结果（--v2-orange-500）。
+    pub chart_tools: Rgba,
+    /// 上下文预算：输出预留（--v2-purple-500）。
+    pub chart_output: Rgba,
+    /// 上下文预算：安全余量（--v2-grey-700）。
+    pub chart_safety: Rgba,
     /// --v2-answer-ink：回答正文主色
     pub answer_ink: Rgba,
     /// --v2-answer-ink-secondary：过程行标题

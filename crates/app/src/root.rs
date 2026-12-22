@@ -412,6 +412,7 @@ impl VulkarsApp {
                 self.composer.update(cx, |composer, cx| {
                     composer.set_models(models, default, cx);
                 });
+                self.sync_composer_status(cx);
             }
             BackendEvent::SessionCreated { session } => {
                 self.creating = false;
@@ -433,6 +434,7 @@ impl VulkarsApp {
                     screen.load_snapshot(&snapshot);
                     cx.notify();
                 });
+                self.sync_composer_status(cx);
                 self.error = None;
                 // 快照替换了会话，上一份流式/排队状态不再可信；程序性回到空闲。
                 if matches!(
@@ -469,6 +471,7 @@ impl VulkarsApp {
                     self.composer.update(cx, |composer, cx| {
                         composer.apply_model(&model, cx);
                     });
+                    self.sync_composer_status(cx);
                 }
             }
             BackendEvent::Memory { memory } => {
@@ -671,6 +674,7 @@ impl VulkarsApp {
                         screen.apply_messages_page(response);
                         cx.notify();
                     });
+                    self.sync_composer_status(cx);
                 }
             }
             BackendEvent::SessionMessagesFailed { session_id } => {
@@ -724,12 +728,28 @@ impl VulkarsApp {
             | Event::ExecutionInterrupted { session_id, .. } => Some(session_id.clone()),
             _ => None,
         };
+        let status_event = matches!(
+            event,
+            Event::MessageAppended { .. }
+                | Event::StepStarted { .. }
+                | Event::StepEnded { .. }
+                | Event::ToolStarted { .. }
+                | Event::ToolCompleted { .. }
+                | Event::ToolSuccess { .. }
+                | Event::ToolFailed { .. }
+                | Event::TurnCompleted { .. }
+                | Event::TurnFailed { .. }
+                | Event::TurnCancelled { .. }
+        );
         let outgoing = self.session.update(cx, |screen, cx| {
             screen.push_event(&event);
             cx.notify();
             screen.drain_outgoing()
         });
         self.dispatch_outgoing(outgoing, cx);
+        if status_event {
+            self.sync_composer_status(cx);
+        }
         if ended.as_ref().is_some() && ended == self.current_session {
             self.composer_submission = self.composer.read(cx).submission.on_stream_finished();
             self.composer.update(cx, |composer, cx| {
@@ -761,6 +781,51 @@ impl VulkarsApp {
         let model = self.composer.read(cx).selected_model();
         self.backend
             .send(BackendCommand::CreateSession { title: None, model });
+    }
+
+    /// 把当前会话的统计、token 用量与上下文预算同步到输入区底部状态行。
+    fn sync_composer_status(&mut self, cx: &mut Context<Self>) {
+        let Some(session_id) = self.current_session.clone() else {
+            self.composer.update(cx, |composer, cx| {
+                composer.set_status(composer::ComposerStatusView::default(), cx);
+            });
+            return;
+        };
+        let (stats, tokens, snapshot) = {
+            let screen = self.session.read(cx);
+            let model = screen.model();
+            let loaded = model
+                .info
+                .as_ref()
+                .is_some_and(|info| info.id == session_id);
+            if loaded {
+                (model.stats, model.usage, model.context_snapshot())
+            } else {
+                (Default::default(), Default::default(), None)
+            }
+        };
+        let context = snapshot.and_then(|snapshot| {
+            let (limit, output_limit) = self
+                .composer
+                .read(cx)
+                .model_limits(&snapshot.provider_id, &snapshot.model_id)?;
+            let split = composer::StatusPromptChars {
+                system: snapshot.split.system,
+                history: snapshot.split.history,
+                tool_results: snapshot.split.tool_results,
+            };
+            composer::context_status_view(limit, output_limit, snapshot.prompt_tokens, split)
+        });
+        self.composer.update(cx, |composer, cx| {
+            composer.set_status(
+                composer::ComposerStatusView {
+                    stats,
+                    tokens,
+                    context,
+                },
+                cx,
+            );
+        });
     }
 
     fn open_session(&mut self, session_id: SessionId, cx: &mut Context<Self>) {
@@ -957,6 +1022,7 @@ impl VulkarsApp {
                 self.composer.update(cx, |composer, cx| composer.reset(cx));
                 self.current_session = Some(session_id.clone());
                 self.load_session(session_id);
+                self.sync_composer_status(cx);
             }
             _ => {}
         }

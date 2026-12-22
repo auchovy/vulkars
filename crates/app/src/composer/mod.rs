@@ -15,15 +15,17 @@ mod suggestions;
 pub(crate) mod view;
 
 pub use model::{
-    Attachment, AttachmentKind, AttachmentSource, Attachments, Controls, Draft, History,
-    MAX_INLINE_BYTES, ModelOption, PromptFile, Quote, Quotes, SubmissionState, SubmittedPrompt,
-    UploadState, inline_mime_for_name,
+    Attachment, AttachmentKind, AttachmentSource, Attachments, ComposerStatusView,
+    ContextStatusView, Controls, Draft, History, MAX_INLINE_BYTES, ModelOption, PromptFile,
+    Quote, Quotes, StatusPromptChars, SubmissionState, SubmittedPrompt, UploadState,
+    context_status_view, inline_mime_for_name,
 };
 pub use suggestions::{
     PopoverKind, Suggestion, SuggestionKind, SuggestionList, Trigger, default_commands,
     detect_trigger, history_suggestions,
 };
 
+use std::cell::RefCell;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -42,6 +44,7 @@ use theme::Theme;
 use ui::widgets::{SliderDrag, SliderEvent};
 
 use crate::composer::view::control::ModelLabel;
+use crate::composer::view::status::StatusPanel;
 use crate::composer::view::editor::EditorGeometry;
 use crate::composer::view::model_card::{
     CurrentModelView, ModelCardContent, ModelCardHandlers, ModelGroupView, ModelListView,
@@ -113,8 +116,18 @@ pub struct Screen {
     pub submission: SubmissionState,
     pub controls: Controls,
     pub suggestions: SuggestionList,
+    /// 补全列表的滚动位置，高亮移动时滚动到可见项。
+    suggestion_scroll: ScrollHandle,
+    /// 打开历史补全前的草稿快照，关闭历史列表时恢复。
+    history_restore: Option<String>,
     pub commands: Vec<Suggestion>,
     pub context_items: Vec<Suggestion>,
+    /// 输入卡片下方状态行的数据快照。
+    status_view: ComposerStatusView,
+    /// 当前展开的状态明细弹层。
+    status_panel: Option<StatusPanel>,
+    /// 状态按钮在窗口中的命中区域，用于判断点击外部时是否落在状态按钮上。
+    status_hit_areas: Rc<RefCell<crate::composer::view::status::StatusHitAreas>>,
     shell_mode: bool,
     submitted: Vec<SubmittedPrompt>,
     /// 输入法组合文本的 UTF-16 范围；无组合时为 `None`。
@@ -159,8 +172,13 @@ impl Screen {
             submission: SubmissionState::Idle,
             controls: Controls::default(),
             suggestions: SuggestionList::default(),
+            suggestion_scroll: ScrollHandle::default(),
+            history_restore: None,
             commands: default_commands(),
             context_items: Vec::new(),
+            status_view: ComposerStatusView::default(),
+            status_panel: None,
+            status_hit_areas: Rc::new(RefCell::new(Default::default())),
             shell_mode: false,
             submitted: Vec::new(),
             marked_range: None,
@@ -286,6 +304,20 @@ impl Screen {
         self.controls.model.as_ref().map(ModelOption::model_ref)
     }
 
+    /// 指定模型的上下文与输出上限；测量模型未记录时回退到当前选中模型，
+    /// 已记录的模型必须仍在目录中且未废弃。
+    pub fn model_limits(&self, provider_id: &str, model_id: &str) -> Option<(u64, u64)> {
+        let option = if provider_id.is_empty() || model_id.is_empty() {
+            self.controls.model.as_ref()
+        } else {
+            self.controls
+                .models
+                .iter()
+                .find(|option| option.matches(provider_id, model_id))
+        }?;
+        (!option.deprecated).then_some((option.context_limit, option.output_limit))
+    }
+
     /// 用服务端代理列表替换智能体候选，并保留与 ID 平行的映射。
     pub fn set_agents(&mut self, agents: Vec<AgentInfo>, cx: &mut Context<Self>) {
         let agents: Vec<AgentInfo> = agents.into_iter().filter(|agent| !agent.hidden).collect();
@@ -331,13 +363,56 @@ impl Screen {
         cx.notify();
     }
 
-    /// 打开历史搜索补全列表。
+    /// 更新输入区底部状态行；数据来自当前会话模型与模型限制。
+    pub fn set_status(&mut self, status: ComposerStatusView, cx: &mut Context<Self>) {
+        if self.status_view == status {
+            return;
+        }
+        self.status_view = status;
+        if let Some(panel) = self.status_panel {
+            if !crate::composer::view::status::panel_available(&self.status_view, panel) {
+                self.status_panel = None;
+            }
+        }
+        cx.notify();
+    }
+
+    /// 打开历史搜索补全列表；关闭时恢复打开前的草稿。
     pub fn open_history(&mut self, query: &str, cx: &mut Context<Self>) {
         if self.history.is_empty() {
             return;
         }
+        if self.suggestions.kind() != Some(PopoverKind::History) {
+            self.history_restore = Some(self.draft.text().to_string());
+        }
         self.suggestions.open_history(query, self.history.entries());
+        self.scroll_suggestions_top();
         cx.notify();
+    }
+
+    /// 关闭补全下拉；`restore_history` 为真且正在浏览历史时恢复打开前的草稿。
+    fn close_suggestions(&mut self, restore_history: bool) {
+        if restore_history && self.suggestions.kind() == Some(PopoverKind::History) {
+            if let Some(text) = self.history_restore.take() {
+                if self.draft.text() != text {
+                    self.draft.set_text(text);
+                    self.marked_range = None;
+                }
+            }
+        }
+        self.history_restore = None;
+        self.suggestions.close();
+        self.scroll_suggestions_top();
+    }
+
+    fn scroll_suggestions_top(&self) {
+        self.suggestion_scroll.set_offset(point(px(0.), px(0.)));
+    }
+
+    fn reveal_active_suggestion(&self) {
+        if let Some(index) = self.suggestions.active_index() {
+            self.suggestion_scroll.scroll_to_item(index);
+        }
     }
 
     /// 服务端接受提交后调用：提交中转入流式输出。
@@ -365,7 +440,9 @@ impl Screen {
         self.selecting = false;
         self.attachments.clear();
         self.quotes.clear();
-        self.suggestions.close();
+        self.close_suggestions(false);
+        self.status_panel = None;
+        self.status_view = ComposerStatusView::default();
         self.reset_model_picker();
         self.model_request = None;
         self.agent_request = None;
@@ -429,7 +506,7 @@ impl Screen {
         self.selecting = false;
         self.attachments.clear();
         self.quotes.clear();
-        self.suggestions.close();
+        self.close_suggestions(false);
         self.reset_model_picker();
         self.shell_mode = false;
         self.submission = self.submission.on_submit();
@@ -442,7 +519,7 @@ impl Screen {
     pub fn add_quote(&mut self, text: String, subject: Option<String>, cx: &mut Context<Self>) {
         if self.quotes.add(&text, subject.as_deref()).is_some() {
             self.marked_range = None;
-            self.suggestions.close();
+            self.close_suggestions(false);
             cx.notify();
         }
     }
@@ -584,8 +661,16 @@ impl Screen {
             self.paste_clipboard(window, cx);
             return;
         }
-        let popover_visible = self.suggestions.is_open() && !self.suggestions.items().is_empty();
-
+        if self.status_panel.is_some() {
+            if key == "escape" {
+                self.status_panel = None;
+                cx.stop_propagation();
+                cx.notify();
+                return;
+            }
+            self.status_panel = None;
+            cx.notify();
+        }
         if self.model_picker_open {
             if self.shows_model_list() {
                 self.handle_model_search_key(event, window, cx);
@@ -630,42 +715,83 @@ impl Screen {
             }
         }
 
-        if popover_visible {
-            match key {
-                "up" => {
-                    self.suggestions.move_active(-1);
-                    cx.stop_propagation();
-                    cx.notify();
-                    return;
-                }
-                "down" => {
-                    self.suggestions.move_active(1);
-                    cx.stop_propagation();
-                    cx.notify();
-                    return;
-                }
-                "tab" => {
-                    self.confirm_suggestion(cx);
-                    cx.stop_propagation();
-                    return;
-                }
-                "enter" | "return" if !modifiers.shift => {
-                    self.confirm_suggestion(cx);
-                    cx.stop_propagation();
-                    return;
-                }
-                "escape" => {
-                    self.suggestions.close();
-                    cx.stop_propagation();
-                    cx.notify();
-                    return;
-                }
-                _ => {}
-            }
+        if self.suggestions.is_open() && (modifiers.control || modifiers.platform) && key == "g" {
+            self.close_suggestions(true);
+            self.notify_text_changed(window);
+            cx.stop_propagation();
+            cx.notify();
+            return;
         }
 
-        // 补全列表为空时不占位显示，也不能吞掉历史搜索快捷键。
-        if key == "up" && modifiers.shift && !popover_visible {
+        if self.suggestions.is_open() {
+            let control = modifiers.control
+                && !modifiers.platform
+                && !modifiers.alt
+                && !modifiers.shift;
+            let direction = if key == "up" || (control && key == "p") {
+                Some(-1)
+            } else if key == "down" || (control && key == "n") {
+                Some(1)
+            } else {
+                None
+            };
+            if let Some(delta) = direction {
+                // 空结果时不占用方向键，继续交给历史导航或编辑器。
+                if !self.suggestions.items().is_empty() {
+                    if self.suggestions.move_active(delta) {
+                        self.reveal_active_suggestion();
+                    }
+                    cx.stop_propagation();
+                    cx.notify();
+                    return;
+                }
+            } else {
+                match key {
+                    "tab" => {
+                        if self.suggestions.kind() == Some(PopoverKind::History) {
+                            self.close_suggestions(true);
+                            self.notify_text_changed(window);
+                        } else {
+                            self.confirm_suggestion(cx);
+                            self.notify_text_changed(window);
+                        }
+                        cx.stop_propagation();
+                        cx.notify();
+                        return;
+                    }
+                    "enter" | "return" if !modifiers.shift => {
+                        self.confirm_suggestion(cx);
+                        self.notify_text_changed(window);
+                        cx.stop_propagation();
+                        cx.notify();
+                        return;
+                    }
+                    "escape" => {
+                        self.close_suggestions(true);
+                        self.notify_text_changed(window);
+                        cx.stop_propagation();
+                        cx.notify();
+                        return;
+                    }
+                    "backspace"
+                        if self.suggestions.kind() == Some(PopoverKind::Command)
+                            && self.suggestions.query().is_empty() =>
+                    {
+                        // 退出命令菜单但不改动草稿，避免一次退格同时关闭并删字。
+                        self.close_suggestions(false);
+                        cx.stop_propagation();
+                        cx.notify();
+                        return;
+                    }
+                    "pageup" | "pagedown" => {
+                        cx.stop_propagation();
+                        return;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if key == "up" && modifiers.shift {
             if !self.history.is_empty() {
                 self.open_history("", cx);
                 cx.stop_propagation();
@@ -697,7 +823,7 @@ impl Screen {
                 cx.stop_propagation();
             }
             EditorAction::AcceptSuggestion => {
-                if popover_visible {
+                if self.suggestions.is_open() {
                     self.confirm_suggestion(cx);
                     self.notify_text_changed(window);
                     cx.stop_propagation();
@@ -705,7 +831,8 @@ impl Screen {
             }
             EditorAction::Dismiss => {
                 if self.suggestions.is_open() {
-                    self.suggestions.close();
+                    self.close_suggestions(true);
+                    self.notify_text_changed(window);
                     cx.stop_propagation();
                     cx.notify();
                 } else if self.shell_mode && self.draft.is_empty() {
@@ -798,7 +925,7 @@ impl Screen {
         if let Some(entry) = self.history.previous(&current) {
             self.draft.set_text(entry);
             self.marked_range = None;
-            self.suggestions.close();
+            self.close_suggestions(false);
             cx.notify();
         }
     }
@@ -807,7 +934,7 @@ impl Screen {
         if let Some(entry) = self.history.next() {
             self.draft.set_text(entry);
             self.marked_range = None;
-            self.suggestions.close();
+            self.close_suggestions(false);
             cx.notify();
         }
     }
@@ -816,32 +943,64 @@ impl Screen {
         if !self.shell_mode && self.draft.text() == "!" {
             self.draft.clear();
             self.shell_mode = true;
-            self.suggestions.close();
+            self.close_suggestions(false);
             return;
         }
         if self.shell_mode {
-            self.suggestions.close();
+            self.close_suggestions(false);
             return;
         }
         let cursor = self.draft.cursor();
         let before: String = self.draft.text().chars().take(cursor).collect();
         let mention_open = self.suggestions.kind() == Some(PopoverKind::Mention);
+        // 再次按下 `@`：查询为空时撤回触发符并关闭，否则保留正文直接关闭。
+        if mention_open && self.suggestions.query().is_empty() && before.ends_with("@@") {
+            let cursor = self.draft.cursor();
+            self.draft.replace_range(cursor.saturating_sub(2), cursor, "");
+            self.marked_range = None;
+            self.close_suggestions(false);
+            return;
+        }
         match detect_trigger(&before, mention_open) {
             Some(Trigger::Command { query }) => {
-                if self.suggestions.kind() == Some(PopoverKind::Command) {
-                    self.suggestions.set_query(&query);
+                // 空输入按 `/` 打开后再按 `/`：撤回两个斜杠并关闭补全。
+                if query == "/" && self.draft.text() == "//" {
+                    self.draft.clear();
+                    self.marked_range = None;
+                    self.close_suggestions(false);
                     return;
                 }
+                if self.suggestions.kind() == Some(PopoverKind::Command) {
+                    if self.suggestions.query() != query {
+                        self.suggestions.set_query(&query);
+                        self.scroll_suggestions_top();
+                    }
+                    return;
+                }
+                self.history_restore = None;
                 self.suggestions.open_commands(&query, &self.commands);
+                self.scroll_suggestions_top();
             }
             Some(Trigger::Mention { query, .. }) => {
                 if self.suggestions.kind() == Some(PopoverKind::Mention) {
-                    self.suggestions.set_query(&query);
-                    return;
+                    if self.suggestions.query() != query {
+                        self.suggestions.set_query(&query);
+                        self.scroll_suggestions_top();
+                    }
+                } else {
+                    self.history_restore = None;
+                    self.suggestions.open_mentions(&query, &self.context_items);
+                    self.scroll_suggestions_top();
                 }
-                self.suggestions.open_mentions(&query, &self.context_items);
+                // 带空格的查询没有匹配时结束提及，让 `@` 可以继续用作普通正文。
+                if self.suggestions.query().chars().any(char::is_whitespace)
+                    && self.suggestions.items().is_empty()
+                {
+                    self.suggestions.close();
+                    self.scroll_suggestions_top();
+                }
             }
-            None => self.suggestions.close(),
+            None => self.close_suggestions(false),
         }
     }
 
@@ -849,16 +1008,14 @@ impl Screen {
         if self.suggestions.kind() != Some(PopoverKind::Mention) {
             return;
         }
-        let query = self.suggestions.query().to_string();
-        self.suggestions.open_mentions(&query, &self.context_items);
+        self.suggestions.refresh_mentions(&self.context_items);
     }
 
     fn refresh_open_commands(&mut self) {
         if self.suggestions.kind() != Some(PopoverKind::Command) {
             return;
         }
-        let query = self.suggestions.query().to_string();
-        self.suggestions.open_commands(&query, &self.commands);
+        self.suggestions.refresh_commands(&self.commands);
     }
 
     /// 把模型卡片重置为关闭状态，并清掉临时搜索与拖动状态。
@@ -876,7 +1033,8 @@ impl Screen {
             self.close_model_picker(window, cx);
             return;
         }
-        self.suggestions.close();
+        self.close_suggestions(false);
+        self.status_panel = None;
         self.model_picker_open = true;
         self.model_picker_page = ModelPickerPage::Main;
         self.model_picker_active = None;
@@ -1154,6 +1312,8 @@ impl Screen {
 
     fn confirm_suggestion(&mut self, cx: &mut Context<Self>) {
         if let Some(item) = self.suggestions.take_active() {
+            self.history_restore = None;
+            self.scroll_suggestions_top();
             self.accept_suggestion(&item);
             cx.notify();
         }
@@ -1167,7 +1327,7 @@ impl Screen {
             .find(|item| item.id == id)
             .cloned();
         if let Some(item) = picked {
-            self.suggestions.close();
+            self.close_suggestions(false);
             self.marked_range = None;
             self.accept_suggestion(&item);
         }
@@ -1194,7 +1354,7 @@ impl Screen {
                 self.draft.replace_range(start, cursor, &text);
             }
         }
-        self.suggestions.close();
+        self.close_suggestions(false);
     }
 
     fn render_editor(
@@ -1479,7 +1639,12 @@ impl Render for Screen {
                 cx.notify();
             });
         };
-        let popover = suggestions::render(&theme, &self.suggestions, on_pick);
+        let popover = suggestions::render(
+            &theme,
+            &self.suggestions,
+            &self.suggestion_scroll,
+            on_pick,
+        );
         let accessories = if self.attachments.is_empty() && self.quotes.is_empty() {
             None
         } else {
@@ -1523,9 +1688,45 @@ impl Render for Screen {
         };
         let editor = self.render_editor(&theme, window, cx);
         let toolbar = self.render_toolbar(&theme, window, cx);
+        let status_entity = cx.weak_entity();
+        let on_status_toggle = move |panel: StatusPanel, _: &ClickEvent, _: &mut Window, cx: &mut App| {
+            let _ = status_entity.update(cx, |this, cx| {
+                this.close_suggestions(false);
+                this.status_panel = if this.status_panel == Some(panel) {
+                    None
+                } else {
+                    Some(panel)
+                };
+                cx.notify();
+            });
+        };
+        let status_areas = self.status_hit_areas.clone();
+        let dismiss_entity = cx.weak_entity();
+        let on_status_dismiss =
+            move |event: &MouseDownEvent, _: &mut Window, cx: &mut App| {
+                // 点状态按钮由按钮自己切换，避免关闭后又在 click 里重新打开。
+                if status_areas.borrow().contains(&event.position) {
+                    return;
+                }
+                let _ = dismiss_entity.update(cx, |this, cx| {
+                    if this.status_panel.take().is_some() {
+                        cx.notify();
+                    }
+                });
+            };
+        let status = crate::composer::view::status::render(
+            &theme,
+            &self.status_view,
+            self.status_panel,
+            self.status_hit_areas.clone(),
+            on_status_toggle,
+            on_status_dismiss,
+        );
 
         let drop_target = cx.weak_entity();
-        crate::composer::view::control::screen(&theme, popover, accessories, editor, toolbar)
+        crate::composer::view::control::screen(
+            &theme, popover, accessories, editor, toolbar, status,
+        )
             .can_drop(|dragged, _, _| dragged.downcast_ref::<ExternalPaths>().is_some())
             .on_drop::<ExternalPaths>(move |paths, window, cx| {
                 let _ = drop_target.update(cx, |this, cx| {

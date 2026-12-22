@@ -9,4 +9,5 @@ pub mod control;
 pub mod editor;
 pub mod model_card;
 pub mod quotes;
+pub mod status;
 pub mod suggestions;

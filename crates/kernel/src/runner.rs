@@ -161,6 +161,7 @@ async fn run_step(run: &mut Run) -> Result<StepOutcome, KernelError> {
     let session_id = run.session.info.id.clone();
     let assistant_message_id = ids::message_id();
     let started = now_millis() as u64;
+    let system_chars = system_prompt(run).chars().count() as u64;
     emit(
         run,
         Event::StepStarted {
@@ -172,10 +173,15 @@ async fn run_step(run: &mut Run) -> Result<StepOutcome, KernelError> {
         },
     )?;
 
+    let mut model_elapsed = 0u64;
     let (parts, calls, usage, step_title) = loop {
         let request = build_request(run);
         let stream = run.provider.stream(request);
-        match stream_step(run, &assistant_message_id, stream).await? {
+        let stream_started = now_millis().max(0) as u64;
+        let outcome = stream_step(run, &assistant_message_id, stream).await?;
+        model_elapsed = model_elapsed
+            .saturating_add((now_millis().max(0) as u64).saturating_sub(stream_started));
+        match outcome {
             StreamOutcome::Finished {
                 parts,
                 calls,
@@ -239,7 +245,7 @@ async fn run_step(run: &mut Run) -> Result<StepOutcome, KernelError> {
                 role: Role::Assistant,
                 parts,
                 created_at: now_millis(),
-                metadata: step_title_metadata(step_title),
+                metadata: step_metadata(step_title, system_chars, model_selection(run), usage),
             },
         )?;
     }
@@ -275,6 +281,8 @@ async fn run_step(run: &mut Run) -> Result<StepOutcome, KernelError> {
         step_interrupted(run, &session_id, &assistant_message_id)?;
         return Ok(StepOutcome::Interrupted);
     }
+    let usage = usage.unwrap_or_default();
+    record_step_usage(run, usage, model_elapsed)?;
     emit(
         run,
         Event::StepEnded {
@@ -282,7 +290,8 @@ async fn run_step(run: &mut Run) -> Result<StepOutcome, KernelError> {
             assistant_message_id,
             finish,
             raw_finish: None,
-            tokens: usage.unwrap_or_default(),
+            tokens: usage,
+            elapsed_ms: model_elapsed,
         },
     )?;
     if !has_calls {
@@ -823,7 +832,10 @@ fn append_user_message(run: &mut Run) -> Result<(), KernelError> {
             created_at: now_millis(),
             metadata: None,
         },
-    )
+    )?;
+    let stats = run.session.stats_mut();
+    stats.turns = stats.turns.saturating_add(1);
+    run.store.save_meta(&run.session)
 }
 
 fn attachment_parts(files: &[serde_json::Value]) -> Vec<ContentPart> {
@@ -857,6 +869,50 @@ fn step_title_metadata(step_title: Option<String>) -> Option<BTreeMap<String, se
         serde_json::Value::String(title.to_owned()),
     );
     Some(metadata)
+}
+
+/// 助手消息的元数据：步骤标题、本次步骤使用的模型与该步骤实际发送的系统提示词字符数，
+/// 供输入区上下文卡片在历史快照里恢复测量模型并按字符占比拆分提示词。
+fn step_metadata(
+    step_title: Option<String>,
+    system_chars: u64,
+    model: ModelSelection,
+    usage: Option<TokenUsage>,
+) -> Option<BTreeMap<String, serde_json::Value>> {
+    let mut metadata = step_title_metadata(step_title).unwrap_or_default();
+    if let Ok(model) = serde_json::to_value(model) {
+        metadata.insert("model".to_owned(), model);
+    }
+    if system_chars > 0 {
+        metadata.insert(
+            "context".to_owned(),
+            serde_json::json!([{ "key": "system", "chars": system_chars }]),
+        );
+    }
+    if let Some(usage) = usage.filter(|usage| usage.total() > 0) {
+        if let Ok(usage) = serde_json::to_value(usage) {
+            metadata.insert("tokens".to_owned(), usage);
+        }
+    }
+    (!metadata.is_empty()).then_some(metadata)
+}
+
+/// 记录一次完成的模型步骤：累计 token 与耗时统计并持久化到会话行。
+fn record_step_usage(
+    run: &mut Run,
+    usage: TokenUsage,
+    elapsed_ms: u64,
+) -> Result<(), KernelError> {
+    run.session.tokens_mut().accumulate(&usage);
+    let stats = run.session.stats_mut();
+    stats.steps = stats.steps.saturating_add(1);
+    stats.model_time = stats.model_time.saturating_add(elapsed_ms);
+    stats.output_tokens = stats.output_tokens.saturating_add(usage.output_total());
+    let prompt_tokens = usage.prompt_tokens();
+    if prompt_tokens > 0 {
+        stats.context_tokens = prompt_tokens;
+    }
+    run.store.save_meta(&run.session)
 }
 
 fn persist_message(run: &mut Run, message: Message) -> Result<(), KernelError> {
@@ -1021,6 +1077,7 @@ async fn execute_tool(
     }
 
     let capture = capture_before(run, &call);
+    let tool_started = now_millis();
     let execution = tokio::select! {
         biased;
         _ = wait_cancelled(run.cancel.clone()) => {
@@ -1036,6 +1093,10 @@ async fn execute_tool(
         }
         result = run.executor.execute(&call) => result,
     };
+    let elapsed = now_millis().saturating_sub(tool_started).max(0) as u64;
+    let stats = run.session.stats_mut();
+    stats.tool_time = stats.tool_time.saturating_add(elapsed);
+    run.store.save_meta(&run.session)?;
     if let Some(capture) = capture {
         let after = std::fs::read(&capture.path).ok();
         run.record_change(capture.file, capture.before, after);

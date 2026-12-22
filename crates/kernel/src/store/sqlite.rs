@@ -17,7 +17,8 @@ use protocol::account::{AccountInfo, AccountState};
 use protocol::credential::CredentialValue;
 use protocol::id::{CredentialId, MessageId, SessionId};
 use protocol::message::{ContentPart, Message, Role};
-use protocol::session::SessionInfo;
+use protocol::model::TokenUsage;
+use protocol::session::{SessionInfo, SessionStats};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use super::schema::{MIGRATION_IDS, MIGRATION_TABLE, SCHEMA_SQL};
@@ -369,7 +370,11 @@ impl SessionStore for SqliteStore {
         let connection = self.lock();
         let mut statement = connection
             .prepare(
-                "SELECT id, title, time_created, time_updated
+                "SELECT id, title, time_created, time_updated,
+                 tokens_input, tokens_output, tokens_reasoning,
+                 tokens_cache_read, tokens_cache_write,
+                 stat_turns, stat_steps, stat_model_time, stat_tool_time,
+                 stat_output_tokens, stat_context_tokens
                  FROM session
                  WHERE time_trashed IS NULL
                  ORDER BY time_updated DESC, id DESC",
@@ -385,7 +390,11 @@ impl SessionStore for SqliteStore {
             .query_row(
                 "SELECT id, title, time_created, time_updated,
                         agent, model, prompt, metadata, permission,
-                        time_pinned, time_archived
+                        time_pinned, time_archived,
+                        tokens_input, tokens_output, tokens_reasoning,
+                        tokens_cache_read, tokens_cache_write,
+                        stat_turns, stat_steps, stat_model_time, stat_tool_time,
+                        stat_output_tokens, stat_context_tokens
                  FROM session
                  WHERE id = ?1",
                 params![id.as_str()],
@@ -1350,7 +1359,45 @@ fn read_session_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SessionInfo> {
         title: row.get(1)?,
         created_at: row.get(2)?,
         updated_at: row.get(3)?,
+        tokens: Some(read_tokens(row, 4)?),
+        stats: read_stats(row, 9)?,
     })
+}
+
+fn read_tokens(row: &rusqlite::Row<'_>, offset: usize) -> rusqlite::Result<TokenUsage> {
+    let value = |index: usize| -> rusqlite::Result<u64> {
+        Ok(row
+            .get::<_, Option<i64>>(offset + index)?
+            .unwrap_or(0)
+            .max(0) as u64)
+    };
+    Ok(TokenUsage {
+        input_tokens: value(0)?,
+        output_tokens: value(1)?,
+        reasoning_tokens: value(2)?,
+        cache_read_tokens: value(3)?,
+        cache_write_tokens: value(4)?,
+    })
+}
+
+fn read_stats(row: &rusqlite::Row<'_>, offset: usize) -> rusqlite::Result<Option<SessionStats>> {
+    let Some(turns) = row.get::<_, Option<i64>>(offset)? else {
+        return Ok(None);
+    };
+    let value = |index: usize| -> rusqlite::Result<u64> {
+        Ok(row
+            .get::<_, Option<i64>>(offset + index)?
+            .unwrap_or(0)
+            .max(0) as u64)
+    };
+    Ok(Some(SessionStats {
+        turns: turns.max(0) as u64,
+        steps: value(1)?,
+        model_time: value(2)?,
+        tool_time: value(3)?,
+        output_tokens: value(4)?,
+        context_tokens: value(5)?,
+    }))
 }
 
 fn read_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<Session> {
@@ -1369,6 +1416,8 @@ fn read_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<Session> {
             title: row.get(1)?,
             created_at: row.get(2)?,
             updated_at: row.get(3)?,
+            tokens: Some(read_tokens(row, 11)?),
+            stats: read_stats(row, 16)?,
         },
         messages: Vec::new(),
         agent: row.get(4)?,
@@ -1472,9 +1521,15 @@ fn save_session(transaction: &Transaction<'_>, session: &Session) -> Result<(), 
         .execute(
             "INSERT INTO session
                 (id, project_id, slug, directory, title, version, time_created, time_updated,
-                 agent, model, prompt, metadata, permission, time_pinned, time_archived)
+                 agent, model, prompt, metadata, permission, time_pinned, time_archived,
+                 tokens_input, tokens_output, tokens_reasoning,
+                 tokens_cache_read, tokens_cache_write,
+                 stat_turns, stat_steps, stat_model_time, stat_tool_time,
+                 stat_output_tokens, stat_context_tokens)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8,
-                     ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+                     ?9, ?10, ?11, ?12, ?13, ?14, ?15,
+                     ?16, ?17, ?18, ?19, ?20,
+                     ?21, ?22, ?23, ?24, ?25, ?26)
              ON CONFLICT(id) DO UPDATE SET
                  title = excluded.title,
                  time_created = excluded.time_created,
@@ -1485,7 +1540,18 @@ fn save_session(transaction: &Transaction<'_>, session: &Session) -> Result<(), 
                  metadata = excluded.metadata,
                  permission = excluded.permission,
                  time_pinned = excluded.time_pinned,
-                 time_archived = excluded.time_archived",
+                 time_archived = excluded.time_archived,
+                 tokens_input = excluded.tokens_input,
+                 tokens_output = excluded.tokens_output,
+                 tokens_reasoning = excluded.tokens_reasoning,
+                 tokens_cache_read = excluded.tokens_cache_read,
+                 tokens_cache_write = excluded.tokens_cache_write,
+                 stat_turns = excluded.stat_turns,
+                 stat_steps = excluded.stat_steps,
+                 stat_model_time = excluded.stat_model_time,
+                 stat_tool_time = excluded.stat_tool_time,
+                 stat_output_tokens = excluded.stat_output_tokens,
+                 stat_context_tokens = excluded.stat_context_tokens",
             params![
                 info.id.as_str(),
                 BASELINE_PROJECT_ID,
@@ -1502,6 +1568,27 @@ fn save_session(transaction: &Transaction<'_>, session: &Session) -> Result<(), 
                 permissions,
                 if session.pinned { Some(now) } else { None },
                 if session.archived { Some(now) } else { None },
+                info.tokens
+                    .map(|tokens| tokens.input_tokens as i64)
+                    .unwrap_or(0),
+                info.tokens
+                    .map(|tokens| tokens.output_tokens as i64)
+                    .unwrap_or(0),
+                info.tokens
+                    .map(|tokens| tokens.reasoning_tokens as i64)
+                    .unwrap_or(0),
+                info.tokens
+                    .map(|tokens| tokens.cache_read_tokens as i64)
+                    .unwrap_or(0),
+                info.tokens
+                    .map(|tokens| tokens.cache_write_tokens as i64)
+                    .unwrap_or(0),
+                info.stats.map(|stats| stats.turns as i64),
+                info.stats.map(|stats| stats.steps as i64),
+                info.stats.map(|stats| stats.model_time as i64),
+                info.stats.map(|stats| stats.tool_time as i64),
+                info.stats.map(|stats| stats.output_tokens as i64),
+                info.stats.map(|stats| stats.context_tokens as i64),
             ],
         )
         .map_err(storage)?;

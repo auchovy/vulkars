@@ -6,7 +6,7 @@
 //! 对应 Electron `packages/app/src/composer/suggestions/machine.ts`
 //! 与 `editor/interaction.ts` 里的斜杠命令、文件提及和历史搜索。
 
-use gpui::{App, ClickEvent, Div, Stateful, Window};
+use gpui::{App, ClickEvent, Div, ScrollHandle, Stateful, Window};
 
 use crate::composer::view::suggestions::{
     SuggestionEntry, SuggestionEntryKind, SuggestionGroup, SuggestionsView,
@@ -187,6 +187,42 @@ impl SuggestionList {
         self.open(PopoverKind::Mention, query, candidates.to_vec());
     }
 
+    /// 候选集变化时重新过滤：用户已手动选择且仍在结果中则保留高亮，否则回到第一项。
+    pub fn refresh_commands(&mut self, candidates: &[Suggestion]) {
+        self.refresh(PopoverKind::Command, candidates.to_vec());
+    }
+
+    pub fn refresh_mentions(&mut self, candidates: &[Suggestion]) {
+        self.refresh(PopoverKind::Mention, candidates.to_vec());
+    }
+
+    fn refresh(&mut self, kind: PopoverKind, source: Vec<Suggestion>) {
+        if self.kind != Some(kind) {
+            return;
+        }
+        let previous = self
+            .chosen
+            .then(|| self.active().map(|item| item.id.clone()))
+            .flatten();
+        self.source = source;
+        let Some(kind) = self.kind else {
+            return;
+        };
+        self.items = filter(kind, &self.source, &self.query);
+        let kept = previous.and_then(|id| {
+            self.items
+                .iter()
+                .position(|item| item.id == id)
+        });
+        match kept {
+            Some(index) => self.active = Some(index),
+            None => {
+                self.active = (!self.items.is_empty()).then_some(0);
+                self.chosen = false;
+            }
+        }
+    }
+
     pub fn open_history(&mut self, query: &str, entries: &[String]) {
         self.open(PopoverKind::History, query, history_suggestions(entries));
     }
@@ -284,13 +320,14 @@ fn filter(kind: PopoverKind, source: &[Suggestion], query: &str) -> Vec<Suggesti
     }
 }
 
-/// 渲染补全下拉；未打开或没有匹配项时返回 `None`。
+/// 渲染补全下拉；未打开时返回 `None`，没有匹配项时仍展示空态。
 pub fn render(
     theme: &Theme,
     list: &SuggestionList,
+    scroll: &ScrollHandle,
     on_pick: impl Fn(&str, &ClickEvent, &mut Window, &mut App) + Clone + 'static,
 ) -> Option<Stateful<Div>> {
-    if !list.is_open() || list.items().is_empty() {
+    if !list.is_open() {
         return None;
     }
     let group = match list.kind()? {
@@ -318,5 +355,5 @@ pub fn render(
         active: list.active_index(),
         items: &items,
     };
-    crate::composer::view::suggestions::render(theme, &view, on_pick)
+    crate::composer::view::suggestions::render(theme, &view, scroll, on_pick)
 }

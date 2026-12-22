@@ -12,18 +12,20 @@ use theme::Theme;
 use ui::icons::Icon;
 
 /// 输入区整体外壳：底部居中限宽，包含 popover、卡片（附件/编辑器/工具栏）与状态行。
-pub fn screen<P, A, E, T>(
+pub fn screen<P, A, E, T, S>(
     theme: &Theme,
     popover: Option<P>,
     attachment: Option<A>,
     editor: E,
     toolbar: T,
+    status: S,
 ) -> Div
 where
     P: IntoElement,
     A: IntoElement,
     E: IntoElement,
     T: IntoElement,
+    S: IntoElement,
 {
     let mut card = div()
         .w_full()
@@ -52,24 +54,7 @@ where
         .flex()
         .justify_center()
         .pb(px(2.))
-        .child(inner.child(card).child(status_row(theme)))
-}
-
-/// 卡片下方的固定高度状态行。
-fn status_row(theme: &Theme) -> Div {
-    // Electron 在卡片下方固定留出 2px + 24px，即使还没有统计数据也占位，保证输入区底边高度一致。
-    div()
-        .mt(px(2.))
-        .h(px(24.))
-        .w_full()
-        .flex()
-        .items_center()
-        .justify_center()
-        .gap(px(8.))
-        .overflow_hidden()
-        .text_size(px(12.))
-        .line_height(px(18.))
-        .text_color(theme.colors.text_muted)
+        .child(inner.child(card).child(status))
 }
 
 /// 工具栏布局：左侧附件按钮与 agent 按钮，右侧模型选择与提交。

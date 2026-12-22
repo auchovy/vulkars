@@ -165,17 +165,40 @@ async fn handle_chunk(
     usage: &mut Option<TokenUsage>,
 ) -> Result<(), KernelError> {
     if let Some(raw) = value.get("usage").and_then(Value::as_object) {
+        let prompt = raw
+            .get("prompt_tokens")
+            .or_else(|| raw.get("input_tokens"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let cache_read = raw
+            .get("prompt_tokens_details")
+            .and_then(|details| details.get("cached_tokens"))
+            .and_then(Value::as_u64)
+            .or_else(|| raw.get("cache_read_input_tokens").and_then(Value::as_u64))
+            .unwrap_or(0);
+        let cache_write = raw
+            .get("cache_creation_input_tokens")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let reasoning = raw
+            .get("completion_tokens_details")
+            .and_then(|details| details.get("reasoning_tokens"))
+            .and_then(Value::as_u64)
+            .or_else(|| raw.get("reasoning_tokens").and_then(Value::as_u64))
+            .unwrap_or(0);
+        let completion = raw
+            .get("completion_tokens")
+            .or_else(|| raw.get("output_tokens"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
         *usage = Some(TokenUsage {
-            input_tokens: raw
-                .get("prompt_tokens")
-                .or_else(|| raw.get("input_tokens"))
-                .and_then(Value::as_u64)
-                .unwrap_or(0),
-            output_tokens: raw
-                .get("completion_tokens")
-                .or_else(|| raw.get("output_tokens"))
-                .and_then(Value::as_u64)
-                .unwrap_or(0),
+            // OpenAI 的 prompt_tokens 已包含缓存命中部分，扣除后与 Anthropic 口径一致。
+            input_tokens: prompt.saturating_sub(cache_read.saturating_add(cache_write)),
+            // completion_tokens 是含推理的总输出，单独保留可见输出避免与推理重复累计。
+            output_tokens: completion.saturating_sub(reasoning),
+            reasoning_tokens: reasoning,
+            cache_read_tokens: cache_read,
+            cache_write_tokens: cache_write,
         });
     }
     let Some(delta) = value.pointer("/choices/0/delta") else {

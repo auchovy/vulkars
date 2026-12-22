@@ -102,6 +102,9 @@ async fn pump(
     let mut calls: BTreeMap<usize, PendingCall> = BTreeMap::new();
     let mut input_tokens = 0u64;
     let mut output_tokens = 0u64;
+    let mut thinking_tokens = 0u64;
+    let mut cache_read_tokens = 0u64;
+    let mut cache_write_tokens = 0u64;
     let mut saw_usage = false;
     let mut done = false;
 
@@ -142,6 +145,17 @@ async fn pump(
                             .unwrap_or(0);
                         output_tokens = usage
                             .get("output_tokens")
+                            .and_then(Value::as_u64)
+                            .unwrap_or(0);
+                        if let Some(tokens) = thinking_usage(usage) {
+                            thinking_tokens = tokens;
+                        }
+                        cache_read_tokens = usage
+                            .get("cache_read_input_tokens")
+                            .and_then(Value::as_u64)
+                            .unwrap_or(0);
+                        cache_write_tokens = usage
+                            .get("cache_creation_input_tokens")
                             .and_then(Value::as_u64)
                             .unwrap_or(0);
                         saw_usage = true;
@@ -277,8 +291,26 @@ async fn pump(
                             output_tokens = tokens;
                             saw_usage = true;
                         }
+                        if let Some(tokens) = thinking_usage(usage) {
+                            thinking_tokens = tokens;
+                            saw_usage = true;
+                        }
                         if let Some(tokens) = usage.get("input_tokens").and_then(Value::as_u64) {
                             input_tokens = tokens;
+                            saw_usage = true;
+                        }
+                        if let Some(tokens) = usage
+                            .get("cache_read_input_tokens")
+                            .and_then(Value::as_u64)
+                        {
+                            cache_read_tokens = tokens;
+                            saw_usage = true;
+                        }
+                        if let Some(tokens) = usage
+                            .get("cache_creation_input_tokens")
+                            .and_then(Value::as_u64)
+                        {
+                            cache_write_tokens = tokens;
                             saw_usage = true;
                         }
                     }
@@ -315,10 +347,21 @@ async fn pump(
     }
     let usage = saw_usage.then_some(TokenUsage {
         input_tokens,
-        output_tokens,
+        // Anthropic 的 output_tokens 包含扩展思考，单独保留可见输出。
+        output_tokens: output_tokens.saturating_sub(thinking_tokens),
+        reasoning_tokens: thinking_tokens,
+        cache_read_tokens,
+        cache_write_tokens,
     });
     send_event(sender, ModelStreamEvent::Finished { usage }).await?;
     Ok(())
+}
+
+/// 读取 Anthropic 扩展思考用量；旧版响应可能不带该明细。
+fn thinking_usage(usage: &Value) -> Option<u64> {
+    usage
+        .pointer("/output_tokens_details/thinking_tokens")
+        .and_then(Value::as_u64)
 }
 
 fn block_index(value: &Value) -> usize {

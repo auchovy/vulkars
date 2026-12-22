@@ -15,7 +15,7 @@ use protocol::id::{MessageId, SessionId, TurnId};
 use protocol::message::{ContentPart, Message, Role, ToolResult};
 use protocol::model::{FinishReason, ModelSelection, TokenUsage};
 use protocol::permission::PermissionRequest;
-use protocol::session::{SessionInfo, SessionSnapshot, SessionStatus};
+use protocol::session::{SessionInfo, SessionSnapshot, SessionStats, SessionStatus};
 
 /// 会话执行的粗粒度阶段，对应 TS 的 `SessionStatus` 与执行事件。
 #[derive(Clone, Debug, PartialEq)]
@@ -64,11 +64,25 @@ pub struct TimelineMessage {
     pub step: Option<StepInfo>,
     /// 消息级步骤标题，对应 `metadata.stepTitle`。
     pub step_title: Option<String>,
+    /// 该步骤发送的系统提示词字符数，对应 `metadata.context[].chars` 之和。
+    pub context_chars: Option<u64>,
+    /// 该步骤测量上下文用的模型，对应 `metadata.model`；历史快照里 `step` 为空时回退使用。
+    pub model: Option<ModelSelection>,
+    /// 该步骤的 token 用量，对应 `metadata.tokens`；历史快照里 `step` 为空时回退使用。
+    pub tokens: Option<TokenUsage>,
     /// 仍有内容在流式输出。
     pub streaming: bool,
 }
 
 impl TimelineMessage {
+    /// 该消息所属步骤或元数据记录的模型。
+    pub fn model_selection(&self) -> Option<&ModelSelection> {
+        self.step
+            .as_ref()
+            .map(|step| &step.model)
+            .or(self.model.as_ref())
+    }
+
     pub fn text(&self) -> String {
         self.parts
             .iter()
@@ -233,6 +247,23 @@ pub struct WorkingStep {
     pub running: bool,
 }
 
+/// 提示词按来源拆分的字符数，用于上下文预算卡片估算占比。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PromptSplitChars {
+    pub system: u64,
+    pub history: u64,
+    pub tool_results: u64,
+}
+
+/// 当前上下文测量来源：最后一条带用量的助手步骤与提示词拆分。
+#[derive(Clone, Debug, PartialEq)]
+pub struct ContextSnapshot {
+    pub provider_id: String,
+    pub model_id: String,
+    pub prompt_tokens: u64,
+    pub split: PromptSplitChars,
+}
+
 /// 会话模型：一份会话的完整可渲染状态。
 #[derive(Clone, Debug)]
 pub struct SessionModel {
@@ -245,6 +276,10 @@ pub struct SessionModel {
     pub retry: Option<RetryState>,
     /// 已完成步骤累计的 token 用量。
     pub usage: TokenUsage,
+    /// 会话运行时统计（轮次、步骤、耗时与上下文占用）。
+    pub stats: SessionStats,
+    /// 工具调用开始时间（本地毫秒），用于实时累计工具耗时。
+    tool_started: std::collections::HashMap<String, u64>,
     /// `session.turn.completed` 携带的回合用量。
     pub turn_usage: Option<TokenUsage>,
     pub revert_message_id: Option<MessageId>,
@@ -266,6 +301,8 @@ impl SessionModel {
             permissions: Vec::new(),
             retry: None,
             usage: TokenUsage::default(),
+            stats: SessionStats::default(),
+            tool_started: std::collections::HashMap::new(),
             turn_usage: None,
             revert_message_id: None,
             cleared_at: None,
@@ -283,6 +320,8 @@ impl SessionModel {
     pub fn from_snapshot(snapshot: &SessionSnapshot) -> Self {
         let mut model = Self::for_session(snapshot.session.id.clone());
         model.info = Some(snapshot.session.clone());
+        model.usage = snapshot.session.tokens.unwrap_or_default();
+        model.stats = snapshot.session.stats.unwrap_or_default();
         for message in &snapshot.messages {
             model.apply_message(message);
         }
@@ -378,7 +417,12 @@ impl SessionModel {
                 if !self.accept_session(session_id) {
                     return;
                 }
+                let new_user = message.role == Role::User
+                    && self.message_index(&message.id).is_none();
                 self.apply_message(message);
+                if new_user {
+                    self.stats.turns = self.stats.turns.saturating_add(1);
+                }
             }
             Event::TurnStarted {
                 session_id,
@@ -415,6 +459,7 @@ impl SessionModel {
                     return;
                 }
                 self.mark_running();
+                self.tool_started.insert(call_id.clone(), local_millis());
                 let index = self.active_assistant(turn_id);
                 let message = &mut self.messages[index];
                 message.streaming = true;
@@ -433,6 +478,7 @@ impl SessionModel {
                 if !self.accept_session(session_id) {
                     return;
                 }
+                self.record_tool_elapsed(call_id);
                 let index = self.active_assistant(turn_id);
                 let message = &mut self.messages[index];
                 let tool = tool_part_mut(message, call_id, "");
@@ -548,22 +594,28 @@ impl SessionModel {
                 finish,
                 raw_finish,
                 tokens,
+                elapsed_ms,
             } => {
                 if !self.accept_session(session_id) {
                     return;
                 }
                 let index = self.ensure_assistant(assistant_message_id);
-                if let Some(step) = &mut self.messages[index].step {
+                let message = &mut self.messages[index];
+                message.tokens = Some(*tokens);
+                if let Some(step) = &mut message.step {
                     step.finished = Some(*finish);
                     step.raw_finish = raw_finish.clone();
                     step.tokens = Some(*tokens);
                 }
-                self.usage.input_tokens =
-                    self.usage.input_tokens.saturating_add(tokens.input_tokens);
-                self.usage.output_tokens = self
-                    .usage
-                    .output_tokens
-                    .saturating_add(tokens.output_tokens);
+                self.usage.accumulate(tokens);
+                self.stats.steps = self.stats.steps.saturating_add(1);
+                self.stats.output_tokens =
+                    self.stats.output_tokens.saturating_add(tokens.output_total());
+                let prompt_tokens = tokens.prompt_tokens();
+                if prompt_tokens > 0 {
+                    self.stats.context_tokens = prompt_tokens;
+                }
+                self.stats.model_time = self.stats.model_time.saturating_add(*elapsed_ms);
             }
             Event::StepFailed {
                 session_id,
@@ -579,6 +631,7 @@ impl SessionModel {
                     step.error = Some(error.clone());
                 }
                 stop_streaming(message);
+                self.tool_started.clear();
                 self.retry = None;
                 self.status = SessionStatus::Idle;
                 self.execution = ExecutionState::Failed(error.clone());
@@ -758,6 +811,7 @@ impl SessionModel {
                 if !self.accept_session(session_id) {
                     return;
                 }
+                self.tool_started.insert(id.clone(), local_millis());
                 let index = self.ensure_assistant(assistant_message_id);
                 let message = &mut self.messages[index];
                 message.streaming = true;
@@ -777,6 +831,7 @@ impl SessionModel {
                 if !self.accept_session(session_id) {
                     return;
                 }
+                self.record_tool_elapsed(id);
                 let index = self.ensure_assistant(assistant_message_id);
                 let message = &mut self.messages[index];
                 let tool = tool_part_mut(message, id, "");
@@ -797,6 +852,7 @@ impl SessionModel {
                 if !self.accept_session(session_id) {
                     return;
                 }
+                self.record_tool_elapsed(id);
                 let index = self.ensure_assistant(assistant_message_id);
                 let message = &mut self.messages[index];
                 let tool = tool_part_mut(message, id, "");
@@ -902,6 +958,114 @@ impl SessionModel {
         }
     }
 
+    /// 当前上下文窗口占用的测量来源：最近一条带用量的助手步骤。
+    ///
+    /// 优先使用步骤自带的模型与提示词用量；快照恢复后步骤不带用量，
+    /// 回退到持久化的 `stats.context_tokens` 与当前模型。
+    pub fn context_snapshot(&self) -> Option<ContextSnapshot> {
+        let end = match &self.revert_message_id {
+            Some(boundary) => self.message_index(boundary)?,
+            None => self.messages.len(),
+        };
+        let visible = || {
+            self.messages[..end]
+                .iter()
+                .filter(|message| self.is_visible(message))
+        };
+        let measured = visible()
+            .rev()
+            .find_map(|message| {
+                let tokens = message
+                    .tokens
+                    .or_else(|| message.step.as_ref()?.tokens)?;
+                let prompt_tokens = tokens.prompt_tokens();
+                if prompt_tokens == 0 {
+                    return None;
+                }
+                let (provider_id, model_id) = model_key(message);
+                Some((message, prompt_tokens, provider_id, model_id))
+            })
+            .or_else(|| {
+                let prompt_tokens = self.stats.context_tokens;
+                if prompt_tokens == 0 {
+                    return None;
+                }
+                let message = visible()
+                    .rev()
+                    .find(|message| message.role == Role::Assistant)?;
+                let (provider_id, model_id) = model_key(message);
+                Some((message, prompt_tokens, provider_id, model_id))
+            })?;
+        let (message, prompt_tokens, provider_id, model_id) = measured;
+        let split = self.prompt_split_chars(&message.id);
+        Some(ContextSnapshot {
+            provider_id,
+            model_id,
+            prompt_tokens,
+            split,
+        })
+    }
+
+    /// 截至指定消息（含）的提示词来源字符数拆分。
+    pub fn prompt_split_chars(&self, upto: &MessageId) -> PromptSplitChars {
+        let mut split = PromptSplitChars::default();
+        let mut system_sent = None;
+        for message in &self.messages {
+            if !self.is_visible(message) {
+                continue;
+            }
+            if message.id == *upto {
+                system_sent = message.context_chars;
+            }
+            match message.role {
+                Role::System => {
+                    split.system = split
+                        .system
+                        .saturating_add(message_text_chars(message));
+                }
+                Role::User => {
+                    split.history = split
+                        .history
+                        .saturating_add(message_text_chars(message));
+                }
+                Role::Tool => {
+                    split.tool_results = split
+                        .tool_results
+                        .saturating_add(message_text_chars(message));
+                }
+                Role::Assistant => {
+                    for part in &message.parts {
+                        match part {
+                            MessagePart::Text(text) => {
+                                split.history = split
+                                    .history
+                                    .saturating_add(text.text.chars().count() as u64);
+                            }
+                            MessagePart::Reasoning(reasoning) => {
+                                split.history = split
+                                    .history
+                                    .saturating_add(reasoning.text.chars().count() as u64);
+                            }
+                            MessagePart::Tool(tool) => {
+                                split.tool_results = split
+                                    .tool_results
+                                    .saturating_add(tool_state_chars(tool));
+                            }
+                            MessagePart::File(_) => {}
+                        }
+                    }
+                }
+            }
+            if message.id == *upto {
+                break;
+            }
+        }
+        if let Some(chars) = system_sent {
+            split.system = chars;
+        }
+        split
+    }
+
     fn accept_session(&mut self, session_id: &SessionId) -> bool {
         match &self.session_id {
             None => {
@@ -922,6 +1086,7 @@ impl SessionModel {
         self.execution = state;
         self.retry = None;
         self.status = SessionStatus::Idle;
+        self.tool_started.clear();
         self.finish_streaming();
     }
 
@@ -951,9 +1116,21 @@ impl SessionModel {
             parts: Vec::new(),
             step: None,
             step_title: None,
+            context_chars: None,
+            model: None,
+            tokens: None,
             streaming: true,
         });
         self.messages.len() - 1
+    }
+
+    fn record_tool_elapsed(&mut self, id: &str) {
+        if let Some(started) = self.tool_started.remove(id) {
+            self.stats.tool_time = self
+                .stats
+                .tool_time
+                .saturating_add(local_millis().saturating_sub(started));
+        }
     }
 
     fn active_assistant(&mut self, turn_id: &TurnId) -> usize {
@@ -989,6 +1166,37 @@ impl SessionModel {
         {
             entry.step_title = Some(title.to_owned());
         }
+        if let Some(chars) = message
+            .metadata
+            .as_ref()
+            .and_then(|metadata| metadata.get("context"))
+            .and_then(Value::as_array)
+            .map(|sources| {
+                sources
+                    .iter()
+                    .filter_map(|source| source.get("chars").and_then(Value::as_u64))
+                    .sum::<u64>()
+            })
+            .filter(|chars| *chars > 0)
+        {
+            entry.context_chars = Some(chars);
+        }
+        if let Some(model) = message
+            .metadata
+            .as_ref()
+            .and_then(|metadata| metadata.get("model"))
+            .and_then(|value| serde_json::from_value::<ModelSelection>(value.clone()).ok())
+        {
+            entry.model = Some(model);
+        }
+        if let Some(tokens) = message
+            .metadata
+            .as_ref()
+            .and_then(|metadata| metadata.get("tokens"))
+            .and_then(|value| serde_json::from_value::<TokenUsage>(value.clone()).ok())
+        {
+            entry.tokens = Some(tokens);
+        }
         self.merge_parts(index, message);
     }
 
@@ -1011,6 +1219,9 @@ impl SessionModel {
             parts: Vec::new(),
             step: None,
             step_title: None,
+            context_chars: None,
+            model: None,
+            tokens: None,
             streaming: false,
         });
         self.messages.len() - 1
@@ -1091,6 +1302,9 @@ impl SessionModel {
                 parts: unmatched,
                 step: None,
                 step_title: None,
+                context_chars: None,
+                model: None,
+                tokens: None,
                 streaming: false,
             });
         }
@@ -1158,6 +1372,19 @@ pub fn format_working_duration(ms: u64) -> String {
         return format!("{minutes}分{seconds}秒");
     }
     format!("{seconds}秒")
+}
+
+/// 消息测量模型的目录键：供应商 ID 与模型 ID。
+fn model_key(message: &TimelineMessage) -> (String, String) {
+    message
+        .model_selection()
+        .map(|model| {
+            (
+                model.provider_id.as_str().to_owned(),
+                model.model.clone(),
+            )
+        })
+        .unwrap_or_default()
 }
 
 fn synthetic_message_id(turn_id: &TurnId) -> MessageId {
@@ -1347,4 +1574,41 @@ fn string_field(input: &Value, key: &str) -> Option<String> {
 
 fn non_empty(value: &str) -> Option<&str> {
     if value.is_empty() { None } else { Some(value) }
+}
+
+fn local_millis() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn message_text_chars(message: &TimelineMessage) -> u64 {
+    let mut chars = 0u64;
+    for part in &message.parts {
+        match part {
+            MessagePart::Text(text) => chars += text.text.chars().count() as u64,
+            MessagePart::Reasoning(reasoning) => {
+                chars += reasoning.text.chars().count() as u64;
+            }
+            MessagePart::File(_) => {}
+            MessagePart::Tool(tool) => chars += tool_state_chars(tool),
+        }
+    }
+    chars
+}
+
+fn tool_state_chars(tool: &ToolPart) -> u64 {
+    let input = tool
+        .status
+        .input()
+        .map(|value| value.to_string().chars().count() as u64)
+        .unwrap_or(0);
+    let (raw, output, error) = match &tool.status {
+        ToolStatus::Inputting(raw) => (raw.chars().count() as u64, 0, 0),
+        ToolStatus::Running(_) => (0, 0, 0),
+        ToolStatus::Succeeded { output, .. } => (0, output.chars().count() as u64, 0),
+        ToolStatus::Failed { error, .. } => (0, 0, error.message.chars().count() as u64),
+    };
+    tool.name.chars().count() as u64 + input + raw + output + error
 }

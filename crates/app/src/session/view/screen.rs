@@ -3,10 +3,12 @@
 
 //! 会话页屏幕骨架：滚动时间线、回到底部按钮与请求停靠区。
 
-use gpui::{AnyElement, App, ClickEvent, Div, ScrollHandle, Window, div, prelude::*, px};
+use gpui::{
+    AnyElement, App, ClickEvent, Div, ScrollHandle, Stateful, Window, div, prelude::*, px,
+};
 
 use theme::Theme;
-use ui::widgets;
+use ui::icons::Icon;
 
 /// 会话页滚动视图数据。
 pub struct ScreenView<'a> {
@@ -42,14 +44,7 @@ pub fn render(
             ),
         );
 
-    let jump_button = widgets::button(
-        theme,
-        "session-jump-bottom",
-        "回到底部",
-        widgets::ButtonVariant::Secondary,
-        false,
-        on_follow,
-    );
+    let jump_button = jump_to_bottom_button(theme, on_follow);
 
     crate::shell::page::panel()
         .relative()
@@ -73,7 +68,7 @@ pub fn render(
                             .absolute()
                             .left(px(0.))
                             .right(px(0.))
-                            .bottom(px(12.))
+                            .bottom(px(16.))
                             .flex()
                             .justify_center()
                             .child(jump_button),
@@ -81,4 +76,26 @@ pub fn render(
                 }),
         )
         .when_some(dock, |el, dock| el.child(dock))
+}
+
+/// 回到最底部按钮：28px 圆形图标按钮，悬浮在时间线底部、输入区上方。
+fn jump_to_bottom_button(
+    theme: &Theme,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    div()
+        .id("session-jump-bottom")
+        .size(px(28.))
+        .rounded(px(999.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(theme.colors.contrast_bg)
+        .text_color(theme.colors.contrast_fg)
+        .shadow(theme.menu_shadow())
+        .cursor_pointer()
+        .hover(|style| style.opacity(0.9))
+        .active(|style| style.opacity(0.8))
+        .on_click(on_click)
+        .child(Icon::ArrowDown.view(16., theme.colors.contrast_fg))
 }
