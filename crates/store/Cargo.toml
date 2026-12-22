@@ -6,3 +6,7 @@ name = "store"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+
+[dependencies]
+rusqlite = { version = "0.32", features = ["bundled"] }
+thiserror.workspace = true

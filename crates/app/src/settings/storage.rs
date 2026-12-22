@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-//! 本地设置文件与模型可见性存储（对应 TS `settings.v3` 与全局 `model` 存储）。
+//! 客户端设置与模型可见性的本地持久化。
 //!
-//! 桌面原生窗口没有浏览器的 `localStorage`，把设置与模型偏好写到用户配置目录下的
-//! JSON 文件；读取失败或文件损坏时回退默认值，写入使用临时文件原子替换。
+//! 设置统一存进客户端自己的 SQLite 数据库（`setting` 表），替代旧版
+//! `settings.v3.json` 与 `model.json`。数据库没有对应记录时，才读取旧版
+//! JSON 文件并迁移进数据库，避免旧文件覆盖用户已经保存的新设置。
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::model::Settings;
+use crate::runtime::MODEL_KEY;
 
-/// 设置文件名。
-const SETTINGS_FILE: &str = "settings.v3.json";
-/// 模型可见性存储文件名（对应 TS `Persist.global("model")` 的键）。
-const MODEL_FILE: &str = "model.json";
+use super::model::{SETTINGS_KEY, Settings};
+
+/// 旧版设置文件名（仅作为迁移来源）。
+const LEGACY_SETTINGS_FILE: &str = "settings.v3.json";
+/// 旧版模型可见性文件名（仅作为迁移来源）。
+const LEGACY_MODEL_FILE: &str = "model.json";
 
 /// 单个模型在模型选择器中的可见性。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -90,63 +92,47 @@ impl ModelState {
     }
 }
 
-/// 用户配置目录；`VULKARS_CONFIG_DIR` 优先，与后端配置文件保持同目录。
-pub fn config_dir() -> std::path::PathBuf {
-    if let Some(dir) = std::env::var_os("VULKARS_CONFIG_DIR").filter(|value| !value.is_empty()) {
-        return std::path::PathBuf::from(dir);
-    }
-    let home = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(std::path::PathBuf::from)
-        .unwrap_or_default();
-    let xdg = std::env::var_os("XDG_CONFIG_HOME")
-        .filter(|value| !value.is_empty())
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| home.join(".config"));
-    xdg.join("vulkars")
-}
-
-/// 读取 `settings.v3`；缺失或损坏时返回默认设置。
+/// 读取设置：优先客户端数据库；无记录时迁移旧版 `settings.v3.json`。
 pub fn load_settings() -> Settings {
-    let Ok(text) = std::fs::read_to_string(config_dir().join(SETTINGS_FILE)) else {
+    if let Ok(Some(text)) = store::settings::get(SETTINGS_KEY) {
+        return Settings::from_json_str(&text);
+    }
+    let Some(text) = read_legacy(LEGACY_SETTINGS_FILE) else {
         return Settings::default();
     };
-    Settings::from_json_str(&text)
+    let settings = Settings::from_json_str(&text);
+    // 旧文件只在数据库没有记录时写入一次，迁移失败时下次启动再试。
+    let _ = store::settings::set(SETTINGS_KEY, &text);
+    settings
 }
 
-/// 写入 `settings.v3`。
+/// 把设置写入客户端数据库。
 pub fn save_settings(settings: &Settings) -> Result<(), String> {
-    write_json(&config_dir().join(SETTINGS_FILE), &settings.to_value())
+    store::settings::set(SETTINGS_KEY, &settings.to_json_string())
+        .map_err(|error| error.to_string())
 }
 
-/// 读取模型可见性存储；缺失或损坏时返回空状态。
+/// 读取模型可见性存储：优先客户端数据库；无记录时迁移旧版 `model.json`。
 pub fn load_model_state() -> ModelState {
-    let Ok(text) = std::fs::read_to_string(config_dir().join(MODEL_FILE)) else {
+    if let Ok(Some(text)) = store::settings::get(MODEL_KEY) {
+        return serde_json::from_str(&text).unwrap_or_default();
+    }
+    let Some(text) = read_legacy(LEGACY_MODEL_FILE) else {
         return ModelState::default();
     };
-    serde_json::from_str(&text).unwrap_or_default()
+    let state = serde_json::from_str(&text).unwrap_or_default();
+    let _ = store::settings::set(MODEL_KEY, &text);
+    state
 }
 
-/// 写入模型可见性存储。
+/// 把模型可见性存储写入客户端数据库。
 pub fn save_model_state(state: &ModelState) -> Result<(), String> {
-    let value =
-        serde_json::to_value(state).map_err(|error| format!("序列化模型设置失败：{error}"))?;
-    write_json(&config_dir().join(MODEL_FILE), &value)
+    let text =
+        serde_json::to_string(state).map_err(|error| format!("序列化模型设置失败：{error}"))?;
+    store::settings::set(MODEL_KEY, &text).map_err(|error| error.to_string())
 }
 
-/// 原子写入 JSON 文件：先写临时文件再重命名，避免中断留下半截文件。
-fn write_json(path: &Path, value: &Value) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|error| format!("创建配置目录 {} 失败：{error}", parent.display()))?;
-    }
-    let text =
-        serde_json::to_string_pretty(value).map_err(|error| format!("序列化设置失败：{error}"))?;
-    let temp = path.with_extension("tmp");
-    std::fs::write(&temp, text)
-        .map_err(|error| format!("写入 {} 失败：{error}", temp.display()))?;
-    std::fs::rename(&temp, path).map_err(|error| {
-        let _ = std::fs::remove_file(&temp);
-        format!("替换 {} 失败：{error}", path.display())
-    })
+/// 读取旧版 JSON 文件原文；文件缺失或不可读时返回 `None`。
+fn read_legacy(file: &str) -> Option<String> {
+    std::fs::read_to_string(store::paths::config_dir().join(file)).ok()
 }

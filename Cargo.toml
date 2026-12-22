@@ -25,6 +25,7 @@ timeline = { path = "crates/timeline" }
 archive = { path = "crates/archive" }
 vkx = { path = "crates/vkx" }
 client = { path = "crates/client" }
+store = { path = "crates/store" }
 kernel = { path = "crates/kernel" }
 terminal = { path = "crates/terminal" }
 alacritty_terminal = "0.26"
