@@ -1,98 +1,41 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-//! Tri-Body Lemniscate（Möbius）加载指示器。
+//! Orbital Capture 加载指示器。
 //!
-//! 对应 vulkara `packages/ui/src/components/spinner` 的 `mobius` 变体：
-//! 16 单位坐标系中，`loading` 显示三个沿弧线轮流跃迁的光点，`working`
-//! 显示 ∞ 形轨道与三组带渐淡尾迹的粒子。所有动画共用同一时间基准，状态
-//! 切换按 CSS transition 的时长与缓动过渡。
+//! 对应 vulkara `packages/ui/src/components/spinner`：16 单位坐标系，
+//! `loading` 显示三个呼吸光点，`working` 收缩为原子核与两条倾斜轨道。
+//! 所有动画共用同一时间基准，状态切换按 CSS transition 的时长与缓动过渡。
 
 use std::f32::consts::TAU;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId, PathBuilder,
-    Pixels, Rgba, Style, Window, point, px,
+    App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId, LineCap,
+    LineJoin, PathBuilder, PathStyle, Pixels, Rgba, StrokeOptions, Style, Window, point, px,
 };
 
+const CENTER: (f32, f32) = (8.0, 8.0);
 const SIZE: f32 = 18.0;
-const CENTER: f32 = 8.0;
-const RUN_PERIOD: f32 = 1.85;
-const LOAD_PERIOD: f32 = 1.935;
-const TRACK_STROKE: f32 = 1.05;
-const LOAD_DOT_RADIUS: f32 = 1.32;
-const MOBIUS_PHASES: [f32; 3] = [0.0, 0.3226, 0.6774];
-const MOBIUS_LAG: f32 = 0.095 / TAU;
-const MOBIUS_ORDER: [f32; 4] = [7.0, 4.0, 2.0, 0.0];
-const LOAD_DELAYS: [f32; 3] = [0.0, 2.0 / 3.0, 1.0 / 3.0];
-const LOAD_STATIC: [Pt; 3] = [pt(3.7, 8.0), pt(8.0, 8.0), pt(12.3, 8.0)];
-
-/// 16 单位坐标系里的点。
-#[derive(Clone, Copy)]
-struct Pt {
-    x: f32,
-    y: f32,
-}
-
-const fn pt(x: f32, y: f32) -> Pt {
-    Pt { x, y }
-}
-
-const MOBIUS_START: Pt = pt(13.8, 8.0);
-
-/// 16 段三次贝塞尔组成的 ∞ 形轨道；每项为（控制点一、控制点二、终点）。
-const MOBIUS_CURVES: [(Pt, Pt, Pt); 16] = [
-    (pt(13.8, 8.82), pt(13.305, 9.582), pt(12.674, 9.932)),
-    (pt(12.043, 10.282), pt(11.331, 10.27), pt(10.734, 10.088)),
-    (pt(10.138, 9.906), pt(9.636, 9.567), pt(9.197, 9.195)),
-    (pt(8.759, 8.822), pt(8.38, 8.41), pt(8.0, 8.0)),
-    (pt(7.62, 7.59), pt(7.241, 7.178), pt(6.803, 6.805)),
-    (pt(6.364, 6.433), pt(5.862, 6.094), pt(5.266, 5.912)),
-    (pt(4.669, 5.73), pt(3.957, 5.718), pt(3.326, 6.068)),
-    (pt(2.695, 6.418), pt(2.2, 7.18), pt(2.2, 8.0)),
-    (pt(2.2, 8.82), pt(2.695, 9.582), pt(3.326, 9.932)),
-    (pt(3.957, 10.282), pt(4.669, 10.27), pt(5.266, 10.088)),
-    (pt(5.862, 9.906), pt(6.364, 9.567), pt(6.803, 9.195)),
-    (pt(7.241, 8.822), pt(7.62, 8.41), pt(8.0, 8.0)),
-    (pt(8.38, 7.59), pt(8.759, 7.178), pt(9.197, 6.805)),
-    (pt(9.636, 6.433), pt(10.138, 6.094), pt(10.734, 5.912)),
-    (pt(11.331, 5.73), pt(12.043, 5.718), pt(12.674, 6.068)),
-    (pt(13.305, 6.418), pt(13.8, 7.18), pt(13.8, 8.0)),
-];
-
-/// 三个 loading 光点的跃迁关键帧，百分比与 16 单位坐标。
-const LOAD_KEYFRAMES: [(f32, Pt); 17] = [
-    (0.0, pt(3.7, 8.0)),
-    (4.167, pt(4.07, 7.583)),
-    (8.333, pt(5.044, 6.539)),
-    (12.5, pt(6.421, 5.402)),
-    (16.667, pt(8.0, 4.9)),
-    (20.833, pt(9.579, 5.402)),
-    (25.0, pt(10.956, 6.539)),
-    (29.167, pt(11.93, 7.583)),
-    (33.333, pt(12.3, 8.0)),
-    (41.667, pt(11.628, 8.0)),
-    (50.0, pt(10.15, 8.0)),
-    (58.333, pt(8.672, 8.0)),
-    (66.667, pt(8.0, 8.0)),
-    (75.0, pt(7.328, 8.0)),
-    (83.333, pt(5.85, 8.0)),
-    (91.667, pt(4.372, 8.0)),
-    (100.0, pt(3.7, 8.0)),
-];
+const ELLIPSE_RX: f32 = 6.2;
+const ELLIPSE_RY: f32 = 2.3;
+const TAIL_SQUASH: f32 = 0.37097;
+/// 竖直压扁后描边宽度的几何平均缩放：sqrt(0.37097)。
+const TAIL_STROKE_SCALE: f32 = 0.60907;
+const CORE_DIAMETER: f32 = 3.7;
+const ELECTRON_DIAMETER: f32 = 2.7;
 
 /// spinner 的两种形态。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpinnerState {
-    /// 等待输出：三个跃迁光点。
+    /// 等待输出：三个呼吸光点。
     Loading,
-    /// 处理中：∞ 形轨道与彗尾粒子。
+    /// 处理中：原子核与两条倾斜轨道。
     Working,
 }
 
-/// 18×18 的 Möbius 指示器，`id` 需在同一作用域内稳定且唯一。
+/// 18×18 的 Orbital Capture 指示器，`id` 需在同一作用域内稳定且唯一。
 pub fn spinner(color: Rgba, state: SpinnerState, id: impl Into<ElementId>) -> Spinner {
     Spinner {
         id: id.into(),
@@ -110,8 +53,6 @@ pub struct Spinner {
 struct SpinnerClock {
     state: SpinnerState,
     changed_at: Instant,
-    /// 当前状态开始时（或最近一次切换时）的动画时刻，用来冻结淡出中的另一层。
-    frozen_elapsed: f32,
 }
 
 impl Element for Spinner {
@@ -163,45 +104,40 @@ impl Element for Spinner {
         let now = cx.background_executor().now();
         let reduce_motion = cx.reduce_motion();
         let state = self.state;
-        let elapsed = if reduce_motion {
-            0.0
-        } else {
-            animation_elapsed(now)
-        };
-        let (dt, frozen) = match id {
+        let dt = match id {
             Some(global_id) => {
                 window.with_element_state(global_id, |previous: Option<SpinnerClock>, _window| {
                     let mut clock = previous.unwrap_or(SpinnerClock {
                         state,
                         changed_at: now - Duration::from_secs(2),
-                        frozen_elapsed: elapsed,
                     });
                     if clock.state != state {
                         clock.state = state;
                         clock.changed_at = now;
-                        clock.frozen_elapsed = elapsed;
                     }
                     let dt = if now > clock.changed_at {
                         (now - clock.changed_at).as_secs_f32()
                     } else {
                         0.0
                     };
-                    ((dt, clock.frozen_elapsed), clock)
+                    (dt, clock)
                 })
             }
-            None => (0.0, elapsed),
+            None => 0.0,
+        };
+        let elapsed = if reduce_motion {
+            0.0
+        } else {
+            animation_elapsed(now)
         };
         paint_scene(
             window,
             bounds,
             self.color,
-            Transition {
-                state,
-                dt,
-                elapsed,
-                frozen,
-                reduce_motion,
-            },
+            state,
+            dt,
+            elapsed,
+            reduce_motion,
         );
         if !reduce_motion {
             window.request_animation_frame();
@@ -219,248 +155,396 @@ fn animation_elapsed(now: Instant) -> f32 {
     }
 }
 
-struct Transition {
+#[derive(Clone, Copy)]
+enum Orbit {
+    A,
+    B,
+}
+
+impl Orbit {
+    fn base_angle(self) -> f32 {
+        match self {
+            Orbit::A => 24.0,
+            Orbit::B => 144.0,
+        }
+    }
+
+    fn loading_tx(self) -> f32 {
+        match self {
+            Orbit::A => -4.4,
+            Orbit::B => 4.4,
+        }
+    }
+
+    fn working_tilt(self) -> f32 {
+        match self {
+            Orbit::A => -45.0,
+            Orbit::B => 45.0,
+        }
+    }
+
+    fn tail_delay(self) -> f32 {
+        match self {
+            Orbit::A => 0.0,
+            Orbit::B => 0.52,
+        }
+    }
+
+    fn tail(self) -> &'static [TailArc; 3] {
+        match self {
+            Orbit::A => &TAIL_CW,
+            Orbit::B => &TAIL_CCW,
+        }
+    }
+
+    fn period(self) -> f32 {
+        match self {
+            Orbit::A => 1.4,
+            Orbit::B => 1.75,
+        }
+    }
+
+    fn sweep(self) -> f32 {
+        match self {
+            Orbit::A => 360.0,
+            Orbit::B => -360.0,
+        }
+    }
+}
+
+struct TailArc {
+    from: (f32, f32),
+    to: (f32, f32),
+    width: f32,
+    opacity: f32,
+}
+
+const TAIL_CW: [TailArc; 3] = [
+    TailArc {
+        from: (13.826, 5.879),
+        to: (14.185, 7.568),
+        width: 1.6,
+        opacity: 0.75,
+    },
+    TailArc {
+        from: (13.016, 4.356),
+        to: (13.900, 6.084),
+        width: 1.35,
+        opacity: 0.5,
+    },
+    TailArc {
+        from: (11.817, 3.114),
+        to: (13.140, 4.533),
+        width: 1.1,
+        opacity: 0.28,
+    },
+];
+
+const TAIL_CCW: [TailArc; 3] = [
+    TailArc {
+        from: (14.185, 8.432),
+        to: (13.826, 10.121),
+        width: 1.6,
+        opacity: 0.75,
+    },
+    TailArc {
+        from: (13.900, 9.916),
+        to: (13.016, 11.644),
+        width: 1.35,
+        opacity: 0.5,
+    },
+    TailArc {
+        from: (13.140, 11.467),
+        to: (11.817, 12.886),
+        width: 1.1,
+        opacity: 0.28,
+    },
+];
+
+const DEPTH_A: [(f32, f32, f32); 4] = [
+    (0.0, 0.88, 1.0),
+    (0.183, 1.0, 1.12),
+    (0.683, 0.68, 0.86),
+    (1.0, 0.88, 1.0),
+];
+
+const DEPTH_B: [(f32, f32, f32); 4] = [
+    (0.0, 0.9, 1.02),
+    (0.15, 1.0, 1.12),
+    (0.65, 0.68, 0.86),
+    (1.0, 0.9, 1.02),
+];
+
+fn paint_scene(
+    window: &mut Window,
+    bounds: Bounds<Pixels>,
+    color: Rgba,
     state: SpinnerState,
     dt: f32,
     elapsed: f32,
-    frozen: f32,
     reduce_motion: bool,
-}
-
-struct Scene {
-    bounds: Bounds<Pixels>,
-    color: Rgba,
-    scale: f32,
-    working: bool,
-    reduce_motion: bool,
-}
-
-fn paint_scene(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, transition: Transition) {
+) {
     let scale = bounds.size.width.as_f32().min(bounds.size.height.as_f32()) / 16.0;
     if scale <= 0.0 {
         return;
     }
-    let working = transition.state == SpinnerState::Working;
-    let reduce_motion = transition.reduce_motion;
+    let working = state == SpinnerState::Working;
     let morph = if reduce_motion {
         1.0
     } else {
-        css_morph(clamp01(transition.dt / 0.58))
+        css_morph(clamp01(dt / 0.58))
     };
     let opacity_t = if reduce_motion {
         1.0
     } else {
-        css_ease(clamp01(transition.dt / 0.42))
+        css_ease(clamp01(dt / 0.42))
     };
-    let runner_elapsed = if working {
-        transition.elapsed
+    let translate_t = if reduce_motion {
+        1.0
     } else {
-        transition.frozen
+        css_ease_out(clamp01(dt / 0.42))
     };
-    let load_elapsed = if working {
-        transition.frozen
+    let tail_t = if reduce_motion {
+        1.0
     } else {
-        transition.elapsed
+        css_ease(clamp01(dt / 0.38))
     };
-    let scene = Scene {
+
+    paint_tracks(window, bounds, color, scale, working, morph, opacity_t);
+    for orbit in [Orbit::A, Orbit::B] {
+        paint_orbit(
+            window,
+            bounds,
+            color,
+            scale,
+            orbit,
+            working,
+            elapsed,
+            reduce_motion,
+            morph,
+            translate_t,
+            tail_t,
+        );
+    }
+    paint_core(
+        window,
         bounds,
         color,
         scale,
         working,
+        elapsed,
         reduce_motion,
-    };
-    scene.paint_track(window, morph, opacity_t);
-    scene.paint_runners(window, opacity_t, runner_elapsed);
-    scene.paint_load_dots(window, opacity_t, load_elapsed);
+        morph,
+        opacity_t,
+        translate_t,
+    );
 }
 
-impl Scene {
-    fn paint_track(&self, window: &mut Window, morph: f32, opacity_t: f32) {
-        let track_scale = blend(0.45, 1.0, self.working, morph);
-        let track_opacity = blend(0.0, 0.65, self.working, opacity_t);
-        if track_opacity <= 0.001 {
-            return;
-        }
-        let map = |unit: Pt| {
-            let x = CENTER + (unit.x - CENTER) * track_scale;
-            let y = CENTER + (unit.y - CENTER) * track_scale;
-            let pixel = to_pixel(self.bounds, pt(x, y), self.scale);
-            point(px(pixel.0), px(pixel.1))
-        };
-        let mut builder = PathBuilder::stroke(px(TRACK_STROKE * track_scale * self.scale));
-        builder.move_to(map(MOBIUS_START));
-        for &(control_a, control_b, end) in &MOBIUS_CURVES {
-            builder.cubic_bezier_to(map(end), map(control_a), map(control_b));
-        }
-        if let Ok(path) = builder.build() {
-            let alpha = self.color.a * track_opacity;
-            window.paint_path(path, self.color.alpha(alpha));
-        }
+fn paint_tracks(
+    window: &mut Window,
+    bounds: Bounds<Pixels>,
+    color: Rgba,
+    scale: f32,
+    working: bool,
+    morph: f32,
+    opacity_t: f32,
+) {
+    let tracks_scale = blend(0.45, 1.0, working, morph);
+    let tracks_opacity = blend(0.0, 0.65, working, opacity_t);
+    let alpha = color.a * tracks_opacity;
+    if tracks_scale <= 0.001 || alpha <= 0.001 {
+        return;
     }
-
-    fn paint_runners(&self, window: &mut Window, opacity_t: f32, elapsed: f32) {
-        let orbit_opacity = blend(0.0, 1.0, self.working, opacity_t);
-        if orbit_opacity <= 0.001 {
-            return;
-        }
-        for base_phase in MOBIUS_PHASES {
-            for lag in MOBIUS_ORDER {
-                let phase = (base_phase - lag * MOBIUS_LAG + 1.0).rem_euclid(1.0);
-                let radius = if lag == 0.0 {
-                    1.32
-                } else {
-                    1.2 * (1.0 - lag / 11.0)
-                };
-                let opacity = if lag == 0.0 {
-                    0.98
-                } else {
-                    (1.0 - lag / 10.0) * 0.36
-                };
-                let advance = if self.reduce_motion {
-                    phase
-                } else {
-                    (elapsed / RUN_PERIOD + phase).rem_euclid(1.0)
-                };
-                let point = mobius_point_at(advance);
-                let alpha = self.color.a * opacity * orbit_opacity;
-                paint_circle(
-                    window,
-                    to_pixel(self.bounds, point, self.scale),
-                    radius * self.scale,
-                    self.color.alpha(alpha),
-                );
-            }
-        }
+    for tilt in [-45.0_f32, 45.0_f32] {
+        let points = ellipse_points(ELLIPSE_RX, ELLIPSE_RY, tilt, tracks_scale);
+        paint_stroke(
+            window,
+            &to_pixels(bounds, &points, scale),
+            1.25 * tracks_scale * scale,
+            color.alpha(alpha),
+            true,
+            LineCap::Round,
+        );
     }
+}
 
-    fn paint_load_dots(&self, window: &mut Window, opacity_t: f32, elapsed: f32) {
-        let load_opacity = blend(1.0, 0.0, self.working, opacity_t);
-        if load_opacity <= 0.001 {
-            return;
-        }
-        for (index, delay) in LOAD_DELAYS.iter().enumerate() {
-            let unit = if self.reduce_motion {
-                LOAD_STATIC[index]
-            } else {
-                let advance = (elapsed / LOAD_PERIOD + delay).rem_euclid(1.0);
-                load_dot_at(advance)
-            };
-            let alpha = self.color.a * load_opacity;
-            paint_circle(
+#[allow(clippy::too_many_arguments)]
+fn paint_orbit(
+    window: &mut Window,
+    bounds: Bounds<Pixels>,
+    color: Rgba,
+    scale: f32,
+    orbit: Orbit,
+    working: bool,
+    elapsed: f32,
+    reduce_motion: bool,
+    morph: f32,
+    translate_t: f32,
+    tail_t: f32,
+) {
+    let tx = blend(orbit.loading_tx(), 0.0, working, morph);
+    let tilt = blend(0.0, orbit.working_tilt(), working, morph);
+    let bob = if reduce_motion {
+        0.0
+    } else if working {
+        loading_bob(elapsed, orbit.tail_delay()) * (1.0 - translate_t)
+    } else {
+        loading_bob(elapsed, orbit.tail_delay())
+    };
+    let theta = orbit_angle(elapsed, orbit, reduce_motion);
+    let tail_opacity = blend(0.0, 1.0, working, tail_t);
+    if tail_opacity > 0.001 {
+        for arc in orbit.tail() {
+            let points = arc_points(arc, theta, tx, tilt);
+            let width = arc.width * scale * TAIL_STROKE_SCALE;
+            let alpha = color.a * arc.opacity * tail_opacity;
+            paint_stroke(
                 window,
-                to_pixel(self.bounds, unit, self.scale),
-                LOAD_DOT_RADIUS * self.scale,
-                self.color.alpha(alpha),
+                &to_pixels(bounds, &points, scale),
+                width,
+                color.alpha(alpha),
+                false,
+                LineCap::Round,
             );
         }
     }
-}
-
-struct ArcSample {
-    distance: f32,
-    point: Pt,
-}
-
-struct ArcTable {
-    samples: Vec<ArcSample>,
-    total: f32,
-}
-
-/// 把 ∞ 轨道按弧长采样，供 CSS 的 `offset-distance` 百分比定位使用。
-fn arc_table() -> &'static ArcTable {
-    static TABLE: OnceLock<ArcTable> = OnceLock::new();
-    TABLE.get_or_init(|| {
-        const STEPS: usize = 32;
-        let mut samples = Vec::with_capacity(MOBIUS_CURVES.len() * STEPS + 1);
-        let mut from = MOBIUS_START;
-        let mut distance = 0.0;
-        samples.push(ArcSample {
-            distance,
-            point: from,
-        });
-        for &(control_a, control_b, end) in &MOBIUS_CURVES {
-            let mut previous = from;
-            for step in 1..=STEPS {
-                let t = step as f32 / STEPS as f32;
-                let point = cubic_point(from, control_a, control_b, end, t);
-                let dx = point.x - previous.x;
-                let dy = point.y - previous.y;
-                distance += (dx * dx + dy * dy).sqrt();
-                samples.push(ArcSample { distance, point });
-                previous = point;
-            }
-            from = end;
-        }
-        ArcTable {
-            samples,
-            total: distance,
-        }
-    })
-}
-
-fn mobius_point_at(advance: f32) -> Pt {
-    let table = arc_table();
-    if advance <= 0.0 {
-        return MOBIUS_START;
-    }
-    if advance >= 1.0 {
-        return table.samples[table.samples.len() - 1].point;
-    }
-    let target = table.total * advance;
-    let index = table
-        .samples
-        .partition_point(|sample| sample.distance < target);
-    if index == 0 {
-        return table.samples[0].point;
-    }
-    let previous = &table.samples[index - 1];
-    let next = &table.samples[index.min(table.samples.len() - 1)];
-    let span = next.distance - previous.distance;
-    let t = if span > f32::EPSILON {
-        (target - previous.distance) / span
+    let arm = blend(0.0, 1.0, working, morph);
+    let radians = theta.to_radians();
+    let local = (
+        ELLIPSE_RX * radians.cos() * arm,
+        ELLIPSE_RY * radians.sin() * arm + bob,
+    );
+    let center = orbit_point(local, tx, tilt);
+    let (opacity, dot_scale) = if reduce_motion {
+        (1.0, 1.0)
+    } else if working {
+        depth_frame(elapsed, orbit)
     } else {
-        0.0
+        (load_fade(elapsed, orbit.tail_delay()), 1.0)
     };
-    pt(
-        lerp(previous.point.x, next.point.x, t),
-        lerp(previous.point.y, next.point.y, t),
-    )
+    paint_circle(
+        window,
+        to_pixel(bounds, center, scale),
+        ELECTRON_DIAMETER * 0.5 * dot_scale * scale,
+        color.alpha(color.a * opacity),
+    );
 }
 
-fn load_dot_at(advance: f32) -> Pt {
-    let percent = clamp01(advance) * 100.0;
-    for pair in LOAD_KEYFRAMES.windows(2) {
-        let (from, to) = (pair[0], pair[1]);
-        if percent <= to.0 {
-            let span = to.0 - from.0;
-            let t = if span > f32::EPSILON {
-                (percent - from.0) / span
-            } else {
-                0.0
-            };
-            return pt(lerp(from.1.x, to.1.x, t), lerp(from.1.y, to.1.y, t));
+#[allow(clippy::too_many_arguments)]
+fn paint_core(
+    window: &mut Window,
+    bounds: Bounds<Pixels>,
+    color: Rgba,
+    scale: f32,
+    working: bool,
+    elapsed: f32,
+    reduce_motion: bool,
+    morph: f32,
+    opacity_t: f32,
+    translate_t: f32,
+) {
+    let core_base = blend(0.73, 1.0, working, morph);
+    let core_scale = if working {
+        if reduce_motion {
+            1.0
+        } else {
+            core_base * core_pulse(elapsed)
         }
+    } else {
+        core_base
+    };
+    let core_opacity = if reduce_motion || working {
+        1.0
+    } else {
+        load_fade(elapsed, 0.26)
+    };
+    let bob = if reduce_motion {
+        0.0
+    } else if working {
+        loading_bob(elapsed, 0.26) * (1.0 - translate_t)
+    } else {
+        loading_bob(elapsed, 0.26)
+    };
+    let center = to_pixel(bounds, (CENTER.0, CENTER.1 + bob), scale);
+    let halo_opacity = blend(0.0, 0.15, working, opacity_t);
+    if halo_opacity > 0.001 {
+        paint_circle(
+            window,
+            center,
+            CORE_DIAMETER * 1.9 * 0.5 * core_scale * scale,
+            color.alpha(color.a * halo_opacity),
+        );
     }
-    LOAD_KEYFRAMES[LOAD_KEYFRAMES.len() - 1].1
+    paint_circle(
+        window,
+        center,
+        CORE_DIAMETER * 0.5 * core_scale * scale,
+        color.alpha(color.a * core_opacity),
+    );
 }
 
-fn cubic_point(p0: Pt, p1: Pt, p2: Pt, p3: Pt, t: f32) -> Pt {
-    let inverse = 1.0 - t;
-    let b0 = inverse * inverse * inverse;
-    let b1 = 3.0 * inverse * inverse * t;
-    let b2 = 3.0 * inverse * t * t;
-    let b3 = t * t * t;
-    pt(
-        p0.x * b0 + p1.x * b1 + p2.x * b2 + p3.x * b3,
-        p0.y * b0 + p1.y * b1 + p2.y * b2 + p3.y * b3,
-    )
+fn ellipse_points(rx: f32, ry: f32, tilt_deg: f32, scale_about_center: f32) -> Vec<(f32, f32)> {
+    const STEPS: usize = 64;
+    let (sin_t, cos_t) = tilt_deg.to_radians().sin_cos();
+    (0..STEPS)
+        .map(|index| {
+            let angle = TAU * index as f32 / STEPS as f32;
+            let (sin_a, cos_a) = angle.sin_cos();
+            let x = rx * cos_a;
+            let y = ry * sin_a;
+            let rotated = (cos_t * x - sin_t * y, sin_t * x + cos_t * y);
+            (
+                CENTER.0 + rotated.0 * scale_about_center,
+                CENTER.1 + rotated.1 * scale_about_center,
+            )
+        })
+        .collect()
 }
 
-fn to_pixel(bounds: Bounds<Pixels>, unit: Pt, scale: f32) -> (f32, f32) {
+fn arc_points(arc: &TailArc, rotor_deg: f32, tx: f32, tilt_deg: f32) -> Vec<(f32, f32)> {
+    const STEPS: usize = 12;
+    let start = (arc.from.1 - CENTER.1).atan2(arc.from.0 - CENTER.0);
+    let mut end = (arc.to.1 - CENTER.1).atan2(arc.to.0 - CENTER.0);
+    if end <= start {
+        end += TAU;
+    }
+    let (sin_r, cos_r) = rotor_deg.to_radians().sin_cos();
+    (0..=STEPS)
+        .map(|index| {
+            let angle = start + (end - start) * index as f32 / STEPS as f32;
+            // 尾迹圆弧位于半径 6.2 的正圆上，压扁由 tail 容器的 scaleY 完成。
+            let point = (ELLIPSE_RX * angle.cos(), ELLIPSE_RX * angle.sin());
+            let rotated = (
+                cos_r * point.0 - sin_r * point.1,
+                sin_r * point.0 + cos_r * point.1,
+            );
+            let squashed = (rotated.0, rotated.1 * TAIL_SQUASH);
+            orbit_point(squashed, tx, tilt_deg)
+        })
+        .collect()
+}
+
+/// 把相对轨道中心的局部坐标映射到 16 单位空间。
+fn orbit_point(local: (f32, f32), tx: f32, tilt_deg: f32) -> (f32, f32) {
+    let (sin_t, cos_t) = tilt_deg.to_radians().sin_cos();
     (
-        bounds.origin.x.as_f32() + unit.x * scale,
-        bounds.origin.y.as_f32() + unit.y * scale,
+        CENTER.0 + tx + cos_t * local.0 - sin_t * local.1,
+        CENTER.1 + sin_t * local.0 + cos_t * local.1,
     )
+}
+
+fn to_pixel(bounds: Bounds<Pixels>, unit: (f32, f32), scale: f32) -> (f32, f32) {
+    (
+        bounds.origin.x.as_f32() + unit.0 * scale,
+        bounds.origin.y.as_f32() + unit.1 * scale,
+    )
+}
+
+fn to_pixels(bounds: Bounds<Pixels>, points: &[(f32, f32)], scale: f32) -> Vec<(f32, f32)> {
+    points
+        .iter()
+        .map(|&unit| to_pixel(bounds, unit, scale))
+        .collect()
 }
 
 fn paint_circle(window: &mut Window, center: (f32, f32), radius: f32, color: Rgba) {
@@ -498,6 +582,36 @@ fn paint_circle(window: &mut Window, center: (f32, f32), radius: f32, color: Rgb
     }
 }
 
+fn paint_stroke(
+    window: &mut Window,
+    points: &[(f32, f32)],
+    width: f32,
+    color: Rgba,
+    closed: bool,
+    line_cap: LineCap,
+) {
+    if points.len() < 2 || width <= 0.0 || color.a <= 0.001 {
+        return;
+    }
+    let style = PathStyle::Stroke(StrokeOptions {
+        line_width: width,
+        line_cap,
+        line_join: LineJoin::Round,
+        miter_limit: 4.0,
+    });
+    let mut builder = PathBuilder::stroke(px(width)).with_style(style);
+    builder.move_to(point(px(points[0].0), px(points[0].1)));
+    for &(x, y) in &points[1..] {
+        builder.line_to(point(px(x), px(y)));
+    }
+    if closed {
+        builder.close();
+    }
+    if let Ok(path) = builder.build() {
+        window.paint_path(path, color);
+    }
+}
+
 fn blend(loading: f32, working: f32, is_working: bool, progress: f32) -> f32 {
     if is_working {
         lerp(loading, working, progress)
@@ -514,12 +628,85 @@ fn clamp01(value: f32) -> f32 {
     value.clamp(0.0, 1.0)
 }
 
+fn phase(elapsed: f32, period: f32, delay: f32) -> f32 {
+    ((elapsed + delay) / period).rem_euclid(1.0)
+}
+
+fn loading_bob(elapsed: f32, delay: f32) -> f32 {
+    let p = phase(elapsed, 1.5, delay);
+    let amount = if p < 0.5 {
+        css_ease_in_out(p * 2.0)
+    } else {
+        css_ease_in_out((1.0 - p) * 2.0)
+    };
+    lerp(1.45, -1.45, amount)
+}
+
+fn load_fade(elapsed: f32, delay: f32) -> f32 {
+    let p = phase(elapsed, 1.5, delay);
+    let slot = p * 4.0;
+    let index = (slot.floor() as i32).rem_euclid(4);
+    let local = css_ease_in_out(slot.fract());
+    if index % 2 == 0 {
+        lerp(0.54, 1.0, local)
+    } else {
+        lerp(1.0, 0.54, local)
+    }
+}
+
+fn core_pulse(elapsed: f32) -> f32 {
+    let p = phase(elapsed, 1.15, 0.0);
+    let amount = if p < 0.5 {
+        css_ease_in_out(p * 2.0)
+    } else {
+        css_ease_in_out((1.0 - p) * 2.0)
+    };
+    lerp(0.94, 1.06, amount)
+}
+
+fn orbit_angle(elapsed: f32, orbit: Orbit, reduce_motion: bool) -> f32 {
+    if reduce_motion {
+        orbit.base_angle()
+    } else {
+        orbit.base_angle() + orbit.sweep() * phase(elapsed, orbit.period(), 0.0)
+    }
+}
+
+fn depth_frame(elapsed: f32, orbit: Orbit) -> (f32, f32) {
+    let stops = match orbit {
+        Orbit::A => &DEPTH_A,
+        Orbit::B => &DEPTH_B,
+    };
+    let p = phase(elapsed, orbit.period(), 0.0);
+    for pair in stops.windows(2) {
+        let (from, to) = (&pair[0], &pair[1]);
+        if p <= to.0 {
+            let t = if to.0 > from.0 {
+                (p - from.0) / (to.0 - from.0)
+            } else {
+                0.0
+            };
+            return (lerp(from.1, to.1, t), lerp(from.2, to.2, t));
+        }
+    }
+    let last = stops[stops.len() - 1];
+    (last.1, last.2)
+}
+
 fn css_morph(x: f32) -> f32 {
     cubic_bezier(0.22, 1.22, 0.36, 1.0, x)
 }
 
 fn css_ease(x: f32) -> f32 {
     cubic_bezier(0.25, 0.1, 0.25, 1.0, x)
+}
+
+fn css_ease_out(x: f32) -> f32 {
+    cubic_bezier(0.0, 0.0, 0.58, 1.0, x)
+}
+
+fn css_ease_in_out(x: f32) -> f32 {
+    cubic_bezier(0.42, 0.0, 0.58, 1.0, x)
 }
 
 fn cubic_bezier(x1: f32, y1: f32, x2: f32, y2: f32, x: f32) -> f32 {

@@ -84,7 +84,7 @@ pub(crate) fn flow_icon(name: &str, color: Rgba) -> AnyElement {
         .into_any_element()
 }
 
-/// 18px 的 Möbius 指示器槽位。
+/// 18px 的 Orbital Capture 指示器槽位。
 pub(crate) fn spinner_slot(color: Rgba, state: SpinnerState, key: &str) -> AnyElement {
     div()
         .flex()

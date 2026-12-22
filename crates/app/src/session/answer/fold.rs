@@ -50,6 +50,7 @@ fn leading_slot(group: SharedString, icon: AnyElement, open: bool, color: Rgba) 
         .justify_center()
         .child(
             div()
+                .id(SharedString::from(format!("{group}:icon")))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -58,6 +59,7 @@ fn leading_slot(group: SharedString, icon: AnyElement, open: bool, color: Rgba) 
         )
         .child(
             div()
+                .id(SharedString::from(format!("{group}:chevron")))
                 .absolute()
                 .top(px(0.))
                 .left(px(0.))
@@ -75,7 +77,7 @@ fn leading_slot(group: SharedString, icon: AnyElement, open: bool, color: Rgba) 
 pub(crate) fn disclosure_row(ctx: &Ctx, d: Disclosure) -> Div {
     let colors = ctx.theme.colors;
     let toggle = d.on_toggle.clone();
-    let group = SharedString::from("answer-disclosure-row");
+    let group = SharedString::from(format!("disclosure-row:{}", d.id));
     let leading = leading_slot(
         group.clone(),
         d.leading,
@@ -486,7 +488,7 @@ fn group_seat(
         labels::process_title(group)
     };
     let toggle = ctx.toggle_group(&group.key, !open);
-    let heading_group = SharedString::from("answer-group-heading");
+    let heading_group = SharedString::from(format!("group-heading:{}", group.key));
     let heading = div()
         .id(SharedString::from(format!("group-heading:{}", group.key)))
         .group(heading_group.clone())
