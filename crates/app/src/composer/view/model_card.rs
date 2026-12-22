@@ -4,9 +4,10 @@
 //! 输入区模型选择卡片：推理强度主页与模型列表页。
 //!
 //! 对应 Electron `ComposerModelControl`、`model-card.css` 与 `overlay.css`：
-//! 卡片宽 264px、圆角 12px，浮层材质复用 `ui::widgets::composer_overlay`；
-//! 主页含变体标签、当前模型行与滑块，列表页含返回按钮、搜索框与按供应商
-//! 分组的模型行。视图只接收借用数据与回调，状态与滚动句柄由调用方保存。
+//! 卡片宽 264px、圆角 12px，各尺寸按默认界面字号设计并随界面字号等比缩放，
+//! 浮层材质复用 `ui::widgets::composer_overlay`；主页含变体标签、当前模型行
+//! 与滑块，列表页含返回按钮、搜索框与按供应商分组的模型行。视图只接收借用
+//! 数据与回调，状态与滚动句柄由调用方保存。
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -90,8 +91,9 @@ pub struct ModelCardHandlers {
 /// 的较小者；列表页按内容自适应高度，超过上限时在内部滚动。
 const MAX_HEIGHT: f32 = 400.;
 const VIEWPORT_RESERVED: f32 = 180.;
-/// 面板宽度，对齐 Electron `model-card.css`。
+/// 面板宽度与圆角，对齐 Electron `model-card.css`。
 const PANEL_WIDTH: f32 = 264.;
+const PANEL_RADIUS: f32 = 12.;
 /// 列表页各区块高度，用于计算内容自适应高度。
 const HEADER_HEIGHT: f32 = 32.;
 const SEARCH_HEIGHT: f32 = 28.;
@@ -117,18 +119,21 @@ pub fn render(
     input_view: Entity<Screen>,
     handlers: ModelCardHandlers,
 ) -> AnyElement {
-    let max_height = (window.viewport_size().height.as_f32() - VIEWPORT_RESERVED)
-        .clamp(0., MAX_HEIGHT);
+    let typography = &theme.typography;
+    let max_height = (window.viewport_size().height.as_f32()
+        - typography.ui_px(VIEWPORT_RESERVED))
+    .clamp(0., typography.ui_px(MAX_HEIGHT));
     let panel = widgets::composer_overlay(theme, "composer-model-card")
         .flex()
         .flex_col()
-        .w(px(PANEL_WIDTH))
+        .w(px(typography.ui_px(PANEL_WIDTH)))
+        .rounded(px(typography.ui_px(PANEL_RADIUS)))
         .overflow_hidden()
         .max_h(px(max_height));
     let panel = match content {
         ModelCardContent::Main(view) => panel.child(main_page(theme, &view, &handlers)),
         ModelCardContent::Models(view) => {
-            let height = models_height(&view).min(max_height);
+            let height = models_height(theme, &view).min(max_height);
             panel.h(px(height)).child(models_page(
                 theme,
                 &view,
@@ -140,6 +145,7 @@ pub fn render(
         }
     };
     let on_out = handlers.on_out.clone();
+    let rise = typography.ui_px(POPUP_RISE);
 
     panel
         .on_mouse_down_out(move |event, window, cx| on_out(event, window, cx))
@@ -147,18 +153,18 @@ pub fn render(
             ("composer-model-card", serial),
             Animation::new(Duration::from_millis(POPUP_DURATION_MS))
                 .with_easing(popup_easing),
-            |el, progress| {
+            move |el, progress| {
                 let progress = progress.clamp(0., 1.);
                 el.opacity(progress)
-                    .mt(px(POPUP_RISE * (1. - progress)))
+                    .mt(px(rise * (1. - progress)))
             },
         )
         .into_any_element()
 }
 
-/// 列表页内容高度：头部、搜索区与各分组按固定行高累加，与 Electron
-/// 通过 ResizeObserver 得到的自适应高度一致。
-fn models_height(view: &ModelListView<'_>) -> f32 {
+/// 列表页内容高度：头部、搜索区与各分组按默认字号下的固定行高累加，
+/// 再随界面字号缩放，与 Electron 通过 ResizeObserver 得到的自适应高度一致。
+fn models_height(theme: &Theme, view: &ModelListView<'_>) -> f32 {
     let mut list = LIST_PADDING_BOTTOM;
     if view.groups.is_empty() {
         list += EMPTY_HEIGHT;
@@ -173,7 +179,9 @@ fn models_height(view: &ModelListView<'_>) -> f32 {
             list += group.rows.len() as f32;
         }
     }
-    HEADER_HEIGHT + SEARCH_PADDING_Y + SEARCH_HEIGHT + list
+    theme
+        .typography
+        .ui_px(HEADER_HEIGHT + SEARCH_PADDING_Y + SEARCH_HEIGHT + list)
 }
 
 /// CSS `cubic-bezier(0.22, 1, 0.36, 1)`：起步快、收尾平滑的弹出曲线。
@@ -203,6 +211,7 @@ fn cubic_bezier(u: f32, p1: f32, p2: f32) -> f32 {
 
 fn main_page(theme: &Theme, view: &ModelMainView<'_>, handlers: &ModelCardHandlers) -> Div {
     let colors = theme.colors;
+    let scaled = |value: f32| px(theme.typography.ui_px(value));
     let mut line = div()
         .min_w(px(0.))
         .flex_1()
@@ -224,7 +233,7 @@ fn main_page(theme: &Theme, view: &ModelMainView<'_>, handlers: &ModelCardHandle
             .child(
                 div()
                     .flex_shrink_0()
-                    .mx(px(6.))
+                    .mx(scaled(6.))
                     .text_color(colors.icon_faint)
                     .child("/"),
             );
@@ -243,24 +252,26 @@ fn main_page(theme: &Theme, view: &ModelMainView<'_>, handlers: &ModelCardHandle
     let current_row = div()
         .id("composer-model-current-row")
         .w_full()
-        .h(px(28.))
-        .px(px(6.))
+        .h(scaled(28.))
+        .px(scaled(6.))
         .flex()
         .items_center()
-        .gap(px(8.))
-        .rounded(px(8.))
+        .gap(scaled(8.))
+        .rounded(scaled(8.))
         .cursor_pointer()
         .text_size(ui_rem(13.))
         .line_height(ui_rem(20.))
         .hover(|style| style.bg(colors.overlay_hover))
         .on_click(move |event, window, cx| on_open(event, window, cx))
         // 左侧留出与右侧箭头等宽的占位，让模型名在整行居中。
-        .child(div().w(px(14.)).flex_shrink_0())
+        .child(div().w(scaled(14.)).flex_shrink_0())
         .child(line)
         .child(
             div()
                 .flex_shrink_0()
-                .child(Icon::NewChevronRight.view(16., colors.text_muted)),
+                .child(
+                    Icon::NewChevronRight.view(theme.typography.ui_px(16.), colors.text_muted),
+                ),
         );
 
     let variant = &view.variant;
@@ -278,8 +289,8 @@ fn main_page(theme: &Theme, view: &ModelMainView<'_>, handlers: &ModelCardHandle
         .w_full()
         .flex()
         .flex_col()
-        .gap(px(12.))
-        .p(px(12.))
+        .gap(scaled(12.))
+        .p(scaled(12.))
         .child(
             div()
                 .w_full()
@@ -321,28 +332,32 @@ fn models_page(
 
 fn list_header(theme: &Theme, has_variants: bool, handlers: &ModelCardHandlers) -> Div {
     let colors = theme.colors;
+    let scaled = |value: f32| px(theme.typography.ui_px(value));
     let mut header = div()
-        .h(px(32.))
+        .h(scaled(32.))
         .flex_shrink_0()
         .flex()
         .items_center()
-        .gap(px(4.))
-        .px(px(6.));
+        .gap(scaled(4.))
+        .px(scaled(6.));
     if has_variants {
         let on_back = handlers.on_back.clone();
         header = header.child(
             div()
                 .id("composer-model-back")
-                .size(px(24.))
+                .size(scaled(24.))
                 .flex_shrink_0()
-                .rounded(px(8.))
+                .rounded(scaled(8.))
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
                 .hover(|style| style.bg(colors.overlay_hover))
                 .on_click(move |event, window, cx| on_back(event, window, cx))
-                .child(Icon::NewOutlineArrowLeft.view(16., colors.text_muted)),
+                .child(
+                    Icon::NewOutlineArrowLeft
+                        .view(theme.typography.ui_px(16.), colors.text_muted),
+                ),
         );
     }
     header.child(
@@ -367,6 +382,7 @@ fn search_field(
     handlers: &ModelCardHandlers,
 ) -> Div {
     let colors = theme.colors;
+    let scaled = |value: f32| px(theme.typography.ui_px(value));
     let empty = query.is_empty();
     let text = if empty { "搜索模型" } else { query };
     let focus_for_click = search_focus.clone();
@@ -388,13 +404,13 @@ fn search_field(
     let mut field = div()
         .id("composer-model-search")
         .relative()
-        .h(px(SEARCH_HEIGHT))
+        .h(scaled(SEARCH_HEIGHT))
         .w_full()
         .flex()
         .items_center()
-        .gap(px(8.))
-        .px(px(8.))
-        .rounded(px(12.))
+        .gap(scaled(8.))
+        .px(scaled(8.))
+        .rounded(scaled(12.))
         .bg(colors.main_bg)
         .shadow(theme.input_shadow())
         .text_size(ui_rem(14.))
@@ -424,16 +440,16 @@ fn search_field(
         field = field.child(
             div()
                 .id("composer-model-search-clear")
-                .size(px(20.))
+                .size(scaled(20.))
                 .flex_shrink_0()
-                .rounded(px(8.))
+                .rounded(scaled(8.))
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
                 .hover(|style| style.bg(colors.overlay_hover))
                 .on_click(move |event, window, cx| on_clear(event, window, cx))
-                .child(Icon::XmarkSmall.view(16., colors.text_muted)),
+                .child(Icon::XmarkSmall.view(theme.typography.ui_px(16.), colors.text_muted)),
         );
     }
     field = field.child(input_layer);
@@ -441,9 +457,9 @@ fn search_field(
     div()
         .w_full()
         .flex_shrink_0()
-        .pt(px(4.))
-        .px(px(8.))
-        .pb(px(8.))
+        .pt(scaled(4.))
+        .px(scaled(8.))
+        .pb(scaled(8.))
         .child(field)
 }
 
@@ -453,23 +469,24 @@ fn model_list(
     scroll: &ScrollHandle,
     handlers: &ModelCardHandlers,
 ) -> Stateful<Div> {
+    let scaled = |value: f32| px(theme.typography.ui_px(value));
     let mut list = div()
         .id("composer-model-scroll")
         .flex()
         .flex_col()
         .flex_1()
         .min_h(px(0.))
-        .gap(px(GROUP_GAP))
+        .gap(scaled(GROUP_GAP))
         .overflow_y_scroll()
         .scrollbar_width(px(0.))
         .track_scroll(scroll)
-        .px(px(8.))
-        .pb(px(LIST_PADDING_BOTTOM));
+        .px(scaled(8.))
+        .pb(scaled(LIST_PADDING_BOTTOM));
     if view.groups.is_empty() {
         list = list.child(
             div()
                 .w_full()
-                .py(px(20.))
+                .py(scaled(20.))
                 .text_center()
                 .text_size(ui_rem(13.))
                 .line_height(ui_rem(20.))
@@ -482,7 +499,7 @@ fn model_list(
                 .w_full()
                 .flex()
                 .flex_col()
-                .gap(px(1.))
+                .gap(scaled(1.))
                 .child(group_header(theme, group));
             for row in &group.rows {
                 section = section.child(model_row(theme, row, handlers));
@@ -495,13 +512,14 @@ fn model_list(
 
 fn group_header(theme: &Theme, group: &ModelGroupView<'_>) -> Div {
     let colors = theme.colors;
+    let scaled = |value: f32| px(theme.typography.ui_px(value));
     div()
         .w_full()
-        .min_h(px(GROUP_HEADER_HEIGHT))
-        .px(px(8.))
+        .min_h(scaled(GROUP_HEADER_HEIGHT))
+        .px(scaled(8.))
         .flex()
         .items_center()
-        .gap(px(6.))
+        .gap(scaled(6.))
         .child(
             div()
                 .min_w(px(0.))
@@ -526,32 +544,35 @@ fn group_header(theme: &Theme, group: &ModelGroupView<'_>) -> Div {
 
 fn model_row(theme: &Theme, row: &ModelRowView<'_>, handlers: &ModelCardHandlers) -> Stateful<Div> {
     let colors = theme.colors;
+    let scaled = |value: f32| px(theme.typography.ui_px(value));
     let option_index = row.option_index;
     let on_select = handlers.on_select.clone();
     let highlighted = row.selected || row.active;
     div()
         .id(("composer-model-row", option_index))
         .w_full()
-        .min_h(px(ROW_HEIGHT))
-        .px(px(8.))
-        .py(px(4.))
+        .min_h(scaled(ROW_HEIGHT))
+        .px(scaled(8.))
+        .py(scaled(4.))
         .flex()
         .items_center()
-        .gap(px(8.))
-        .rounded(px(8.))
+        .gap(scaled(8.))
+        .rounded(scaled(8.))
         .cursor_pointer()
         .when(highlighted, |el| el.bg(colors.overlay_hover))
         .hover(|style| style.bg(colors.overlay_hover))
         .on_click(move |event, window, cx| on_select(option_index, event, window, cx))
         .child(
             div()
-                .w(px(16.))
+                .w(scaled(16.))
                 .flex_shrink_0()
                 .flex()
                 .items_center()
                 .justify_center()
                 .when(row.selected, |el| {
-                    el.child(Icon::NewCheck.view(16., colors.icon_primary))
+                    el.child(
+                        Icon::NewCheck.view(theme.typography.ui_px(16.), colors.icon_primary),
+                    )
                 }),
         )
         .child(

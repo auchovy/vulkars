@@ -15,7 +15,7 @@ use super::state::{SliderDrag, SliderEvent};
 use crate::widgets::blur_on_press;
 
 /// 滑块交互区高度、轨道左右留白、轨道高度与圆形手柄直径，对齐 Electron
-/// `variant-slider.tsx`。
+/// `variant-slider.tsx`，按默认界面字号设计并随界面字号缩放。
 const SLIDER_HEIGHT: f32 = 24.;
 const SLIDER_PADDING_X: f32 = 9.;
 const SLIDER_RAIL_HEIGHT: f32 = 6.;
@@ -23,8 +23,8 @@ const SLIDER_THUMB: f32 = 18.;
 
 /// 离散滑块：细轨道上按档位比例定位填充与圆形手柄，点击或拖动松手后提交最近的档位。
 ///
-/// 轨道底色 `active_bg`（layer-03）、填充 `system_accent`、手柄白色并带描边投影，
-/// 交互区高 24px、左右各留 9px 容纳手柄，轨道高 6px、手柄直径 18px。
+/// 轨道底色 `active_bg`（layer-03）、填充 `system_accent`、手柄白色并带描边投影；
+/// 默认字号下交互区高 24px、左右各留 9px 容纳手柄，轨道高 6px、手柄直径 18px。
 /// `drag` 由调用方保存，用于在拖动过程中保留指针比例；交互事件通过
 /// `on_event` 回传。
 pub fn slider(
@@ -52,6 +52,10 @@ pub fn slider(
     } else {
         CursorStyle::PointingHand
     };
+    let height = theme.typography.ui_px(SLIDER_HEIGHT);
+    let padding_x = theme.typography.ui_px(SLIDER_PADDING_X);
+    let rail_height = theme.typography.ui_px(SLIDER_RAIL_HEIGHT);
+    let thumb_size = theme.typography.ui_px(SLIDER_THUMB);
     let track: Rc<Cell<Option<(f32, f32)>>> = Rc::new(Cell::new(None));
     let press_index: Rc<Cell<Option<usize>>> = Rc::new(Cell::new(None));
 
@@ -162,28 +166,28 @@ pub fn slider(
         .bg(colors.system_accent);
     let thumb = div()
         .absolute()
-        .top(px((SLIDER_RAIL_HEIGHT - SLIDER_THUMB) / 2.))
+        .top(px((rail_height - thumb_size) / 2.))
         .left(relative(active_ratio))
-        .ml(px(-SLIDER_THUMB / 2.))
-        .size(px(SLIDER_THUMB))
+        .ml(px(-thumb_size / 2.))
+        .size(px(thumb_size))
         .rounded(px(999.))
         .bg(colors.on_accent)
         .shadow(theme.slider_thumb_shadow());
 
     div()
         .id(id)
-        .h(px(SLIDER_HEIGHT))
+        .h(px(height))
         .w_full()
         .flex()
         .items_center()
-        .px(px(SLIDER_PADDING_X))
+        .px(px(padding_x))
         .cursor(cursor)
         .on_mouse_down(MouseButton::Left, on_mouse_down)
         .on_click(on_click)
         .child(
             div()
                 .relative()
-                .h(px(SLIDER_RAIL_HEIGHT))
+                .h(px(rail_height))
                 .w_full()
                 .rounded(px(999.))
                 .bg(colors.active_bg)
