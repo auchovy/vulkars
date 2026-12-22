@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-//! 设置弹窗外壳：全窗遮罩、居中面板与左侧导航。
+//! 设置弹窗外壳：全窗遮罩、居中面板、顶部标题栏与左侧导航。
 
 use gpui::{AnyElement, App, ClickEvent, FontWeight, KeyDownEvent, Window, div, prelude::*, px};
 
 use theme::Theme;
+use ui::icons::Icon;
 use ui::widgets;
 
 use super::search::SearchField;
@@ -18,61 +19,69 @@ pub fn render(
     search: &SearchField<'_>,
     content: AnyElement,
     on_select: impl Fn(Section, &mut Window, &mut App) + Clone + 'static,
-    on_search_key: impl Fn(&KeyDownEvent, &mut Window, &mut App) + 'static,
+    on_search_key: impl Fn(&KeyDownEvent, &mut Window, &mut App) -> bool + 'static,
     on_close: impl Fn(&ClickEvent, &mut Window, &mut App) + Clone + 'static,
 ) -> AnyElement {
-    let page_header = div().w_full().flex().justify_center().child(
-        div()
-            .w_full()
-            .max_w(theme.layout.conversation_max_width)
-            .px(px(32.))
-            .pt(px(32.))
-            .flex()
-            .flex_col()
-            .gap(px(6.))
-            .child(
-                div()
-                    .text_size(px(24.))
-                    .line_height(px(32.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme.colors.text_base)
-                    .child(active.label()),
-            )
-            .child(
-                div()
-                    .text_size(px(13.))
-                    .line_height(px(20.))
-                    .text_color(theme.colors.text_secondary)
-                    .child(active.description()),
-            ),
-    );
+    let header = div()
+        .flex_shrink_0()
+        .h(px(48.))
+        .px(px(20.))
+        .flex()
+        .items_center()
+        .justify_between()
+        .child(
+            div()
+                .text_size(px(13.))
+                .line_height(px(20.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme.colors.text_base)
+                .child("设置"),
+        )
+        .child(
+            div()
+                .id("settings-close")
+                .size(px(28.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(theme.layout.menu_item_radius)
+                .cursor_pointer()
+                .hover(|style| style.bg(theme.colors.hover_bg))
+                .on_click(on_close.clone())
+                .child(Icon::XmarkSmall.view(14., theme.colors.text_secondary)),
+        );
 
     let panel = widgets::dialog(theme, "settings-dialog")
         .w_full()
-        .max_w(px(980.))
+        .max_w(px(800.))
         .h_full()
-        .max_h(px(640.))
-        .flex_row()
+        .max_h(px(780.))
+        .flex_col()
         .rounded(theme.layout.radius_dialog)
         .bg(theme.colors.main_bg)
-        .child(sidebar::render(
-            theme,
-            active,
-            search,
-            on_select,
-            on_search_key,
-            on_close.clone(),
-        ))
+        .child(header)
         .child(
             div()
                 .flex_1()
-                .min_w(px(0.))
                 .min_h(px(0.))
-                .h_full()
                 .flex()
-                .flex_col()
-                .child(page_header)
-                .child(content),
+                .child(sidebar::render(
+                    theme,
+                    active,
+                    search,
+                    on_select,
+                    on_search_key,
+                ))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .min_h(px(0.))
+                        .h_full()
+                        .flex()
+                        .flex_col()
+                        .child(content),
+                ),
         );
 
     widgets::overlay(theme, "settings-dialog-backdrop")

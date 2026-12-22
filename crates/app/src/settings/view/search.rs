@@ -4,12 +4,14 @@
 //! 设置弹窗的搜索框、搜索结果列表与内容滚动区。
 
 use gpui::{
-    AnyElement, App, ClickEvent, Div, FocusHandle, FontWeight, KeyDownEvent, SharedString,
+    AnyElement, App, ClickEvent, Div, Entity, FocusHandle, FontWeight, KeyDownEvent, SharedString,
     Stateful, Window, div, prelude::*, px, relative,
 };
 
 use theme::Theme;
-use ui::icons::Icon;
+use ui::widgets::{TextInputState, TextInputView, search_text_input};
+
+use crate::settings::Screen;
 
 /// 搜索框的只读视图。
 pub struct SearchField<'a> {
@@ -17,47 +19,30 @@ pub struct SearchField<'a> {
     pub query: &'a str,
     pub placeholder: &'a str,
     pub focus: &'a FocusHandle,
+    pub state: &'a TextInputState,
+    pub entity: Entity<Screen>,
 }
 
 /// 渲染搜索输入框；点击时聚焦，按键交给调用方处理。
 pub fn render_search_field(
     theme: &Theme,
     view: &SearchField<'_>,
-    on_key: impl Fn(&KeyDownEvent, &mut Window, &mut App) + 'static,
+    on_key: impl Fn(&KeyDownEvent, &mut Window, &mut App) -> bool + 'static,
 ) -> Stateful<Div> {
-    let focus_for_click = view.focus.clone();
-    let text = if view.query.is_empty() {
-        view.placeholder.to_owned()
-    } else {
-        view.query.to_owned()
-    };
-
-    div()
-        .id(view.id)
-        .h(px(34.))
-        .w_full()
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .px(px(10.))
-        .rounded(theme.layout.menu_item_radius)
-        .border_1()
-        .border_color(theme.colors.hairline)
-        .bg(theme.colors.raised_bg)
-        .text_size(px(13.))
-        .line_height(px(20.))
-        .text_color(if view.query.is_empty() {
-            theme.colors.text_muted
-        } else {
-            theme.colors.text_base
-        })
-        .track_focus(view.focus)
-        .on_key_down(on_key)
-        .on_click(move |_, window, cx| {
-            window.focus(&focus_for_click, cx);
-        })
-        .child(Icon::NewMagnifyingGlass.view(14., theme.colors.text_muted))
-        .child(text)
+    search_text_input(
+        theme,
+        &TextInputView {
+            id: view.id,
+            value: view.query,
+            placeholder: view.placeholder,
+            focus: view.focus,
+            masked: false,
+            invalid: false,
+            state: view.state,
+        },
+        view.entity.clone(),
+        on_key,
+    )
 }
 
 /// 搜索结果行的只读视图。
@@ -133,36 +118,34 @@ pub fn render_group_label(theme: &Theme, label: &str) -> Div {
         .child(label.to_owned())
 }
 
-/// 居中宽列：左右留白、顶部对齐，作为滚动区的唯一子节点。
-fn centered_column(theme: &Theme) -> Div {
-    div().w_full().flex().justify_center().child(
-        div()
-            .w_full()
-            .max_w(theme.layout.conversation_max_width)
-            .px(px(32.))
-            .pt(px(24.))
-            .pb(px(32.)),
-    )
+/// 滚动区内的内容列：占满可用宽度，保留左右与上下留白。
+fn content_column(content: impl IntoElement) -> Div {
+    div()
+        .w_full()
+        .px(px(24.))
+        .pt(px(8.))
+        .pb(px(24.))
+        .child(content)
 }
 
 /// 搜索结果滚动区域。
-pub fn render_results_scroll(theme: &Theme, children: Vec<AnyElement>) -> Stateful<Div> {
+pub fn render_results_scroll(children: Vec<AnyElement>) -> Stateful<Div> {
     div()
         .id("settings-search-results")
         .flex_1()
         .min_h(px(0.))
         .overflow_y_scroll()
-        .child(
-            centered_column(theme).child(div().flex().flex_col().gap(px(12.)).children(children)),
-        )
+        .child(content_column(
+            div().flex().flex_col().gap(px(12.)).children(children),
+        ))
 }
 
 /// 分页内容滚动区域。
-pub fn render_content_scroll(theme: &Theme, content: impl IntoElement) -> Stateful<Div> {
+pub fn render_content_scroll(content: impl IntoElement) -> Stateful<Div> {
     div()
         .id("settings-page-scroll")
         .flex_1()
         .min_h(px(0.))
         .overflow_y_scroll()
-        .child(centered_column(theme).child(content))
+        .child(content_column(content))
 }

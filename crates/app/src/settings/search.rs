@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-//! 设置搜索索引与排序：仅覆盖提供商与模型两个分页。
+//! 设置搜索索引与排序：仅覆盖通用与提供商两个分页。
 
 use crate::navigation::SettingsPage;
 
@@ -48,21 +48,49 @@ impl SettingsSearchItem {
 pub fn settings_search_index() -> Vec<SettingsSearchItem> {
     let pages = [
         (
+            "page|general",
+            "通用",
+            "general 设置 外观 界面 字体 字号 工作步骤",
+            "管理外观、字体、正文与工作步骤展示等常规偏好。",
+            SettingsPage::General,
+        ),
+        (
             "page|providers",
             "提供商",
             "provider api key 自定义 端点 供应商",
             "管理模型服务、API 密钥与自定义端点。",
             SettingsPage::Providers,
         ),
-        (
-            "page|models",
-            "模型",
-            "model 默认 可见性",
-            "配置默认模型与模型可见性。",
-            SettingsPage::Models,
-        ),
     ];
     let entries = [
+        (
+            "general|appearance",
+            "外观",
+            "theme color scheme 主题 浅色 深色 跟随系统",
+            "选择浅色、深色，或跟随系统外观。",
+            SettingsPage::General,
+        ),
+        (
+            "general|font",
+            "界面字体",
+            "font 字体 字体族",
+            "选择整个界面使用的字体。",
+            SettingsPage::General,
+        ),
+        (
+            "general|font-size",
+            "正文字号",
+            "font size 字号 文字大小",
+            "调整对话正文的文字大小。",
+            SettingsPage::General,
+        ),
+        (
+            "general|transcript-view",
+            "工作步骤展示",
+            "工作详情 步骤 展示 transcript 精简 标准 详细 完整",
+            "选择每轮工作展开前显示的步骤内容量。",
+            SettingsPage::General,
+        ),
         (
             "providers|custom",
             "添加自定义提供商",
@@ -83,20 +111,6 @@ pub fn settings_search_index() -> Vec<SettingsSearchItem> {
             "popular connect 连接",
             "连接常用的模型提供商。",
             SettingsPage::Providers,
-        ),
-        (
-            "models|default",
-            "当前模型",
-            "default model 默认",
-            "在会话中默认使用的模型。",
-            SettingsPage::Models,
-        ),
-        (
-            "models|visibility",
-            "模型可见性",
-            "visible enable disable 启用 禁用",
-            "启用或禁用模型中显示的全部模型。",
-            SettingsPage::Models,
         ),
     ];
 

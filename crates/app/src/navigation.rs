@@ -12,8 +12,8 @@ use gpui::Context;
 /// 设置页的分区，对应 `packages/app/src/settings/route.ts`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsPage {
+    General,
     Providers,
-    Models,
 }
 
 /// 应用级路由。字段命名与 Electron 的 URL 路由保持可逆映射。

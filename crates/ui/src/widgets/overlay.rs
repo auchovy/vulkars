@@ -11,6 +11,7 @@ use theme::Theme;
 /// （例如会话页的选区层）都不会收到事件。点击遮罩空白处由调用方
 /// 挂在返回的遮罩上的 `on_click` 处理。
 pub fn overlay(theme: &Theme, id: impl Into<ElementId>) -> Stateful<Div> {
+    let id = id.into();
     div()
         .id(id)
         .absolute()

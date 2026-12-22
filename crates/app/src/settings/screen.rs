@@ -1,33 +1,41 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-//! 设置屏幕：提供商与模型两个分页的状态与命令分发。
+//! 设置屏幕：通用与提供商两个分页的状态与命令分发。
 //!
 //! 视觉外壳、导航、搜索与分页容器位于 [`crate::settings::view`]；设置页以弹窗叠加在
 //! 根视图上，由 `root.rs` 负责开合与关闭后的路由恢复。
 
+use std::collections::HashMap;
+use std::ops::Range;
+
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, Render,
-    Stateful, Subscription, Window, div, prelude::*, px,
+    AnyElement, App, Bounds, ClickEvent, Context, Entity, EntityInputHandler, FocusHandle,
+    IntoElement, KeyDownEvent, Pixels, Render, Stateful, Subscription, UTF16Selection, Window, div,
+    prelude::*, px,
 };
 use protocol::config::{ConfigEntry, ConfigPatch, ProviderPatch};
 use protocol::credential::{CredentialCreateInput, CredentialEntry};
 use protocol::id::CredentialId;
 use protocol::integration::IntegrationInfo;
-use protocol::model::{ModelInfo, ModelSelection, ProviderInfo};
+use protocol::model::{ModelInfo, ProviderInfo};
 use protocol::provider::ProviderModelsInput;
 use theme::Theme;
+use ui::widgets::{
+    TextInputKey, TextInputState, char_range_to_utf16, handle_text_input_key, utf16_to_char,
+    utf16_to_char_range,
+};
 
 use crate::navigation::{Navigation, Route, SettingsPage};
 use crate::settings::view::sidebar::Section as UiSection;
 
 use super::model::{MemorySettings, Settings};
 use super::pages;
-use super::pages::providers::state::ProvidersPage;
+use super::pages::providers::state::{AccountField, EditorField, ProvidersPage};
 use super::search::{
     SettingsSearchCategory, SettingsSearchItem, group_results, rank, settings_search_index,
 };
-use super::storage::{self, ModelState};
+use super::storage;
 use super::{from_ui_section, to_ui_section};
 
 /// 设置页发往后端的操作；由根视图取走后经 `runtime::backend` 发送。
@@ -85,27 +93,37 @@ pub struct Screen {
     memory: MemorySettings,
     query: String,
     search_focus: FocusHandle,
+    font_focus: FocusHandle,
     close_requested: bool,
     models: Vec<ModelInfo>,
-    default_model: Option<ModelInfo>,
     providers: Vec<ProviderInfo>,
     credentials: Vec<CredentialEntry>,
     integrations: Vec<IntegrationInfo>,
     config_entries: Vec<ConfigEntry>,
-    model_state: ModelState,
     commands: Vec<SettingsCommand>,
     error: Option<String>,
     providers_page: ProvidersPage,
     credentials_loaded: bool,
     focus_subscriptions: Vec<Subscription>,
+    input_states: HashMap<InputField, TextInputState>,
+}
+
+/// 设置页中可接收系统输入法文本的聚焦字段。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum InputField {
+    Search,
+    InterfaceFont,
+    Editor(EditorField),
+    Account(AccountField),
+    AccountRename,
 }
 
 impl Screen {
     /// 按当前路由创建屏幕，并在路由变化时同步分页。
     pub fn new(cx: &mut Context<Self>, navigation: Entity<Navigation>) -> Self {
         let page = match navigation.read(cx).route() {
-            Route::Settings { page } => page.unwrap_or(SettingsPage::Providers),
-            _ => SettingsPage::Providers,
+            Route::Settings { page } => page.unwrap_or(SettingsPage::General),
+            _ => SettingsPage::General,
         };
 
         let screen = Self {
@@ -115,19 +133,19 @@ impl Screen {
             memory: MemorySettings::default(),
             query: String::new(),
             search_focus: cx.focus_handle(),
+            font_focus: cx.focus_handle(),
             close_requested: false,
             models: Vec::new(),
-            default_model: None,
             providers: Vec::new(),
             credentials: Vec::new(),
             integrations: Vec::new(),
             config_entries: Vec::new(),
-            model_state: storage::load_model_state(),
             commands: Vec::new(),
             error: None,
             providers_page: ProvidersPage::new(cx),
             credentials_loaded: false,
             focus_subscriptions: Vec::new(),
+            input_states: HashMap::new(),
         };
 
         cx.observe(&screen.navigation, |this, navigation, cx| {
@@ -161,15 +179,29 @@ impl Screen {
         cx.notify();
     }
 
-    /// 灌入服务端返回的模型目录与默认模型。
-    pub fn set_models(
-        &mut self,
-        models: Vec<ModelInfo>,
-        default: Option<ModelInfo>,
-        cx: &mut Context<Self>,
-    ) {
+    /// 修改本地设置并立即持久化；保存失败时记录错误供页面展示。
+    pub(crate) fn edit_settings(&mut self, apply: impl FnOnce(&mut Settings)) {
+        apply(&mut self.settings);
+        self.error = storage::save_settings(&self.settings).err();
+    }
+
+    /// 输入时把按键写回界面字体设置并保存。
+    pub(crate) fn font_field_key(&mut self, event: &KeyDownEvent, cx: &App) -> bool {
+        self.apply_input_key(InputField::InterfaceFont, event, cx) != TextInputKey::Ignored
+    }
+
+    /// 界面字体输入框的光标与选区状态。
+    pub(crate) fn font_input_state(&self) -> TextInputState {
+        self.state_for(InputField::InterfaceFont)
+    }
+
+    pub(crate) fn font_focus(&self) -> &FocusHandle {
+        &self.font_focus
+    }
+
+    /// 灌入服务端返回的模型目录。
+    pub fn set_models(&mut self, models: Vec<ModelInfo>, cx: &mut Context<Self>) {
         self.models = models;
-        self.default_model = default;
         cx.notify();
     }
 
@@ -266,10 +298,6 @@ impl Screen {
         &self.models
     }
 
-    pub(crate) fn default_model(&self) -> Option<&ModelInfo> {
-        self.default_model.as_ref()
-    }
-
     pub(crate) fn providers(&self) -> &[ProviderInfo] {
         &self.providers
     }
@@ -298,47 +326,12 @@ impl Screen {
         self.credentials_loaded
     }
 
-    pub(crate) fn is_model_visible(&self, provider_id: &str, model_id: &str) -> bool {
-        self.model_state.visible(provider_id, model_id)
-    }
-
-    pub(crate) fn toggle_model_visible(&mut self, provider_id: &str, model_id: &str) {
-        let visible = !self.model_state.visible(provider_id, model_id);
-        self.model_state.set_visible(provider_id, model_id, visible);
-        self.persist_model_state();
-    }
-
-    pub(crate) fn set_all_models_visible(&mut self, visible: bool) {
-        let keys: Vec<(String, String)> = self
-            .models
-            .iter()
-            .map(|model| (model.provider_id.to_string(), model.id.clone()))
-            .collect();
-        self.model_state.set_all_visible(&keys, visible);
-        self.persist_model_state();
-    }
-
-    /// 选择默认模型：写入配置文档，并确保它不再被模型可见性隐藏。
-    pub(crate) fn set_default_model(&mut self, provider_id: &str, model_id: &str) {
-        self.model_state.set_visible(provider_id, model_id, true);
-        self.persist_model_state();
-        self.commands
-            .push(SettingsCommand::UpdateConfig(ConfigPatch {
-                model: Some(Some(ModelSelection::new(provider_id, model_id))),
-                ..ConfigPatch::default()
-            }));
-    }
-
     /// 请求根视图打开供应商连接对话框。
     pub(crate) fn open_connect(&mut self, provider_id: &str, provider_name: &str) {
         self.commands.push(SettingsCommand::OpenConnect {
             provider_id: provider_id.to_owned(),
             provider_name: provider_name.to_owned(),
         });
-    }
-
-    fn persist_model_state(&mut self) {
-        self.error = storage::save_model_state(&self.model_state).err();
     }
 
     /// 切换到指定设置分页，并把路由同步为 `Route::Settings { page: Some(page) }`。
@@ -360,7 +353,7 @@ impl Screen {
         let Route::Settings { page } = route else {
             return;
         };
-        let next = page.unwrap_or(SettingsPage::Providers);
+        let next = page.unwrap_or(SettingsPage::General);
         if self.page != next {
             self.page = next;
             self.query.clear();
@@ -443,8 +436,8 @@ impl Screen {
         }
 
         let page_view = match self.page {
+            SettingsPage::General => pages::general::render(self, theme, cx),
             SettingsPage::Providers => pages::providers::render(self, theme, cx),
-            SettingsPage::Models => pages::models::render(self, theme, cx),
         };
         let page_view = match &self.error {
             Some(error) => div()
@@ -462,7 +455,7 @@ impl Screen {
             None => page_view,
         };
 
-        crate::settings::view::search::render_content_scroll(theme, page_view).into_any_element()
+        crate::settings::view::search::render_content_scroll(page_view).into_any_element()
     }
 
     fn search_results(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -495,7 +488,7 @@ impl Screen {
             }
         }
 
-        crate::settings::view::search::render_results_scroll(theme, children).into_any_element()
+        crate::settings::view::search::render_results_scroll(children).into_any_element()
     }
 }
 
@@ -505,17 +498,28 @@ impl Render for Screen {
         self.apply_focus_requests(window, cx);
         self.refresh_focus_listeners(window, cx);
         let section = to_ui_section(self.page);
+        let search_entity = cx.entity();
+        let search_weak = search_entity.downgrade();
+        let search_state = self.state_for(InputField::Search);
         let search = crate::settings::view::search::SearchField {
             id: "settings-search",
             query: &self.query,
             placeholder: "搜索设置",
             focus: &self.search_focus,
+            state: &search_state,
+            entity: search_entity,
         };
-        let on_search_key = cx.listener(|screen, event: &KeyDownEvent, _, cx| {
-            if crate::settings::view::input::apply_search_edit(&mut screen.query, event) {
-                cx.notify();
-            }
-        });
+        let on_search_key = move |event: &KeyDownEvent, _: &mut Window, cx: &mut App| {
+            search_weak
+                .update(cx, |screen, cx| {
+                    let handled = screen.search_input_key(event, cx) != TextInputKey::Ignored;
+                    if handled {
+                        cx.notify();
+                    }
+                    handled
+                })
+                .unwrap_or(false)
+        };
         let entity = cx.weak_entity();
         let on_select = move |section: UiSection, _window: &mut Window, cx: &mut App| {
             let page = from_ui_section(section);
@@ -548,10 +552,409 @@ impl Render for Screen {
             .is_some_and(|editor| editor.discard_confirm)
         {
             root = root.child(pages::providers::render_discard_dialog(self, &theme, cx));
+        } else if self.providers_page().picker_open {
+            root = root.child(pages::providers::render_picker(self, &theme, cx));
         } else if self.providers_page().editor.is_some() {
             root = root.child(pages::providers::render_editor(self, &theme, cx));
         }
         root
+    }
+}
+
+impl Screen {
+    fn focused_input(&self, window: &Window) -> Option<InputField> {
+        let focus = &self.providers_page.focus;
+        if self.search_focus.is_focused(window) {
+            Some(InputField::Search)
+        } else if self.font_focus.is_focused(window) {
+            Some(InputField::InterfaceFont)
+        } else if focus.name.is_focused(window) {
+            Some(InputField::Editor(EditorField::Name))
+        } else if focus.id.is_focused(window) {
+            Some(InputField::Editor(EditorField::Id))
+        } else if focus.base_url.is_focused(window) {
+            Some(InputField::Editor(EditorField::BaseUrl))
+        } else if focus.api_key.is_focused(window) {
+            Some(InputField::Editor(EditorField::ApiKey))
+        } else if focus.model_search.is_focused(window) {
+            Some(InputField::Editor(EditorField::ModelSearch))
+        } else if focus.manual_model.is_focused(window) {
+            Some(InputField::Editor(EditorField::ManualModel))
+        } else if focus.account_label.is_focused(window) {
+            Some(InputField::Account(AccountField::Label))
+        } else if focus.account_key.is_focused(window) {
+            Some(InputField::Account(AccountField::Key))
+        } else if focus.account_rename.is_focused(window) {
+            Some(InputField::AccountRename)
+        } else {
+            None
+        }
+    }
+
+    fn input_focus(&self, field: InputField) -> &FocusHandle {
+        let focus = &self.providers_page.focus;
+        match field {
+            InputField::Search => &self.search_focus,
+            InputField::InterfaceFont => &self.font_focus,
+            InputField::Editor(field) => match field {
+                EditorField::Name => &focus.name,
+                EditorField::Id => &focus.id,
+                EditorField::BaseUrl => &focus.base_url,
+                EditorField::ApiKey => &focus.api_key,
+                EditorField::ModelSearch => &focus.model_search,
+                EditorField::ManualModel => &focus.manual_model,
+            },
+            InputField::Account(field) => match field {
+                AccountField::Label => &focus.account_label,
+                AccountField::Key => &focus.account_key,
+            },
+            InputField::AccountRename => &focus.account_rename,
+        }
+    }
+
+    fn input_text(&self, field: InputField) -> Option<&str> {
+        match field {
+            InputField::Search => Some(self.query.as_str()),
+            InputField::InterfaceFont => Some(self.settings.appearance.sans.as_str()),
+            InputField::Editor(field) => {
+                let editor = self.providers_page.editor.as_ref()?;
+                Some(match field {
+                    EditorField::Name => &editor.draft.name,
+                    EditorField::Id => &editor.draft.id,
+                    EditorField::BaseUrl => &editor.draft.base_url,
+                    EditorField::ApiKey => &editor.draft.api_key,
+                    EditorField::ModelSearch => &editor.model_query,
+                    EditorField::ManualModel => &editor.manual_model,
+                })
+            }
+            InputField::Account(field) => {
+                let form = self.providers_page.accounts.adding.as_ref()?;
+                Some(match field {
+                    AccountField::Label => &form.label,
+                    AccountField::Key => &form.key,
+                })
+            }
+            InputField::AccountRename => {
+                let rename = self.providers_page.accounts.renaming.as_ref()?;
+                Some(rename.draft.as_str())
+            }
+        }
+    }
+
+    fn state_for(&self, field: InputField) -> TextInputState {
+        let char_count = self
+            .input_text(field)
+            .map_or(0, |text| text.chars().count());
+        self.input_states
+            .get(&field)
+            .cloned()
+            .unwrap_or_else(|| TextInputState::at_end(char_count))
+            .clamped(char_count)
+    }
+
+    fn store_state(&mut self, field: InputField, state: TextInputState) {
+        let char_count = self
+            .input_text(field)
+            .map_or(0, |text| text.chars().count());
+        self.input_states.insert(field, state.clamped(char_count));
+    }
+
+    /// 用统一步进逻辑处理字段按键，并把文本变化交给字段语义入口。
+    fn apply_input_key(
+        &mut self,
+        field: InputField,
+        event: &KeyDownEvent,
+        cx: &App,
+    ) -> TextInputKey {
+        let Some(before) = self.input_text(field).map(str::to_owned) else {
+            return TextInputKey::Ignored;
+        };
+        let mut updated = before;
+        let mut state = self.state_for(field);
+        let result = handle_text_input_key(&mut updated, &mut state, event, cx);
+        if result == TextInputKey::Ignored {
+            return result;
+        }
+        if result == TextInputKey::Edited {
+            self.replace_input_text(field, updated);
+        }
+        self.store_state(field, state);
+        result
+    }
+
+    pub(crate) fn search_input_key(&mut self, event: &KeyDownEvent, cx: &App) -> TextInputKey {
+        if event.keystroke.key.eq_ignore_ascii_case("escape") {
+            if self.query.is_empty() {
+                return TextInputKey::Ignored;
+            }
+            self.query.clear();
+            self.input_states
+                .insert(InputField::Search, TextInputState::at_end(0));
+            return TextInputKey::Edited;
+        }
+        self.apply_input_key(InputField::Search, event, cx)
+    }
+
+    pub(crate) fn editor_input_state(&self, field: EditorField) -> TextInputState {
+        self.state_for(InputField::Editor(field))
+    }
+
+    pub(crate) fn editor_input_key(
+        &mut self,
+        field: EditorField,
+        event: &KeyDownEvent,
+        cx: &App,
+    ) -> TextInputKey {
+        self.apply_input_key(InputField::Editor(field), event, cx)
+    }
+
+    pub(crate) fn account_input_state(&self, field: AccountField) -> TextInputState {
+        self.state_for(InputField::Account(field))
+    }
+
+    pub(crate) fn account_input_key(
+        &mut self,
+        field: AccountField,
+        event: &KeyDownEvent,
+        cx: &App,
+    ) -> TextInputKey {
+        self.apply_input_key(InputField::Account(field), event, cx)
+    }
+
+    pub(crate) fn account_rename_input_state(&self) -> TextInputState {
+        self.state_for(InputField::AccountRename)
+    }
+
+    pub(crate) fn account_rename_input_key(
+        &mut self,
+        event: &KeyDownEvent,
+        cx: &App,
+    ) -> TextInputKey {
+        self.apply_input_key(InputField::AccountRename, event, cx)
+    }
+
+    fn replace_input_text(&mut self, field: InputField, updated: String) -> bool {
+        match field {
+            InputField::Search => {
+                if self.query == updated {
+                    false
+                } else {
+                    self.query = updated;
+                    true
+                }
+            }
+            InputField::InterfaceFont => {
+                if self.settings.appearance.sans == updated {
+                    false
+                } else {
+                    self.edit_settings(|settings| settings.appearance.sans = updated);
+                    true
+                }
+            }
+            InputField::Editor(field) => self.replace_editor_field_text(field, updated),
+            InputField::Account(field) => self.replace_account_field_text(field, updated),
+            InputField::AccountRename => self.replace_account_rename_text(updated),
+        }
+    }
+
+    fn apply_input_replacement(
+        &mut self,
+        field: InputField,
+        range_utf16: Option<Range<usize>>,
+        new_text: &str,
+        new_selected_range_utf16: Option<Range<usize>>,
+        mark: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(text) = self.input_text(field).map(str::to_owned) else {
+            return;
+        };
+        let mut state = self.state_for(field);
+        let total = text.chars().count();
+        let marked_range = state
+            .marked_range()
+            .map(|range| char_range_to_utf16(&text, &range));
+        let fallback = state.selection_range().unwrap_or_else(|| {
+            let cursor = state.cursor().min(total);
+            cursor..cursor
+        });
+        let range = match range_utf16.or(marked_range) {
+            Some(range_utf16) => utf16_to_char_range(&text, &range_utf16),
+            None => fallback,
+        };
+        let start = range.start.min(total);
+        let end = range.end.min(total).max(start);
+        let mut updated = text;
+        state.replace_range(&mut updated, start, end, new_text);
+        let inserted = state.cursor().saturating_sub(start);
+        if mark {
+            state.set_marked(Some(start..start + inserted));
+        }
+        if let Some(selected) = new_selected_range_utf16 {
+            let inserted_text: String = updated.chars().skip(start).take(inserted).collect();
+            let sel_start = start + utf16_to_char(&inserted_text, selected.start);
+            let sel_end = start + utf16_to_char(&inserted_text, selected.end);
+            state.set_selection(sel_start.min(sel_end), sel_start.max(sel_end));
+        }
+        self.replace_input_text(field, updated);
+        self.store_state(field, state);
+        let focus = self.input_focus(field).clone();
+        window.notify_text_input_changed(&focus);
+        window.notify_text_selection_changed(&focus);
+        cx.notify();
+    }
+}
+
+impl EntityInputHandler for Screen {
+    fn text_for_range(
+        &mut self,
+        range_utf16: Range<usize>,
+        actual_range: &mut Option<Range<usize>>,
+        window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<String> {
+        let field = self.focused_input(window)?;
+        let text = self.input_text(field)?;
+        let range = utf16_to_char_range(text, &range_utf16);
+        actual_range.replace(char_range_to_utf16(text, &range));
+        Some(
+            text.chars()
+                .skip(range.start)
+                .take(range.end.saturating_sub(range.start))
+                .collect(),
+        )
+    }
+
+    fn selected_text_range(
+        &mut self,
+        _ignore_disabled_input: bool,
+        window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<UTF16Selection> {
+        let field = self.focused_input(window)?;
+        let text = self.input_text(field)?;
+        let state = self.state_for(field);
+        let cursor = state.cursor();
+        let range = state.selection_range().unwrap_or(cursor..cursor);
+        Some(UTF16Selection {
+            range: char_range_to_utf16(text, &range),
+            reversed: state.selection_reversed(),
+        })
+    }
+
+    fn marked_text_range(
+        &self,
+        window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Range<usize>> {
+        let field = self.focused_input(window)?;
+        let text = self.input_text(field)?;
+        let state = self.state_for(field);
+        let range = state.marked_range()?;
+        let range = char_range_to_utf16(text, &range);
+        (!range.is_empty()).then_some(range)
+    }
+
+    fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(field) = self.focused_input(window) else {
+            return;
+        };
+        let had_mark = self
+            .input_states
+            .get(&field)
+            .and_then(TextInputState::marked_range)
+            .is_some();
+        if had_mark && let Some(state) = self.input_states.get_mut(&field) {
+            state.unmark();
+        }
+        let focus = self.input_focus(field).clone();
+        window.notify_text_input_changed(&focus);
+        if had_mark {
+            window.notify_text_selection_changed(&focus);
+            cx.notify();
+        }
+    }
+
+    fn replace_text_in_range(
+        &mut self,
+        range_utf16: Option<Range<usize>>,
+        new_text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(field) = self.focused_input(window) else {
+            return;
+        };
+        self.apply_input_replacement(field, range_utf16, new_text, None, false, window, cx);
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        range_utf16: Option<Range<usize>>,
+        new_text: &str,
+        new_selected_range: Option<Range<usize>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(field) = self.focused_input(window) else {
+            return;
+        };
+        self.apply_input_replacement(
+            field,
+            range_utf16,
+            new_text,
+            new_selected_range,
+            true,
+            window,
+            cx,
+        );
+    }
+
+    fn bounds_for_range(
+        &mut self,
+        _range_utf16: Range<usize>,
+        element_bounds: Bounds<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        Some(element_bounds)
+    }
+
+    fn character_index_for_point(
+        &mut self,
+        _point: gpui::Point<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        None
+    }
+
+    fn set_selected_text_range(
+        &mut self,
+        range_utf16: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(field) = self.focused_input(window) else {
+            return;
+        };
+        let Some(text) = self.input_text(field).map(str::to_owned) else {
+            return;
+        };
+        let range = utf16_to_char_range(&text, &range_utf16);
+        let mut state = self.state_for(field);
+        state.set_selection(range.start, range.end);
+        self.store_state(field, state);
+        let focus = self.input_focus(field).clone();
+        window.notify_text_selection_changed(&focus);
+        cx.notify();
+    }
+
+    fn text_length_utf16(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> Option<usize> {
+        let field = self.focused_input(window)?;
+        let text = self.input_text(field)?;
+        Some(text.encode_utf16().count())
     }
 }
 

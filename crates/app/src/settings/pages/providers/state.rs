@@ -14,13 +14,14 @@ use protocol::id::CredentialId;
 use protocol::integration::{
     ConnectionMethod, ConnectionStatus, IntegrationConnection, IntegrationInfo,
 };
-use protocol::model::ProviderInfo;
+use protocol::model::{ProviderActivation, ProviderInfo};
 use protocol::provider::{ProviderModelsEntry, ProviderModelsInput};
+
+use ui::widgets::TextInputKey;
 
 use crate::providers::catalog;
 use crate::settings::Screen;
 use crate::settings::SettingsCommand;
-use crate::settings::view::input::{apply_search_edit, apply_text_edit};
 
 /// 探测结果中的单个模型。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -101,7 +102,7 @@ pub(crate) struct ModelRow {
 }
 
 /// 编辑器输入字段，用于统一按键分发。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum EditorField {
     Name,
     Id,
@@ -112,7 +113,7 @@ pub(crate) enum EditorField {
 }
 
 /// 账号添加表单字段。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum AccountField {
     Label,
     Key,
@@ -287,6 +288,7 @@ pub(crate) struct ProvidersPage {
     pub accounts: AccountState,
     pub editor: Option<CustomEditor>,
     pub delete_dialog: Option<DeleteCustomDialog>,
+    pub picker_open: bool,
     pub focus: ProviderFocus,
     attempt: u32,
 }
@@ -308,6 +310,7 @@ impl ProvidersPage {
             accounts: AccountState::default(),
             editor: None,
             delete_dialog: None,
+            picker_open: false,
             focus: ProviderFocus::new(cx),
             attempt: 1,
         }
@@ -600,11 +603,18 @@ pub(crate) fn grouped_ids(screen: &Screen) -> BTreeSet<String> {
 pub(crate) fn displayed_providers(screen: &Screen) -> Vec<&ProviderInfo> {
     let grouped = grouped_ids(screen);
     let custom = custom_ids(screen);
+    let read_only = read_only_provider_ids(screen);
     connected_providers(screen)
         .into_iter()
         .filter(|provider| {
             let id = provider.id.as_str();
-            !grouped.contains(id) && !custom.contains(id)
+            if grouped.contains(id) || custom.contains(id) {
+                return false;
+            }
+            read_only.contains(id)
+                || provider.activation == ProviderActivation::Enabled
+                || integration_by_id(screen, &integration_of(provider))
+                    .is_some_and(|integration| !integration.connections.is_empty())
         })
         .collect()
 }
@@ -621,39 +631,21 @@ pub(crate) fn custom_rows(screen: &Screen) -> Vec<&ProviderInfo> {
         .collect()
 }
 
-pub(crate) fn popular_providers(screen: &Screen) -> Vec<&IntegrationInfo> {
+/// 添加提供商弹窗中的候选：未连接的内置提供商，按名称字母顺序排列。
+pub(crate) fn picker_providers(screen: &Screen) -> Vec<&IntegrationInfo> {
     let custom = custom_ids(screen);
-    let connected: HashSet<String> = connected_providers(screen)
-        .into_iter()
-        .map(|provider| provider.id.to_string())
-        .collect();
-    let account = screen
-        .integrations()
-        .iter()
-        .find(|integration| integration.id == "opencode");
     let mut items: Vec<&IntegrationInfo> = screen
         .integrations()
         .iter()
         .filter(|integration| !custom.contains(&integration.id))
-        .filter(|integration| ai::is_popular_provider(&integration.id))
-        .filter(|integration| {
-            if integration.id != "opencode" || account.is_none() {
-                return !connected.contains(&integration.id);
-            }
-            account
-                .and_then(|account| {
-                    account
-                        .connections
-                        .iter()
-                        .find_map(|connection| match connection {
-                            IntegrationConnection::Credential { method, .. } => Some(*method),
-                            IntegrationConnection::Env { .. } => None,
-                        })
-                })
-                .is_none_or(|method| method != ConnectionMethod::OAuth)
-        })
+        .filter(|integration| integration.connections.is_empty())
         .collect();
-    items.sort_by_key(|integration| ai::provider_rank(&integration.id));
+    items.sort_by(|left, right| {
+        left.name
+            .to_lowercase()
+            .cmp(&right.name.to_lowercase())
+            .then_with(|| left.id.cmp(&right.id))
+    });
     items
 }
 
@@ -880,8 +872,19 @@ pub(crate) fn taken_provider_ids(screen: &Screen) -> BTreeSet<String> {
 }
 
 impl Screen {
+    /// 打开“添加提供商”选择弹窗。
+    pub(crate) fn open_provider_picker(&mut self) {
+        self.providers_page_mut().picker_open = true;
+    }
+
+    /// 关闭“添加提供商”选择弹窗。
+    pub(crate) fn close_provider_picker(&mut self) {
+        self.providers_page_mut().picker_open = false;
+    }
+
     /// 打开某提供商的连接对话框。
     pub(crate) fn open_provider_connect(&mut self, provider_id: &str, provider_name: &str) {
+        self.providers_page_mut().picker_open = false;
         self.open_connect(provider_id, provider_name);
     }
 
@@ -1182,6 +1185,7 @@ impl Screen {
     }
 
     pub(crate) fn open_create_provider(&mut self) {
+        self.providers_page_mut().picker_open = false;
         let draft = CustomDraft::empty();
         let original = draft.clone();
         self.install_editor(CustomMode::Create, draft, original, Vec::new(), false);
@@ -1237,7 +1241,12 @@ impl Screen {
     }
 
     /// 编辑器字段的按键处理；返回 true 表示事件已消费。
-    pub(crate) fn editor_field_key(&mut self, field: EditorField, event: &KeyDownEvent) -> bool {
+    pub(crate) fn editor_field_key(
+        &mut self,
+        field: EditorField,
+        event: &KeyDownEvent,
+        cx: &gpui::App,
+    ) -> bool {
         let key = event.keystroke.key.to_lowercase();
         let is_saving = self
             .providers_page()
@@ -1249,12 +1258,19 @@ impl Screen {
         }
         if key == "escape" {
             if field == EditorField::ModelSearch {
-                let changed = self
+                let cleared = self
                     .providers_page_mut()
                     .editor
                     .as_mut()
-                    .is_some_and(|editor| apply_search_edit(&mut editor.model_query, event));
-                if !changed {
+                    .is_some_and(|editor| {
+                        if editor.model_query.is_empty() {
+                            false
+                        } else {
+                            editor.model_query.clear();
+                            true
+                        }
+                    });
+                if !cleared {
                     self.request_close_editor();
                 }
             } else {
@@ -1271,6 +1287,23 @@ impl Screen {
             return true;
         }
 
+        self.editor_input_key(field, event, cx) != TextInputKey::Ignored
+    }
+
+    /// 在编辑器字段上执行一次文本编辑并联动自动 ID/名称；返回 true 表示文本已改变。
+    pub(crate) fn edit_editor_field(
+        &mut self,
+        field: EditorField,
+        edit: impl FnOnce(&mut String) -> bool,
+    ) -> bool {
+        let is_saving = self
+            .providers_page()
+            .editor
+            .as_ref()
+            .is_none_or(|editor| editor.saving);
+        if is_saving {
+            return false;
+        }
         let taken = taken_provider_ids(self);
         let is_edit = self
             .providers_page()
@@ -1283,7 +1316,7 @@ impl Screen {
         let changed = match field {
             EditorField::BaseUrl => {
                 let before = editor.draft.base_url.trim().to_owned();
-                let changed = apply_text_edit(&mut editor.draft.base_url, event);
+                let changed = edit(&mut editor.draft.base_url);
                 if changed {
                     if editor.draft.base_url.trim() != before {
                         editor.discovery = Discovery::Idle;
@@ -1307,7 +1340,7 @@ impl Screen {
                     false
                 } else {
                     editor.auto_id = false;
-                    let changed = apply_text_edit(&mut editor.draft.id, event);
+                    let changed = edit(&mut editor.draft.id);
                     if changed && editor.auto_name {
                         editor.draft.name = suggest_provider_name(&editor.draft.id);
                     }
@@ -1316,16 +1349,28 @@ impl Screen {
             }
             EditorField::Name => {
                 editor.auto_name = false;
-                apply_text_edit(&mut editor.draft.name, event)
+                edit(&mut editor.draft.name)
             }
-            EditorField::ApiKey => apply_text_edit(&mut editor.draft.api_key, event),
-            EditorField::ModelSearch => apply_search_edit(&mut editor.model_query, event),
-            EditorField::ManualModel => apply_text_edit(&mut editor.manual_model, event),
+            EditorField::ApiKey => edit(&mut editor.draft.api_key),
+            EditorField::ModelSearch => edit(&mut editor.model_query),
+            EditorField::ManualModel => edit(&mut editor.manual_model),
         };
         if changed {
             editor.error = None;
         }
         changed
+    }
+
+    /// 用 IME 提交后的完整文本替换编辑器字段。
+    pub(crate) fn replace_editor_field_text(
+        &mut self,
+        field: EditorField,
+        updated: String,
+    ) -> bool {
+        self.edit_editor_field(field, |text| {
+            *text = updated;
+            true
+        })
     }
 
     /// 提供商 ID 失焦后启用错误提示。
@@ -1663,10 +1708,7 @@ impl Screen {
             self.submit_account_rename(cx);
             return true;
         }
-        let Some(rename) = self.providers_page_mut().accounts.renaming.as_mut() else {
-            return false;
-        };
-        apply_text_edit(&mut rename.draft, event)
+        self.account_rename_input_key(event, cx) != TextInputKey::Ignored
     }
 
     pub(crate) fn submit_account_rename(&mut self, cx: &mut Context<Self>) {
@@ -1716,7 +1758,12 @@ impl Screen {
         accounts.error = None;
     }
 
-    pub(crate) fn account_field_key(&mut self, field: AccountField, event: &KeyDownEvent) -> bool {
+    pub(crate) fn account_field_key(
+        &mut self,
+        field: AccountField,
+        event: &KeyDownEvent,
+        cx: &gpui::App,
+    ) -> bool {
         let saving = self
             .providers_page()
             .accounts
@@ -1735,13 +1782,38 @@ impl Screen {
             self.submit_account_form();
             return true;
         }
+        self.account_input_key(field, event, cx) != TextInputKey::Ignored
+    }
+
+    /// 用 IME 提交后的完整文本替换账号表单字段。
+    pub(crate) fn replace_account_field_text(
+        &mut self,
+        field: AccountField,
+        updated: String,
+    ) -> bool {
         let Some(form) = self.providers_page_mut().accounts.adding.as_mut() else {
             return false;
         };
-        match field {
-            AccountField::Label => apply_text_edit(&mut form.label, event),
-            AccountField::Key => apply_text_edit(&mut form.key, event),
+        if form.saving {
+            return false;
         }
+        match field {
+            AccountField::Label => form.label = updated,
+            AccountField::Key => form.key = updated,
+        }
+        true
+    }
+
+    /// 用 IME 提交后的完整文本替换账号重命名草稿。
+    pub(crate) fn replace_account_rename_text(&mut self, updated: String) -> bool {
+        let Some(rename) = self.providers_page_mut().accounts.renaming.as_mut() else {
+            return false;
+        };
+        if rename.attempt != 0 {
+            return false;
+        }
+        rename.draft = updated;
+        true
     }
 
     pub(crate) fn submit_account_form(&mut self) {

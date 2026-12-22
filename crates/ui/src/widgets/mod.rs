@@ -35,6 +35,7 @@ mod suggestion_row;
 mod surface;
 mod switch;
 mod tab_chip;
+mod text_input;
 
 pub use accent_button::accent_button;
 pub use badge::{BadgeVariant, badge};
@@ -67,3 +68,7 @@ pub use suggestion_row::suggestion_row;
 pub use surface::{floating, surface};
 pub use switch::switch;
 pub use tab_chip::tab_chip;
+pub use text_input::{
+    TextInputKey, TextInputState, TextInputView, char_range_to_utf16, char_to_utf16,
+    handle_text_input_key, search_text_input, text_input, utf16_to_char, utf16_to_char_range,
+};

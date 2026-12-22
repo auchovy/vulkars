@@ -8,21 +8,21 @@ pub(crate) mod state;
 use std::collections::BTreeSet;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, FontWeight, IntoElement, KeyDownEvent, Window, div,
-    prelude::*, px,
+    AnyElement, App, ClickEvent, Context, Div, ElementId, FocusHandle, FontWeight, IntoElement,
+    SharedString, Stateful, Window, div, prelude::*, px,
 };
-use protocol::integration::{ConnectionStatusKind, IntegrationInfo};
+use protocol::integration::ConnectionStatusKind;
 use protocol::model::ProviderInfo;
 use theme::Theme;
 use ui::icons::Icon;
 use ui::widgets::{
-    BadgeVariant, ButtonVariant, SegmentedEvent, SpinnerState, badge, button, checkbox, dialog,
-    field_label, hairline, input_box, list_row, overlay, popover, section_label, segmented,
-    spinner, subtle_button, vertical_hairline,
+    BadgeVariant, ButtonVariant, SegmentedEvent, SpinnerState, TextInputState, TextInputView,
+    badge, button, checkbox, dialog, field_label, hairline, input_box, list_row, overlay, popover,
+    segmented, spinner, subtle_button, text_input, vertical_hairline,
 };
 
 use crate::settings::Screen;
-use crate::settings::view::input::{TextInputView, render_text_input};
+use crate::settings::view::{divider, group_title};
 
 use state::{
     AccountField, AccountForm, CustomEditor, CustomMode, Discovery, EditorField, ModelScope,
@@ -31,22 +31,126 @@ use state::{
 
 const SKELETON_ROWS: usize = 4;
 
+fn editor_input(
+    theme: &Theme,
+    id: &'static str,
+    value: &str,
+    placeholder: &str,
+    focus: &FocusHandle,
+    masked: bool,
+    invalid: bool,
+    field: EditorField,
+    state: &TextInputState,
+    cx: &mut Context<Screen>,
+) -> Stateful<Div> {
+    let entity = cx.entity();
+    let weak = entity.downgrade();
+    text_input(
+        theme,
+        &TextInputView {
+            id,
+            value,
+            placeholder,
+            focus,
+            masked,
+            invalid,
+            state,
+        },
+        entity,
+        move |event, _, cx| {
+            weak.update(cx, |screen, cx| {
+                let handled = screen.editor_field_key(field, event, cx);
+                if handled {
+                    cx.notify();
+                }
+                handled
+            })
+            .unwrap_or(false)
+        },
+    )
+}
+
+fn account_input(
+    theme: &Theme,
+    id: &'static str,
+    value: &str,
+    placeholder: &str,
+    focus: &FocusHandle,
+    masked: bool,
+    field: AccountField,
+    state: &TextInputState,
+    cx: &mut Context<Screen>,
+) -> Stateful<Div> {
+    let entity = cx.entity();
+    let weak = entity.downgrade();
+    text_input(
+        theme,
+        &TextInputView {
+            id,
+            value,
+            placeholder,
+            focus,
+            masked,
+            invalid: false,
+            state,
+        },
+        entity,
+        move |event, _, cx| {
+            weak.update(cx, |screen, cx| {
+                let handled = screen.account_field_key(field, event, cx);
+                if handled {
+                    cx.notify();
+                }
+                handled
+            })
+            .unwrap_or(false)
+        },
+    )
+}
+
+fn account_rename_input(
+    theme: &Theme,
+    value: &str,
+    focus: &FocusHandle,
+    state: &TextInputState,
+    cx: &mut Context<Screen>,
+) -> Stateful<Div> {
+    let entity = cx.entity();
+    let weak = entity.downgrade();
+    text_input(
+        theme,
+        &TextInputView {
+            id: "account-rename-input",
+            value,
+            placeholder: "",
+            focus,
+            masked: false,
+            invalid: false,
+            state,
+        },
+        entity,
+        move |event, _, cx| {
+            weak.update(cx, |screen, cx| {
+                let handled = screen.account_rename_key(event, cx);
+                if handled {
+                    cx.notify();
+                }
+                handled
+            })
+            .unwrap_or(false)
+        },
+    )
+}
+
 pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -> AnyElement {
-    let page = screen.providers_page();
     let mut sections: Vec<AnyElement> = Vec::new();
-    if let Some(error) = page.error.as_ref() {
+    if let Some(error) = screen.providers_page().error.as_ref() {
         sections.push(error_banner(theme, error, cx));
     }
     sections.push(connected_section(screen, theme, cx));
-    sections.push(custom_section(screen, theme, cx));
-    let popular = state::popular_providers(screen);
-    if !popular.is_empty() {
-        sections.push(popular_section(theme, &popular, cx));
-    }
     div()
         .flex()
         .flex_col()
-        .gap(px(24.))
         .children(sections)
         .into_any_element()
 }
@@ -57,14 +161,15 @@ fn error_banner(theme: &Theme, error: &str, cx: &mut Context<Screen>) -> AnyElem
         .items_center()
         .justify_between()
         .gap(px(12.))
-        .px(px(12.))
-        .py(px(8.))
-        .rounded(px(8.))
+        .px(px(14.))
+        .py(px(10.))
+        .rounded(theme.layout.radius_card)
         .border_1()
         .border_color(theme.colors.danger)
         .child(
             div()
                 .text_size(px(12.))
+                .line_height(px(18.))
                 .text_color(theme.colors.danger)
                 .child(error.to_owned()),
         )
@@ -86,9 +191,9 @@ fn loading_row(theme: &Theme, id: &'static str, label: &'static str) -> AnyEleme
         .flex()
         .items_center()
         .gap(px(8.))
-        .px(px(12.))
-        .py(px(12.))
+        .py(px(14.))
         .text_size(px(12.))
+        .line_height(px(18.))
         .text_color(theme.colors.text_secondary)
         .child(spinner(theme.colors.accent, SpinnerState::Loading, id))
         .child(label)
@@ -107,20 +212,20 @@ fn error_row(
         .flex()
         .flex_col()
         .items_start()
+        .w_full()
         .gap(px(6.))
-        .rounded(px(8.))
-        .border_1()
-        .border_color(theme.colors.hairline)
-        .p(px(12.))
+        .py(px(14.))
         .child(
             div()
                 .text_size(px(13.))
+                .line_height(px(20.))
                 .text_color(theme.colors.text_base)
                 .child(title),
         )
         .child(
             div()
                 .text_size(px(12.))
+                .line_height(px(18.))
                 .text_color(theme.colors.danger)
                 .child(detail.to_owned()),
         )
@@ -157,15 +262,14 @@ fn connected_section(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
             "正在加载提供商…",
         ));
     } else {
-        let mut any = false;
+        let mut entries: Vec<AnyElement> = Vec::new();
         if let Some(group) = state::console_group(screen) {
             if let Some(root) = screen
                 .providers()
                 .iter()
                 .find(|provider| provider.id.as_str() == group.root.id.as_str())
             {
-                any = true;
-                rows.push(console_row(screen, theme, root, &group, cx));
+                entries.push(console_row(screen, theme, root, &group, cx));
                 if page.console_expanded {
                     for member in &group.providers {
                         if member.id == group.root.id {
@@ -176,32 +280,87 @@ fn connected_section(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
                             .iter()
                             .find(|provider| provider.id.as_str() == member.id.as_str())
                         {
-                            rows.push(provider_row(screen, theme, provider, cx));
+                            entries.push(provider_row(screen, theme, provider, None, cx));
                         }
                     }
                 }
             }
         }
         for provider in state::displayed_providers(screen) {
-            any = true;
-            rows.push(provider_row(screen, theme, provider, cx));
+            entries.push(provider_row(screen, theme, provider, None, cx));
         }
-        if !any {
+        if let Some(error) = page.config_error.as_ref() {
+            entries.push(error_row(
+                theme,
+                "providers-config-retry",
+                "无法加载配置。在配置加载完成前，自定义提供商不可用。",
+                error,
+                "重试",
+                cx.listener(|screen, _: &ClickEvent, _, cx| {
+                    screen.retry_provider_config();
+                    cx.notify();
+                }),
+            ));
+        } else if !page.config_loaded {
+            entries.push(loading_row(
+                theme,
+                "providers-config-loading",
+                "正在加载配置…",
+            ));
+        } else {
+            let read_only = state::read_only_provider_ids(screen);
+            for (index, provider) in state::custom_rows(screen).into_iter().enumerate() {
+                entries.push(custom_row(
+                    screen,
+                    theme,
+                    index,
+                    provider,
+                    read_only.contains(provider.id.as_str()),
+                    cx,
+                ));
+            }
+        }
+        if entries.is_empty() {
             rows.push(
                 ui::widgets::empty_state(
                     theme,
-                    "没有已连接的提供商",
-                    "从下方热门提供商或自定义提供商开始连接。",
+                    "还没有连接提供商",
+                    "点击“添加提供商”选择服务或创建自定义端点。",
                 )
                 .into_any_element(),
             );
+        } else {
+            for (index, entry) in entries.into_iter().enumerate() {
+                if index > 0 {
+                    rows.push(divider(theme).into_any_element());
+                }
+                rows.push(entry);
+            }
         }
     }
     div()
         .flex()
         .flex_col()
-        .gap(px(8.))
-        .child(section_label(theme, "已连接的提供商"))
+        .pt(px(16.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(12.))
+                .child(group_title(theme, "已连接的提供商"))
+                .child(button(
+                    theme,
+                    "provider-add",
+                    "添加提供商",
+                    ButtonVariant::Secondary,
+                    false,
+                    cx.listener(|screen, _: &ClickEvent, _, cx| {
+                        screen.open_provider_picker();
+                        cx.notify();
+                    }),
+                )),
+        )
         .children(rows)
         .into_any_element()
 }
@@ -215,11 +374,11 @@ fn console_row(
 ) -> AnyElement {
     let expanded = screen.providers_page().console_expanded;
     let member_count = group.providers.len();
-    let mut row = provider_row(screen, theme, root, cx);
-    if member_count > 1 {
-        let toggle = div()
+    let toggle = (member_count > 1).then(|| {
+        div()
             .id("provider-console-toggle")
             .size(px(24.))
+            .flex_shrink_0()
             .flex()
             .items_center()
             .justify_center()
@@ -238,22 +397,17 @@ fn console_row(
                 Icon::NewChevronRight
                     .view(14., theme.colors.text_secondary)
                     .into_any_element()
-            });
-        row = div()
-            .flex()
-            .items_center()
-            .gap(px(6.))
-            .child(toggle)
-            .child(div().flex_1().child(row))
-            .into_any_element();
-    }
-    row
+            })
+            .into_any_element()
+    });
+    provider_row(screen, theme, root, toggle, cx)
 }
 
 fn provider_row(
     screen: &Screen,
     theme: &Theme,
     provider: &ProviderInfo,
+    leading: Option<AnyElement>,
     cx: &mut Context<Screen>,
 ) -> AnyElement {
     let index = screen
@@ -282,14 +436,16 @@ fn provider_row(
     let mut top = div()
         .flex()
         .items_center()
-        .gap(px(10.))
-        .px(px(12.))
-        .h(px(46.))
+        .gap(px(12.))
+        .py(px(12.))
+        .min_h(px(60.))
+        .when_some(leading, |el, leading| el.child(leading))
         .child(
             div()
                 .flex()
                 .flex_col()
                 .flex_1()
+                .min_w(px(0.))
                 .gap(px(2.))
                 .child(
                     div()
@@ -299,6 +455,7 @@ fn provider_row(
                         .child(
                             div()
                                 .text_size(px(13.))
+                                .line_height(px(20.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme.colors.text_base)
                                 .child(provider.name.clone()),
@@ -319,6 +476,7 @@ fn provider_row(
                         .items_center()
                         .gap(px(6.))
                         .text_size(px(12.))
+                        .line_height(px(18.))
                         .text_color(theme.colors.text_secondary)
                         .child(source.label()),
                 ),
@@ -355,18 +513,18 @@ fn provider_row(
     let mut body: Vec<AnyElement> = vec![top.into_any_element()];
 
     if let Some(pending) = confirming {
-        body.push(hairline(theme.colors.hairline).into_any_element());
+        body.push(divider(theme).into_any_element());
         body.push(
             div()
                 .flex()
                 .items_center()
                 .justify_between()
-                .gap(px(10.))
-                .px(px(12.))
-                .py(px(8.))
+                .gap(px(12.))
+                .py(px(10.))
                 .child(
                     div()
                         .text_size(px(12.))
+                        .line_height(px(18.))
                         .text_color(theme.colors.text_secondary)
                         .child(format!(
                             "断开 {} 连接？断开连接并删除该提供商保存的全部凭据？",
@@ -437,22 +595,20 @@ fn provider_row(
                 .relative()
                 .flex()
                 .justify_end()
-                .px(px(12.))
-                .pb(px(8.))
-                .child(div().absolute().top(px(0.)).right(px(12.)).child(menu))
+                .pb(px(10.))
+                .child(div().absolute().top(px(0.)).right(px(0.)).child(menu))
                 .into_any_element(),
         );
     }
 
     if can_store && !is_custom {
-        body.push(hairline(theme.colors.hairline).into_any_element());
+        body.push(divider(theme).into_any_element());
         body.push(
             div()
                 .flex()
                 .flex_col()
                 .gap(px(6.))
-                .px(px(12.))
-                .py(px(8.))
+                .py(px(10.))
                 .children(account_section(
                     screen,
                     theme,
@@ -469,166 +625,216 @@ fn provider_row(
         .relative()
         .flex()
         .flex_col()
-        .rounded(theme.layout.menu_item_radius)
-        .border_1()
-        .border_color(theme.colors.hairline)
-        .bg(theme.colors.raised_bg)
         .children(body)
         .into_any_element()
 }
 
-fn popular_section(
+/// 提供商图标的统一底块。
+fn provider_tile(theme: &Theme) -> Div {
+    div()
+        .size(px(36.))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(theme.layout.menu_item_radius)
+        .border_1()
+        .border_color(theme.colors.hairline)
+        .bg(theme.colors.active_bg)
+}
+
+/// 提供商首字母徽标，作为品牌图标的统一占位。
+fn provider_monogram(theme: &Theme, name: &str) -> Div {
+    let initial = name
+        .chars()
+        .next()
+        .map(|ch| ch.to_uppercase().collect::<String>())
+        .unwrap_or_default();
+    provider_tile(theme)
+        .text_size(px(14.))
+        .line_height(px(20.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(theme.colors.text_base)
+        .child(initial)
+}
+
+/// 自定义提供商条目的图标底块。
+fn custom_provider_tile(theme: &Theme) -> Div {
+    provider_tile(theme).child(Icon::Globe.view(16., theme.colors.text_secondary))
+}
+
+/// 添加提供商的选择弹窗：自定义提供商第一项，其后是未连接的内置提供商。
+pub(crate) fn render_picker(
+    screen: &Screen,
     theme: &Theme,
-    popular: &[&IntegrationInfo],
     cx: &mut Context<Screen>,
 ) -> AnyElement {
-    let rows: Vec<AnyElement> = popular
-        .iter()
-        .enumerate()
-        .map(|(index, integration)| {
-            let recommended = ai::is_recommended_provider(&integration.id);
-            let mut top = div()
-                .flex()
-                .items_center()
-                .gap(px(10.))
-                .px(px(12.))
-                .h(px(46.))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .gap(px(2.))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(6.))
-                                .child(
-                                    div()
-                                        .text_size(px(13.))
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(theme.colors.text_base)
-                                        .child(integration.name.clone()),
-                                )
-                                .when(recommended, |el| {
-                                    el.child(badge(theme, "推荐", BadgeVariant::Accent))
-                                }),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(12.))
-                                .text_color(theme.colors.text_secondary)
-                                .child(
-                                    ai::provider_description(&integration.id)
-                                        .unwrap_or("")
-                                        .to_owned(),
-                                ),
-                        ),
-                );
+    let page = screen.providers_page();
+    let custom_ready = page.config_loaded && page.config_error.is_none();
+    let mut options: Vec<AnyElement> = vec![picker_option(
+        theme,
+        "provider-add-custom",
+        custom_provider_tile(theme),
+        "自定义提供商",
+        "通过基础 URL 连接兼容 OpenAI 的自定义端点。",
+        custom_ready,
+        cx.listener(|screen, _: &ClickEvent, _, cx| {
+            screen.close_provider_picker();
+            screen.open_create_provider();
+            cx.notify();
+        }),
+    )];
+    let providers = state::picker_providers(screen);
+    if !providers.is_empty() {
+        options.push(divider(theme).into_any_element());
+        options.push(
+            div()
+                .px(px(16.))
+                .pt(px(10.))
+                .pb(px(2.))
+                .text_size(px(11.))
+                .line_height(px(16.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme.colors.text_secondary)
+                .child("提供商")
+                .into_any_element(),
+        );
+        for (index, integration) in providers.iter().enumerate() {
             let provider_id = integration.id.clone();
             let provider_name = integration.name.clone();
-            top = top.child(button(
+            options.push(picker_option(
                 theme,
-                ("popular-connect", index),
-                "+ 连接",
-                ButtonVariant::Secondary,
-                false,
+                ("provider-add-option", index),
+                provider_monogram(theme, integration.name.as_str()),
+                integration.name.clone(),
+                ai::provider_description(&integration.id)
+                    .unwrap_or("")
+                    .to_owned(),
+                true,
                 cx.listener(move |screen, _: &ClickEvent, _, cx| {
+                    screen.close_provider_picker();
                     screen.open_provider_connect(&provider_id, &provider_name);
                     cx.notify();
                 }),
             ));
-            div()
-                .flex()
-                .flex_col()
-                .rounded(theme.layout.menu_item_radius)
-                .border_1()
-                .border_color(theme.colors.hairline)
-                .bg(theme.colors.raised_bg)
-                .child(top)
-                .into_any_element()
-        })
-        .collect();
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(8.))
-        .child(section_label(theme, "热门提供商"))
-        .children(rows)
-        .into_any_element()
-}
+        }
+    }
 
-fn custom_section(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -> AnyElement {
-    let page = screen.providers_page();
-    let mut header = div()
+    let header = div()
         .flex()
         .items_center()
         .justify_between()
-        .child(section_label(theme, "自定义提供商"));
-    if page.config_loaded && page.config_error.is_none() {
-        header = header.child(button(
-            theme,
-            "provider-custom-add",
-            "添加自定义提供商",
-            ButtonVariant::Secondary,
-            false,
-            cx.listener(|screen, _: &ClickEvent, _, cx| {
-                screen.open_create_provider();
-                cx.notify();
-            }),
-        ));
-    }
-    let mut rows: Vec<AnyElement> = Vec::new();
-    if let Some(error) = page.config_error.as_ref() {
-        rows.push(error_row(
-            theme,
-            "providers-config-retry",
-            "无法加载配置。在配置加载完成前，自定义提供商不可用。",
-            error,
-            "重试",
-            cx.listener(|screen, _: &ClickEvent, _, cx| {
-                screen.retry_provider_config();
-                cx.notify();
-            }),
-        ));
-    } else if !page.config_loaded {
-        rows.push(loading_row(
-            theme,
-            "providers-config-loading",
-            "正在加载配置…",
-        ));
+        .gap(px(12.))
+        .px(px(20.))
+        .pt(px(16.))
+        .pb(px(12.))
+        .child(
+            div()
+                .text_size(px(15.))
+                .line_height(px(22.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(theme.colors.text_base)
+                .child("添加提供商"),
+        )
+        .child(
+            div()
+                .id("provider-add-close")
+                .size(px(28.))
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(theme.layout.menu_item_radius)
+                .cursor_pointer()
+                .hover(|style| style.bg(theme.colors.hover_bg))
+                .on_click(cx.listener(|screen, _: &ClickEvent, _, cx| {
+                    screen.close_provider_picker();
+                    cx.notify();
+                }))
+                .child(Icon::XmarkSmall.view(14., theme.colors.text_secondary)),
+        );
+
+    overlay(theme, "provider-add-scrim")
+        .on_click(cx.listener(|screen, _: &ClickEvent, _, cx| {
+            screen.close_provider_picker();
+            cx.notify();
+        }))
+        .child(
+            dialog(theme, "provider-add-panel")
+                .w(px(420.))
+                .max_h(px(540.))
+                .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()))
+                .child(header)
+                .child(divider(theme))
+                .child(
+                    div()
+                        .id("provider-add-list")
+                        .flex_1()
+                        .min_h(px(0.))
+                        .flex()
+                        .flex_col()
+                        .py(px(4.))
+                        .overflow_y_scroll()
+                        .children(options),
+                ),
+        )
+        .into_any_element()
+}
+
+fn picker_option(
+    theme: &Theme,
+    id: impl Into<ElementId>,
+    icon: Div,
+    title: impl Into<SharedString>,
+    description: impl Into<SharedString>,
+    enabled: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    let title = title.into();
+    let description = description.into();
+    let title_color = if enabled {
+        theme.colors.text_base
     } else {
-        let custom_rows = state::custom_rows(screen);
-        if custom_rows.is_empty() {
-            rows.push(
-                ui::widgets::empty_state(
-                    theme,
-                    "还没有自定义提供商",
-                    "通过基础 URL 和模型连接任何兼容 OpenAI 的服务端点。",
-                )
-                .into_any_element(),
-            );
-        } else {
-            let read_only = state::read_only_provider_ids(screen);
-            for (index, provider) in custom_rows.iter().enumerate() {
-                rows.push(custom_row(
-                    screen,
-                    theme,
-                    index,
-                    provider,
-                    read_only.contains(provider.id.as_str()),
-                    cx,
-                ));
-            }
-        }
-    }
+        theme.colors.text_secondary
+    };
     div()
+        .id(id)
+        .w_full()
         .flex()
-        .flex_col()
-        .gap(px(8.))
-        .child(header)
-        .children(rows)
+        .items_center()
+        .gap(px(12.))
+        .px(px(16.))
+        .py(px(10.))
+        .min_h(px(56.))
+        .when(enabled, |el| {
+            el.cursor_pointer()
+                .hover(|style| style.bg(theme.colors.hover_bg))
+                .on_click(on_click)
+        })
+        .child(icon)
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w(px(0.))
+                .gap(px(2.))
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .line_height(px(20.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(title_color)
+                        .child(title),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .line_height(px(18.))
+                        .text_color(theme.colors.text_secondary)
+                        .child(description),
+                ),
+        )
         .into_any_element()
 }
 
@@ -648,14 +854,15 @@ fn custom_row(
     let mut top = div()
         .flex()
         .items_center()
-        .gap(px(10.))
-        .px(px(12.))
-        .h(px(46.))
+        .gap(px(12.))
+        .py(px(12.))
+        .min_h(px(60.))
         .child(
             div()
                 .flex()
                 .flex_col()
                 .flex_1()
+                .min_w(px(0.))
                 .gap(px(2.))
                 .child(
                     div()
@@ -665,6 +872,7 @@ fn custom_row(
                         .child(
                             div()
                                 .text_size(px(13.))
+                                .line_height(px(20.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme.colors.text_base)
                                 .child(provider.name.clone()),
@@ -676,6 +884,7 @@ fn custom_row(
                 .child(
                     div()
                         .text_size(px(12.))
+                        .line_height(px(18.))
                         .text_color(theme.colors.text_secondary)
                         .child(description),
                 ),
@@ -724,9 +933,8 @@ fn custom_row(
                 .relative()
                 .flex()
                 .justify_end()
-                .px(px(12.))
-                .pb(px(8.))
-                .child(div().absolute().top(px(0.)).right(px(12.)).child(menu))
+                .pb(px(10.))
+                .child(div().absolute().top(px(0.)).right(px(0.)).child(menu))
                 .into_any_element(),
         );
     }
@@ -734,10 +942,6 @@ fn custom_row(
         .relative()
         .flex()
         .flex_col()
-        .rounded(theme.layout.menu_item_radius)
-        .border_1()
-        .border_color(theme.colors.hairline)
-        .bg(theme.colors.raised_bg)
         .children(body)
         .into_any_element()
 }
@@ -759,15 +963,6 @@ fn account_section(
         .as_ref()
         .filter(|form| form.integration_id == integration_id);
     let mut rows: Vec<AnyElement> = Vec::new();
-    if accounts.is_empty() && adding_here.is_none() {
-        rows.push(
-            div()
-                .text_size(px(12.))
-                .text_color(theme.colors.text_secondary)
-                .child("这个提供商还没有保存密钥。")
-                .into_any_element(),
-        );
-    }
     for (account_index, account) in accounts.iter().enumerate() {
         rows.push(account_row(
             screen,
@@ -786,23 +981,44 @@ fn account_section(
         rows.push(account_form(screen, theme, form, slot, cx));
     } else {
         let integration_owned = integration_id.to_owned();
-        rows.push(
-            div()
-                .flex()
-                .items_center()
-                .child(button(
-                    theme,
-                    ("provider-account-add", slot),
-                    "添加账户",
-                    ButtonVariant::Ghost,
-                    busy,
-                    cx.listener(move |screen, _: &ClickEvent, _, cx| {
-                        screen.open_account_form(&integration_owned);
-                        cx.notify();
-                    }),
-                ))
-                .into_any_element(),
+        let add_button = button(
+            theme,
+            ("provider-account-add", slot),
+            "添加账户",
+            ButtonVariant::Ghost,
+            busy,
+            cx.listener(move |screen, _: &ClickEvent, _, cx| {
+                screen.open_account_form(&integration_owned);
+                cx.notify();
+            }),
         );
+        if accounts.is_empty() {
+            rows.push(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(12.))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .line_height(px(18.))
+                            .text_color(theme.colors.text_secondary)
+                            .child("这个提供商还没有保存密钥。"),
+                    )
+                    .child(add_button)
+                    .into_any_element(),
+            );
+        } else {
+            rows.push(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .child(add_button)
+                    .into_any_element(),
+            );
+        }
     }
     if let Some(error) = account_state.error.as_ref() {
         rows.push(
@@ -880,21 +1096,12 @@ fn account_row(
 
     if let Some(rename) = renaming {
         let focus = page.focus.account_rename.clone();
-        let input = render_text_input(
+        let input = account_rename_input(
             theme,
-            &TextInputView {
-                id: "account-rename-input",
-                value: &rename.draft,
-                placeholder: "",
-                focus: &focus,
-                masked: false,
-                invalid: false,
-            },
-            cx.listener(|screen, event: &KeyDownEvent, _, cx| {
-                if screen.account_rename_key(event, cx) {
-                    cx.notify();
-                }
-            }),
+            &rename.draft,
+            &focus,
+            &screen.account_rename_input_state(),
+            cx,
         );
         top = top.child(div().flex_1().child(input));
     } else {
@@ -969,29 +1176,29 @@ fn account_row(
             ("provider-account-menu-popover", slot * 100 + account_index),
         )
         .child(list_row(
-                theme,
-                ("provider-account-rename", slot * 100 + account_index),
-                "重命名",
-                false,
-                false,
-                cx.listener(move |screen, _: &ClickEvent, _, cx| {
-                    screen.close_account_menu();
-                    screen.request_account_rename(&rename_id, &rename_label);
-                    cx.notify();
-                }),
-            ))
-            .child(list_row(
-                theme,
-                ("provider-account-remove", slot * 100 + account_index),
-                "移除账户",
-                false,
-                false,
-                cx.listener(move |screen, _: &ClickEvent, _, cx| {
-                    screen.close_account_menu();
-                    screen.request_account_remove(&remove_id);
-                    cx.notify();
-                }),
-            ));
+            theme,
+            ("provider-account-rename", slot * 100 + account_index),
+            "重命名",
+            false,
+            false,
+            cx.listener(move |screen, _: &ClickEvent, _, cx| {
+                screen.close_account_menu();
+                screen.request_account_rename(&rename_id, &rename_label);
+                cx.notify();
+            }),
+        ))
+        .child(list_row(
+            theme,
+            ("provider-account-remove", slot * 100 + account_index),
+            "移除账户",
+            false,
+            false,
+            cx.listener(move |screen, _: &ClickEvent, _, cx| {
+                screen.close_account_menu();
+                screen.request_account_remove(&remove_id);
+                cx.notify();
+            }),
+        ));
         top = top.child(div().absolute().top(px(26.)).right(px(0.)).child(menu));
     }
 
@@ -1070,47 +1277,34 @@ fn account_form(
 ) -> AnyElement {
     let page = screen.providers_page();
     let saving = form.saving;
-    let label_input = render_text_input(
+    let label_input = account_input(
         theme,
-        &TextInputView {
-            id: "account-form-label",
-            value: &form.label,
-            placeholder: "名称（可选）",
-            focus: &page.focus.account_label,
-            masked: false,
-            invalid: false,
-        },
-        cx.listener(|screen, event: &KeyDownEvent, _, cx| {
-            if screen.account_field_key(AccountField::Label, event) {
-                cx.notify();
-            }
-        }),
+        "account-form-label",
+        &form.label,
+        "名称（可选）",
+        &page.focus.account_label,
+        false,
+        AccountField::Label,
+        &screen.account_input_state(AccountField::Label),
+        cx,
     );
-    let key_input = render_text_input(
+    let key_input = account_input(
         theme,
-        &TextInputView {
-            id: "account-form-key",
-            value: &form.key,
-            placeholder: "API 密钥",
-            focus: &page.focus.account_key,
-            masked: true,
-            invalid: false,
-        },
-        cx.listener(|screen, event: &KeyDownEvent, _, cx| {
-            if screen.account_field_key(AccountField::Key, event) {
-                cx.notify();
-            }
-        }),
+        "account-form-key",
+        &form.key,
+        "API 密钥",
+        &page.focus.account_key,
+        true,
+        AccountField::Key,
+        &screen.account_input_state(AccountField::Key),
+        cx,
     );
     let save_label = if saving { "保存中…" } else { "保存" };
     div()
         .flex()
         .flex_col()
-        .gap(px(6.))
-        .rounded(px(6.))
-        .border_1()
-        .border_color(theme.colors.hairline)
-        .p(px(8.))
+        .gap(px(8.))
+        .pt(px(4.))
         .child(label_input)
         .child(key_input)
         .child(
@@ -1118,7 +1312,7 @@ fn account_form(
                 .flex()
                 .items_center()
                 .justify_end()
-                .gap(px(6.))
+                .gap(px(8.))
                 .child(subtle_button(
                     theme,
                     ("provider-account-form-cancel", slot),
@@ -1158,36 +1352,36 @@ pub(crate) fn render_editor(
         CustomMode::Edit => "编辑自定义提供商",
     };
     let panel = dialog(theme, "provider-editor-panel")
-        .w(px(920.))
-        .max_h(px(640.))
+        .w(px(780.))
+        .max_h(px(560.))
         .child(
             div()
                 .flex()
                 .items_start()
                 .justify_between()
                 .gap(px(12.))
-                .px(px(20.))
-                .pt(px(18.))
-                .pb(px(14.))
+                .px(px(18.))
+                .pt(px(14.))
+                .pb(px(10.))
                 .child(
                     div()
                         .flex()
                         .flex_col()
-                        .gap(px(4.))
+                        .gap(px(2.))
                         .child(
                             div()
-                                .text_size(px(16.))
+                                .text_size(px(15.))
+                                .line_height(px(22.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme.colors.text_base)
                                 .child(title),
                         )
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(px(11.))
+                                .line_height(px(16.))
                                 .text_color(theme.colors.text_secondary)
-                                .child(
-                                    "通过基础 URL 和模型连接任何兼容 OpenAI 的服务端点。密钥保存在凭据存储中，不会写入配置。",
-                                ),
+                                .child("通过基础 URL 连接任意兼容 OpenAI 的端点。"),
                         ),
                 )
                 .child(
@@ -1216,11 +1410,11 @@ pub(crate) fn render_editor(
                 .child(
                     div()
                         .id("provider-editor-left")
-                        .w(px(340.))
+                        .w(px(300.))
                         .flex_shrink_0()
                         .overflow_y_scroll()
-                        .px(px(20.))
-                        .py(px(16.))
+                        .px(px(18.))
+                        .py(px(14.))
                         .child(editor_left(screen, theme, editor, cx)),
                 )
                 .child(vertical_hairline(theme.colors.hairline))
@@ -1232,8 +1426,8 @@ pub(crate) fn render_editor(
                         .flex_1()
                         .min_w(px(0.))
                         .overflow_y_scroll()
-                        .px(px(20.))
-                        .py(px(16.))
+                        .px(px(18.))
+                        .py(px(14.))
                         .child(model_panel(screen, theme, editor, cx)),
                 ),
         )
@@ -1263,65 +1457,59 @@ fn editor_left(
     let key_pending = state::editor_key_pending(screen, editor);
     let mode = editor.mode;
 
-    let name_input = render_text_input(
+    let name_input = editor_input(
         theme,
-        &TextInputView {
-            id: "provider-name",
-            value: &editor.draft.name,
-            placeholder: "我的网关",
-            focus: &focus.name,
-            masked: false,
-            invalid: false,
-        },
-        cx.listener(|screen, event: &KeyDownEvent, _, cx| {
-            if screen.editor_field_key(EditorField::Name, event) {
-                cx.notify();
-            }
-        }),
+        "provider-name",
+        &editor.draft.name,
+        "我的网关",
+        &focus.name,
+        false,
+        false,
+        EditorField::Name,
+        &screen.editor_input_state(EditorField::Name),
+        cx,
     );
 
     let id_block = if mode == CustomMode::Edit {
         div()
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(px(4.))
             .child(field_label(theme, "提供商 ID"))
             .child(input_box(theme, editor.draft.id.clone()))
             .child(
                 div()
                     .text_size(px(11.))
+                    .line_height(px(16.))
                     .text_color(theme.colors.text_muted)
                     .child("创建后不可修改。"),
             )
             .into_any_element()
     } else {
-        let id_input = render_text_input(
+        let id_input = editor_input(
             theme,
-            &TextInputView {
-                id: "provider-id",
-                value: &editor.draft.id,
-                placeholder: "my-gateway",
-                focus: &focus.id,
-                masked: false,
-                invalid: editor.touched_id && id_error.is_some(),
-            },
-            cx.listener(|screen, event: &KeyDownEvent, _, cx| {
-                if screen.editor_field_key(EditorField::Id, event) {
-                    cx.notify();
-                }
-            }),
+            "provider-id",
+            &editor.draft.id,
+            "my-gateway",
+            &focus.id,
+            false,
+            editor.touched_id && id_error.is_some(),
+            EditorField::Id,
+            &screen.editor_input_state(EditorField::Id),
+            cx,
         );
         div()
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(px(4.))
             .child(field_label(theme, "提供商 ID"))
             .child(id_input)
             .child(
                 div()
                     .text_size(px(11.))
+                    .line_height(px(16.))
                     .text_color(theme.colors.text_muted)
-                    .child("在配置中保存为 providers.<id>。"),
+                    .child("保存为 providers.<id>。"),
             )
             .when(editor.touched_id, |el| {
                 el.when_some(id_error, |el, error| {
@@ -1336,21 +1524,17 @@ fn editor_left(
             .into_any_element()
     };
 
-    let base_url_input = render_text_input(
+    let base_url_input = editor_input(
         theme,
-        &TextInputView {
-            id: "provider-base-url",
-            value: &editor.draft.base_url,
-            placeholder: "https://api.example.com/v1",
-            focus: &focus.base_url,
-            masked: false,
-            invalid: editor.touched_base_url && base_error.is_some(),
-        },
-        cx.listener(|screen, event: &KeyDownEvent, _, cx| {
-            if screen.editor_field_key(EditorField::BaseUrl, event) {
-                cx.notify();
-            }
-        }),
+        "provider-base-url",
+        &editor.draft.base_url,
+        "https://api.example.com/v1",
+        &focus.base_url,
+        false,
+        editor.touched_base_url && base_error.is_some(),
+        EditorField::BaseUrl,
+        &screen.editor_input_state(EditorField::BaseUrl),
+        cx,
     );
 
     let api_key_placeholder = if mode == CustomMode::Edit {
@@ -1358,21 +1542,17 @@ fn editor_left(
     } else {
         "sk-..."
     };
-    let api_key_input = render_text_input(
+    let api_key_input = editor_input(
         theme,
-        &TextInputView {
-            id: "provider-api-key",
-            value: &editor.draft.api_key,
-            placeholder: api_key_placeholder,
-            focus: &focus.api_key,
-            masked: !editor.api_key_revealed,
-            invalid: false,
-        },
-        cx.listener(|screen, event: &KeyDownEvent, _, cx| {
-            if screen.editor_field_key(EditorField::ApiKey, event) {
-                cx.notify();
-            }
-        }),
+        "provider-api-key",
+        &editor.draft.api_key,
+        api_key_placeholder,
+        &focus.api_key,
+        !editor.api_key_revealed,
+        false,
+        EditorField::ApiKey,
+        &screen.editor_input_state(EditorField::ApiKey),
+        cx,
     );
     let reveal_label = if editor.api_key_revealed {
         "隐藏"
@@ -1384,7 +1564,7 @@ fn editor_left(
         div()
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(px(4.))
             .child(field_label(theme, "名称"))
             .child(name_input)
             .into_any_element(),
@@ -1392,7 +1572,7 @@ fn editor_left(
         div()
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(px(4.))
             .child(field_label(theme, "基础 URL"))
             .child(base_url_input)
             .when(editor.touched_base_url, |el| {
@@ -1409,7 +1589,7 @@ fn editor_left(
         div()
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(px(4.))
             .child(
                 div()
                     .flex()
@@ -1430,6 +1610,7 @@ fn editor_left(
             .child(
                 div()
                     .text_size(px(11.))
+                    .line_height(px(16.))
                     .text_color(theme.colors.text_muted)
                     .child("密钥保存在凭据存储中，不会写入配置。"),
             )
@@ -1437,6 +1618,7 @@ fn editor_left(
                 el.child(
                     div()
                         .text_size(px(11.))
+                        .line_height(px(16.))
                         .text_color(theme.colors.text_secondary)
                         .child("正在读取已保存的密钥…"),
                 )
@@ -1449,13 +1631,13 @@ fn editor_left(
             div()
                 .flex()
                 .flex_col()
-                .gap(px(16.))
+                .gap(px(12.))
                 .child(
                     div()
                         .flex()
                         .flex_col()
-                        .gap(px(8.))
-                        .child(section_label(theme, "账户"))
+                        .gap(px(6.))
+                        .child(field_label(theme, "账户"))
                         .when(screen.credentials_loaded(), |el| {
                             el.children(account_section(
                                 screen,
@@ -1483,10 +1665,11 @@ fn editor_left(
                         .flex()
                         .flex_col()
                         .gap(px(6.))
-                        .child(section_label(theme, "危险操作"))
+                        .child(field_label(theme, "危险操作"))
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(px(11.))
+                                .line_height(px(16.))
                                 .text_color(theme.colors.text_secondary)
                                 .child("删除后，该提供商、它的模型和已保存的全部凭据都会移除。"),
                         )
@@ -1515,8 +1698,7 @@ fn editor_left(
     div()
         .flex()
         .flex_col()
-        .gap(px(12.))
-        .child(section_label(theme, "基础信息"))
+        .gap(px(10.))
         .children(details)
         .into_any_element()
 }
@@ -1546,21 +1728,17 @@ fn model_panel(
     };
     let fetch_disabled = saving || loading || key_pending;
 
-    let search = render_text_input(
+    let search = editor_input(
         theme,
-        &TextInputView {
-            id: "provider-model-search",
-            value: &editor.model_query,
-            placeholder: "搜索模型",
-            focus: &focus.model_search,
-            masked: false,
-            invalid: false,
-        },
-        cx.listener(|screen, event: &KeyDownEvent, _, cx| {
-            if screen.editor_field_key(EditorField::ModelSearch, event) {
-                cx.notify();
-            }
-        }),
+        "provider-model-search",
+        &editor.model_query,
+        "搜索模型",
+        &focus.model_search,
+        false,
+        false,
+        EditorField::ModelSearch,
+        &screen.editor_input_state(EditorField::ModelSearch),
+        cx,
     );
 
     let scope_options = [
@@ -1661,16 +1839,38 @@ fn model_panel(
         );
     } else if visible.is_empty() {
         let (title, description) = if all_rows.is_empty() {
-            (
-                "还没有模型",
-                "还没有模型。先从端点获取，或手动添加你要用的模型 ID。",
-            )
+            ("还没有模型", "从端点获取，或手动添加模型 ID。")
         } else if editor.model_scope == ModelScope::Selected {
-            ("还没有选择模型", "还没有选择模型。")
+            ("还没有选择模型", "勾选要使用的模型。")
         } else {
-            ("没有匹配的模型", "没有匹配的模型。可以手动输入模型 ID。")
+            ("没有匹配的模型", "换个关键词，或手动添加模型 ID。")
         };
-        list_children.push(ui::widgets::empty_state(theme, title, description).into_any_element());
+        list_children.push(
+            div()
+                .w_full()
+                .h(px(96.))
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(px(2.))
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .line_height(px(20.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme.colors.text_base)
+                        .child(title),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .line_height(px(16.))
+                        .text_color(theme.colors.text_muted)
+                        .child(description),
+                )
+                .into_any_element(),
+        );
     } else {
         for (index, row) in visible.iter().enumerate() {
             let checked = selected_ids.contains(row.id.as_str());
@@ -1692,7 +1892,7 @@ fn model_panel(
                 .flex_col()
                 .gap(px(2.))
                 .px(px(8.))
-                .py(px(4.))
+                .py(px(3.))
                 .rounded(px(6.))
                 .child(
                     div()
@@ -1717,43 +1917,40 @@ fn model_panel(
         }
     }
 
-    let manual_input = render_text_input(
+    let manual_input = editor_input(
         theme,
-        &TextInputView {
-            id: "provider-manual-model",
-            value: &editor.manual_model,
-            placeholder: "添加模型 ID",
-            focus: &focus.manual_model,
-            masked: false,
-            invalid: false,
-        },
-        cx.listener(|screen, event: &KeyDownEvent, _, cx| {
-            if screen.editor_field_key(EditorField::ManualModel, event) {
-                cx.notify();
-            }
-        }),
+        "provider-manual-model",
+        &editor.manual_model,
+        "添加模型 ID",
+        &focus.manual_model,
+        false,
+        false,
+        EditorField::ManualModel,
+        &screen.editor_input_state(EditorField::ManualModel),
+        cx,
     );
 
     div()
         .flex()
         .flex_col()
-        .gap(px(10.))
+        .gap(px(8.))
         .child(
             div()
                 .flex()
                 .items_center()
                 .justify_between()
-                .gap(px(10.))
+                .gap(px(8.))
                 .child(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(8.))
-                        .child(section_label(theme, "模型"))
+                        .gap(px(6.))
+                        .child(field_label(theme, "模型"))
                         .child(
                             div()
-                                .text_size(px(12.))
-                                .text_color(theme.colors.text_secondary)
+                                .text_size(px(11.))
+                                .line_height(px(16.))
+                                .text_color(theme.colors.text_muted)
                                 .child(format!("已选 {selected_count} 个")),
                         ),
                 )
@@ -1772,7 +1969,8 @@ fn model_panel(
         .when(key_pending, |el| {
             el.child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(px(11.))
+                    .line_height(px(16.))
                     .text_color(theme.colors.text_secondary)
                     .child("正在读取已保存的密钥…"),
             )
@@ -1781,7 +1979,7 @@ fn model_panel(
             div()
                 .flex()
                 .items_center()
-                .gap(px(8.))
+                .gap(px(6.))
                 .child(div().flex_1().child(search))
                 .child(scope),
         )
@@ -1793,8 +1991,9 @@ fn model_panel(
                 .child(select_all)
                 .child(
                     div()
-                        .text_size(px(12.))
-                        .text_color(theme.colors.text_secondary)
+                        .text_size(px(11.))
+                        .line_height(px(16.))
+                        .text_color(theme.colors.text_muted)
                         .child(format!("{} 行", visible.len())),
                 ),
         )
@@ -1802,9 +2001,8 @@ fn model_panel(
             div()
                 .flex()
                 .flex_col()
-                .gap(px(4.))
-                .min_h(px(140.))
-                .max_h(px(280.))
+                .gap(px(2.))
+                .max_h(px(200.))
                 .id("provider-model-list")
                 .overflow_y_scroll()
                 .children(list_children),
@@ -1813,6 +2011,7 @@ fn model_panel(
             el.child(
                 div()
                     .text_size(px(11.))
+                    .line_height(px(16.))
                     .text_color(theme.colors.danger)
                     .child(error),
             )
@@ -1821,7 +2020,7 @@ fn model_panel(
             div()
                 .flex()
                 .items_center()
-                .gap(px(8.))
+                .gap(px(6.))
                 .child(div().flex_1().child(manual_input))
                 .child(button(
                     theme,
@@ -1858,11 +2057,12 @@ fn editor_footer(
         .items_center()
         .justify_between()
         .gap(px(12.))
-        .px(px(20.))
-        .py(px(14.))
+        .px(px(18.))
+        .py(px(10.))
         .child(
             div()
-                .text_size(px(12.))
+                .text_size(px(11.))
+                .line_height(px(16.))
                 .text_color(theme.colors.danger)
                 .child(editor.error.clone().unwrap_or_default()),
         )

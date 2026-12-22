@@ -24,6 +24,7 @@ pub fn surface(theme: &Theme) -> Div {
 /// 都不应收到按下事件；冒泡阶段在此收口，避免点击浮层穿透到背景。
 /// 点击在子元素自身回调之后才冒泡到这里，因此不会影响浮层内控件。
 pub fn floating(theme: &Theme, id: impl Into<ElementId>) -> Stateful<Div> {
+    let id = id.into();
     surface(theme)
         .id(id)
         .occlude()

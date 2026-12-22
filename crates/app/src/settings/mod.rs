@@ -18,15 +18,15 @@ use crate::navigation::SettingsPage;
 pub(crate) fn to_ui_section(page: SettingsPage) -> crate::settings::view::sidebar::Section {
     use crate::settings::view::sidebar::Section;
     match page {
+        SettingsPage::General => Section::General,
         SettingsPage::Providers => Section::Providers,
-        SettingsPage::Models => Section::Models,
     }
 }
 
 pub(crate) fn from_ui_section(section: crate::settings::view::sidebar::Section) -> SettingsPage {
     use crate::settings::view::sidebar::Section;
     match section {
+        Section::General => SettingsPage::General,
         Section::Providers => SettingsPage::Providers,
-        Section::Models => SettingsPage::Models,
     }
 }

@@ -65,6 +65,7 @@ pub struct AppearanceSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sidebar_width: Option<f64>,
     pub reduce_motion: ReduceMotion,
+    pub color_scheme: ColorScheme,
 }
 
 /// 权限偏好（`permissionsSchema`）。
@@ -174,6 +175,16 @@ pub enum ReduceMotion {
     Never,
 }
 
+/// 界面外观配色方案。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ColorScheme {
+    Light,
+    Dark,
+    #[default]
+    System,
+}
+
 /// 工作区默认创建位置。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -259,6 +270,7 @@ impl Default for AppearanceSettings {
             sidebar_open: None,
             sidebar_width: None,
             reduce_motion: ReduceMotion::System,
+            color_scheme: ColorScheme::System,
         }
     }
 }
@@ -361,6 +373,11 @@ impl Settings {
                 &mut settings.appearance.reduce_motion,
                 appearance,
                 "reduceMotion",
+            );
+            apply_field(
+                &mut settings.appearance.color_scheme,
+                appearance,
+                "colorScheme",
             );
         }
 

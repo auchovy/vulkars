@@ -450,7 +450,7 @@ impl VulkarsApp {
             }
             BackendEvent::Models { models, default } => {
                 self.settings.update(cx, |screen, cx| {
-                    screen.set_models(models.clone(), default.clone(), cx);
+                    screen.set_models(models.clone(), cx);
                 });
                 self.composer.update(cx, |composer, cx| {
                     composer.set_models(models, default, cx);
