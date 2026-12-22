@@ -3,10 +3,8 @@
 
 //! 回答页内部固定高度滚动框：最大高度限制与可滚动边缘渐隐。
 
-use gpui::{
-    Div, Hsla, Rgba, ScrollHandle, SharedString, canvas, div, fill, linear_color_stop,
-    linear_gradient, prelude::*, px,
-};
+use gpui::{Div, Rgba, ScrollHandle, SharedString, div, prelude::*, px};
+use ui::widgets::edge_fade_when;
 
 use super::Ctx;
 
@@ -57,53 +55,23 @@ pub(crate) fn capped_scroll(
                 ),
         )
         .child(
-            edge_fade(&handle, fade, backdrop, true)
-                .absolute()
-                .top(px(0.))
-                .left(px(0.))
-                .w_full(),
+            edge_fade_when(backdrop, true, px(fade), {
+                let handle = handle.clone();
+                move || edge_visible(&handle, true)
+            })
+            .absolute()
+            .top(px(0.))
+            .left(px(0.)),
         )
         .child(
-            edge_fade(&handle, fade, backdrop, false)
-                .absolute()
-                .bottom(px(0.))
-                .left(px(0.))
-                .w_full(),
+            edge_fade_when(backdrop, false, px(fade), {
+                let handle = handle.clone();
+                move || edge_visible(&handle, false)
+            })
+            .absolute()
+            .bottom(px(0.))
+            .left(px(0.)),
         )
-}
-
-fn edge_fade(
-    handle: &ScrollHandle,
-    fade: f32,
-    backdrop: Rgba,
-    from_top: bool,
-) -> impl IntoElement + Styled {
-    let handle = handle.clone();
-    canvas(
-        |_, _, _| {},
-        move |bounds, _, window, _| {
-            if !edge_visible(&handle, from_top) {
-                return;
-            }
-            let solid = Hsla::from(backdrop);
-            let clear = solid.opacity(0.0);
-            let background = if from_top {
-                linear_gradient(
-                    180.0,
-                    linear_color_stop(solid, 0.0),
-                    linear_color_stop(clear, 1.0),
-                )
-            } else {
-                linear_gradient(
-                    180.0,
-                    linear_color_stop(clear, 0.0),
-                    linear_color_stop(solid, 1.0),
-                )
-            };
-            window.paint_quad(fill(bounds, background));
-        },
-    )
-    .h(px(fade))
 }
 
 fn edge_visible(handle: &ScrollHandle, from_top: bool) -> bool {

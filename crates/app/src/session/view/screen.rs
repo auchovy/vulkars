@@ -9,6 +9,7 @@ use gpui::{
 
 use theme::Theme;
 use ui::icons::Icon;
+use ui::widgets::edge_fade;
 
 /// 会话页滚动视图数据。
 pub struct ScreenView<'a> {
@@ -45,6 +46,7 @@ pub fn render(
         );
 
     let jump_button = jump_to_bottom_button(theme, on_follow);
+    let fade = px(20.);
 
     crate::shell::page::panel()
         .relative()
@@ -63,6 +65,18 @@ pub fn render(
                 .overflow_hidden()
                 .child(scroller)
                 .child(div().absolute().inset_0().child(selection_layer))
+                .child(
+                    edge_fade(theme.colors.main_bg, true, fade)
+                        .absolute()
+                        .top(px(0.))
+                        .left(px(0.)),
+                )
+                .child(
+                    edge_fade(theme.colors.main_bg, false, fade)
+                        .absolute()
+                        .bottom(px(0.))
+                        .left(px(0.)),
+                )
                 .when(!view.following, |el| {
                     el.child(
                         div()
