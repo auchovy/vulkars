@@ -64,6 +64,7 @@ pub fn render_session(
     sidebar_width: Pixels,
     sidebar_open: bool,
     empty: bool,
+    session: bool,
     on_toggle_sidebar: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     on_review: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
@@ -75,6 +76,7 @@ pub fn render_session(
         branch,
         maximized,
         empty,
+        session,
     };
     crate::shell::view::titlebar::render_session(
         theme,

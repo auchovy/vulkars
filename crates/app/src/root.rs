@@ -2142,6 +2142,7 @@ impl Render for VulkarsApp {
             .into_any_element()
         });
         let empty = matches!(effective_route, Route::Home | Route::NewSession { .. });
+        let session = matches!(effective_route, Route::Session { .. });
         let on_toggle_sidebar = cx.listener(|app, _: &ClickEvent, _, cx| app.toggle_sidebar(cx));
         let on_review = cx.listener(|app, _: &ClickEvent, _, cx| app.toggle_side_panel(cx));
         crate::shell::view::root::render(
@@ -2158,6 +2159,7 @@ impl Render for VulkarsApp {
                 px(self.layout.sidebar.width),
                 sidebar_visible,
                 empty,
+                session,
                 on_toggle_sidebar,
                 on_review,
             ),

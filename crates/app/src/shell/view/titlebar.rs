@@ -41,6 +41,8 @@ pub struct SessionTitlebarView<'a> {
     pub maximized: bool,
     /// 首页与草稿页没有会话：隐藏会话专属控件、菜单栏与分隔线。
     pub empty: bool,
+    /// 只有会话路由显示标题行与视图标签行；其他页面保留 40px 基础条。
+    pub session: bool,
 }
 
 /// 渲染主标题栏；`menu` 在非 macOS 平台嵌入左侧段。
@@ -239,6 +241,9 @@ fn side_segment(theme: &Theme) -> Div {
 /// 溢出 26px 盖住工作区顶部，承载 44px 标题行 + 4px 间隔 + 26px 视图
 /// 标签行，底部 0.5px 分隔线。
 ///
+/// 非会话路由只保留 40px 基础条：首页与草稿页不显示导航与分隔线，模块页
+/// 显示导航与底部分隔线，不再渲染会话标题行与视图标签行。
+///
 /// 左侧栏折叠后左侧段宽度归零，侧栏开关与自绘菜单栏移到工作区标题行的
 /// 前导位置，保证用户仍能重新展开侧栏。
 pub fn render_session(
@@ -269,7 +274,7 @@ pub fn render_session(
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .pb(px(4.))
+                    .when(view.session, |el| el.pb(px(4.)))
                     .child(nav_controls(theme))
             }),
         )
@@ -285,7 +290,7 @@ pub fn render_session(
                     .when(macos, |el| {
                         el.pl(px(SIDEBAR_TOGGLE_INSET - SESSION_HEADER_PADDING))
                     })
-                    .when(!view.empty, |el| el.pb(px(4.)))
+                    .when(view.session, |el| el.pb(px(4.)))
                     .child(sidebar_toggle_button(theme, on_toggle_sidebar))
                     .when_some(menu, |el, menu| el.child(menu))
                     .when(!view.empty, |el| el.child(nav_controls(theme))),
@@ -468,7 +473,7 @@ fn session_main_segment(
     leading: Option<Div>,
     on_review: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
-    if view.empty {
+    if !view.session {
         return div()
             .relative()
             .flex_1()
@@ -480,7 +485,18 @@ fn session_main_segment(
             .px(px(SESSION_HEADER_PADDING))
             .bg(theme.colors.main_bg)
             .when_some(leading, |el, leading| el.child(leading))
-            .on_mouse_down(MouseButton::Left, titlebar_mouse_down);
+            .on_mouse_down(MouseButton::Left, titlebar_mouse_down)
+            .when(!view.empty, |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .bottom(px(0.))
+                        .left(px(0.))
+                        .right(px(0.))
+                        .h(px(0.5))
+                        .bg(theme.colors.divider),
+                )
+            });
     }
     div()
         .relative()
