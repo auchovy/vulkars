@@ -1932,23 +1932,8 @@ impl Render for VulkarsApp {
                             on_review,
                             on_main_view.clone(),
                         );
-                        let header = {
-                            let screen = self.session.read(cx);
-                            let model = screen.model();
-                            let header_title = session::header::session_title(model);
-                            let (status_label, status_variant) =
-                                session::header::status_badge(model);
-                            let view = session::header::view(
-                                model,
-                                &header_title,
-                                &status_label,
-                                status_variant,
-                            );
-                            crate::session::view::header::render(&theme, &view)
-                        };
                         crate::shell::page::panel()
                             .child(head)
-                            .child(header)
                             .child(div().flex_1().min_h(px(0.)).w_full().child(session))
                             .into_any_element()
                     } else {
