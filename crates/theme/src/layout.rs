@@ -66,6 +66,14 @@ pub struct Layout {
     pub radius_dialog: Pixels,
 }
 
+impl Layout {
+    /// 会话标题栏相对基础条向下溢出的高度；非 Windows 主内容顶部需要预留
+    /// 这段高度，避免下溢的标题行与视图标签行被内容覆盖。
+    pub fn session_titlebar_overhang(&self) -> Pixels {
+        self.titlebar_session_height - self.titlebar_base_height
+    }
+}
+
 impl Default for Layout {
     fn default() -> Self {
         Self {

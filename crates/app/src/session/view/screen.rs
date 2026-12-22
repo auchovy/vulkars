@@ -50,9 +50,9 @@ pub fn render(
 
     crate::shell::page::panel()
         .relative()
-        // Windows 的视图标签位于面板头部内，非 Windows 仍为标题栏下溢预留 26px。
+        // Windows 的视图标签位于面板头部内，非 Windows 需让出下溢的会话标题栏。
         .when(!cfg!(target_os = "windows"), |el| {
-            el.pt(theme.layout.titlebar_views_height)
+            el.pt(theme.layout.session_titlebar_overhang())
         })
         .child(
             div()
