@@ -69,7 +69,7 @@ pub use stat::stat;
 pub use step_chip::step_chip;
 pub use subtle_button::subtle_button;
 pub use suggestion_row::suggestion_row;
-pub use surface::{floating, surface};
+pub use surface::{composer_overlay, floating, surface};
 pub use switch::switch;
 pub use tab_chip::tab_chip;
 pub use text_input::{

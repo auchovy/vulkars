@@ -82,6 +82,28 @@ impl Theme {
         }
     }
 
+    /// composer 浮层（模型卡片等）的外圈描边与投影：对应 overlay.css 的
+    /// `0 0 0 var(--hairline) var(--v2-border-border-base)` 叠加
+    /// `--v2-elevation-floating` 四层阴影。
+    pub fn composer_overlay_shadow(&self) -> Vec<BoxShadow> {
+        if self.is_dark {
+            vec![
+                BoxShadow::new(px(0.), px(0.), rgba(0xffffff1a).into()).spread_radius(px(0.5)),
+                BoxShadow::new(px(0.), px(8.), rgba(0x0000004d).into()).blur_radius(px(16.)),
+                BoxShadow::new(px(0.), px(4.), rgba(0x0000004d).into()).blur_radius(px(8.)),
+                BoxShadow::new(px(0.), px(0.), rgba(0xffffff29).into()).spread_radius(px(0.5)),
+                BoxShadow::new(px(0.), px(-0.5), rgba(0xffffff0f).into()),
+            ]
+        } else {
+            vec![
+                BoxShadow::new(px(0.), px(0.), rgba(0x0000001a).into()).spread_radius(px(0.5)),
+                BoxShadow::new(px(0.), px(8.), rgba(0x0000000a).into()).blur_radius(px(16.)),
+                BoxShadow::new(px(0.), px(4.), rgba(0x00000014).into()).blur_radius(px(8.)),
+                BoxShadow::new(px(0.), px(0.), rgba(0x0000001f).into()).spread_radius(px(0.5)),
+            ]
+        }
+    }
+
     /// --v2-replica-shadow-composer：输入卡片的外描边与两层投影。
     pub fn composer_shadow(&self) -> Vec<BoxShadow> {
         if self.is_dark {

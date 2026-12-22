@@ -3,10 +3,10 @@
 
 //! 输入区模型选择卡片：推理强度主页与模型列表页。
 //!
-//! 对应 Electron `ComposerModelControl` 与 `model-card.css`：卡片宽 264px、
-//! 圆角 12px，主页含变体标签、当前模型行与滑块，列表页含返回按钮、搜索框
-//! 与按供应商分组的模型行。视图只接收借用数据与回调，状态与滚动句柄由
-//! 调用方保存。
+//! 对应 Electron `ComposerModelControl`、`model-card.css` 与 `overlay.css`：
+//! 卡片宽 264px、圆角 12px，浮层材质复用 `ui::widgets::composer_overlay`；
+//! 主页含变体标签、当前模型行与滑块，列表页含返回按钮、搜索框与按供应商
+//! 分组的模型行。视图只接收借用数据与回调，状态与滚动句柄由调用方保存。
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -14,7 +14,7 @@ use std::time::Duration;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ClickEvent, Div, ElementInputHandler, Entity,
     FocusHandle, FontWeight, KeyDownEvent, MouseDownEvent, ScrollHandle, Stateful, Window, canvas,
-    div, ease_out_quint, prelude::*, px,
+    div, prelude::*, px,
 };
 
 use theme::Theme;
@@ -87,14 +87,24 @@ pub struct ModelCardHandlers {
 }
 
 /// 面板高度上限：与 Electron `model-card.css` 一致，取 400px 与窗口高度减 180px
-/// 的较小者；列表页按此固定高度，内容超出时在内部滚动。
+/// 的较小者；列表页按内容自适应高度，超过上限时在内部滚动。
 const MAX_HEIGHT: f32 = 400.;
 const VIEWPORT_RESERVED: f32 = 180.;
-/// 面板宽度与圆角，对齐 Electron `model-card.css`。
+/// 面板宽度，对齐 Electron `model-card.css`。
 const PANEL_WIDTH: f32 = 264.;
-const PANEL_RADIUS: f32 = 12.;
-/// 弹出动画时长。
-const POPUP_DURATION_MS: u64 = 160;
+/// 列表页各区块高度，用于计算内容自适应高度。
+const HEADER_HEIGHT: f32 = 32.;
+const SEARCH_HEIGHT: f32 = 28.;
+const SEARCH_PADDING_Y: f32 = 12.;
+const GROUP_HEADER_HEIGHT: f32 = 28.;
+const ROW_HEIGHT: f32 = 28.;
+const GROUP_GAP: f32 = 10.;
+const LIST_PADDING_BOTTOM: f32 = 8.;
+const EMPTY_HEIGHT: f32 = 60.;
+/// 弹出动画：`popover-v2-in` 150ms `cubic-bezier(0.22, 1, 0.36, 1)`，
+/// 上移 4px 并淡入。
+const POPUP_DURATION_MS: u64 = 150;
+const POPUP_RISE: f32 = 4.;
 
 /// 渲染模型选择卡片；`serial` 每次打开递增，让弹出动画重新播放。
 pub fn render(
@@ -107,25 +117,27 @@ pub fn render(
     input_view: Entity<Screen>,
     handlers: ModelCardHandlers,
 ) -> AnyElement {
-    let max_height =
-        px((window.viewport_size().height.as_f32() - VIEWPORT_RESERVED).clamp(0., MAX_HEIGHT));
-    let panel = widgets::floating(theme, "composer-model-card")
+    let max_height = (window.viewport_size().height.as_f32() - VIEWPORT_RESERVED)
+        .clamp(0., MAX_HEIGHT);
+    let panel = widgets::composer_overlay(theme, "composer-model-card")
         .flex()
         .flex_col()
         .w(px(PANEL_WIDTH))
-        .rounded(px(PANEL_RADIUS))
         .overflow_hidden()
-        .max_h(max_height);
+        .max_h(px(max_height));
     let panel = match content {
         ModelCardContent::Main(view) => panel.child(main_page(theme, &view, &handlers)),
-        ModelCardContent::Models(view) => panel.h(max_height).child(models_page(
-            theme,
-            &view,
-            scroll,
-            search_focus,
-            input_view,
-            &handlers,
-        )),
+        ModelCardContent::Models(view) => {
+            let height = models_height(&view).min(max_height);
+            panel.h(px(height)).child(models_page(
+                theme,
+                &view,
+                scroll,
+                search_focus,
+                input_view,
+                &handlers,
+            ))
+        }
     };
     let on_out = handlers.on_out.clone();
 
@@ -133,10 +145,60 @@ pub fn render(
         .on_mouse_down_out(move |event, window, cx| on_out(event, window, cx))
         .with_animation(
             ("composer-model-card", serial),
-            Animation::new(Duration::from_millis(POPUP_DURATION_MS)).with_easing(ease_out_quint()),
-            |el, progress| el.opacity(progress),
+            Animation::new(Duration::from_millis(POPUP_DURATION_MS))
+                .with_easing(popup_easing),
+            |el, progress| {
+                let progress = progress.clamp(0., 1.);
+                el.opacity(progress)
+                    .mt(px(POPUP_RISE * (1. - progress)))
+            },
         )
         .into_any_element()
+}
+
+/// 列表页内容高度：头部、搜索区与各分组按固定行高累加，与 Electron
+/// 通过 ResizeObserver 得到的自适应高度一致。
+fn models_height(view: &ModelListView<'_>) -> f32 {
+    let mut list = LIST_PADDING_BOTTOM;
+    if view.groups.is_empty() {
+        list += EMPTY_HEIGHT;
+    } else {
+        for (index, group) in view.groups.iter().enumerate() {
+            if index > 0 {
+                list += GROUP_GAP;
+            }
+            list += GROUP_HEADER_HEIGHT;
+            list += group.rows.len() as f32 * ROW_HEIGHT;
+            // 分组内头部与各行之间 1px 间距。
+            list += group.rows.len() as f32;
+        }
+    }
+    HEADER_HEIGHT + SEARCH_PADDING_Y + SEARCH_HEIGHT + list
+}
+
+/// CSS `cubic-bezier(0.22, 1, 0.36, 1)`：起步快、收尾平滑的弹出曲线。
+fn popup_easing(t: f32) -> f32 {
+    let t = t.clamp(0., 1.);
+    let (mut low, mut high) = (0., 1.);
+    let mut u = t;
+    for _ in 0..24 {
+        let x = cubic_bezier(u, 0.22, 0.36);
+        if (x - t).abs() < 1e-5 {
+            break;
+        }
+        if x < t {
+            low = u;
+        } else {
+            high = u;
+        }
+        u = (low + high) / 2.;
+    }
+    cubic_bezier(u, 1., 1.)
+}
+
+fn cubic_bezier(u: f32, p1: f32, p2: f32) -> f32 {
+    let inv = 1. - u;
+    3. * inv * inv * u * p1 + 3. * inv * u * u * p2 + u * u * u
 }
 
 fn main_page(theme: &Theme, view: &ModelMainView<'_>, handlers: &ModelCardHandlers) -> Div {
@@ -326,7 +388,7 @@ fn search_field(
     let mut field = div()
         .id("composer-model-search")
         .relative()
-        .h(px(28.))
+        .h(px(SEARCH_HEIGHT))
         .w_full()
         .flex()
         .items_center()
@@ -391,25 +453,19 @@ fn model_list(
     scroll: &ScrollHandle,
     handlers: &ModelCardHandlers,
 ) -> Stateful<Div> {
-    let mut items = Vec::new();
-    for (group_index, group) in view.groups.iter().enumerate() {
-        items.push(group_header(theme, group, group_index > 0).into_any_element());
-        for row in &group.rows {
-            items.push(model_row(theme, row, handlers).into_any_element());
-        }
-    }
     let mut list = div()
         .id("composer-model-scroll")
         .flex()
         .flex_col()
         .flex_1()
         .min_h(px(0.))
-        .gap(px(1.))
+        .gap(px(GROUP_GAP))
         .overflow_y_scroll()
+        .scrollbar_width(px(0.))
         .track_scroll(scroll)
         .px(px(8.))
-        .pb(px(8.));
-    if items.is_empty() {
+        .pb(px(LIST_PADDING_BOTTOM));
+    if view.groups.is_empty() {
         list = list.child(
             div()
                 .w_full()
@@ -421,21 +477,31 @@ fn model_list(
                 .child(view.empty_label.to_owned()),
         );
     } else {
-        list = list.children(items);
+        for group in &view.groups {
+            let mut section = div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .gap(px(1.))
+                .child(group_header(theme, group));
+            for row in &group.rows {
+                section = section.child(model_row(theme, row, handlers));
+            }
+            list = list.child(section);
+        }
     }
     list
 }
 
-fn group_header(theme: &Theme, group: &ModelGroupView<'_>, spaced: bool) -> Div {
+fn group_header(theme: &Theme, group: &ModelGroupView<'_>) -> Div {
     let colors = theme.colors;
     div()
         .w_full()
-        .min_h(px(28.))
+        .min_h(px(GROUP_HEADER_HEIGHT))
         .px(px(8.))
         .flex()
         .items_center()
         .gap(px(6.))
-        .when(spaced, |el| el.mt(px(9.)))
         .child(
             div()
                 .min_w(px(0.))
@@ -466,8 +532,9 @@ fn model_row(theme: &Theme, row: &ModelRowView<'_>, handlers: &ModelCardHandlers
     div()
         .id(("composer-model-row", option_index))
         .w_full()
-        .h(px(28.))
+        .min_h(px(ROW_HEIGHT))
         .px(px(8.))
+        .py(px(4.))
         .flex()
         .items_center()
         .gap(px(8.))
@@ -484,7 +551,7 @@ fn model_row(theme: &Theme, row: &ModelRowView<'_>, handlers: &ModelCardHandlers
                 .items_center()
                 .justify_center()
                 .when(row.selected, |el| {
-                    el.child(Icon::NewCheck.view(16., colors.text_base))
+                    el.child(Icon::NewCheck.view(16., colors.icon_primary))
                 }),
         )
         .child(

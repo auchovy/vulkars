@@ -10,7 +10,7 @@
 use std::ops::Range;
 
 use base64::Engine;
-use protocol::model::{ModelInfo, ModelRef, ModelStatus, TokenUsage};
+use protocol::model::{ModelInfo, ModelRef, ModelStatus, TokenUsage, UNKNOWN_CONTEXT_WINDOW};
 use protocol::session::SessionStats;
 use serde_json::{Value, json};
 
@@ -785,17 +785,23 @@ pub struct ComposerStatusView {
 
 /// 按旧版上下文预算算法计算窗口占用、输出预留与安全余量。
 ///
-/// `measured` 是最近一次实测的提示词 token；`limit` 为测量该步骤的模型上下文上限，
-/// `output_limit` 为同一模型的输出上限（为 0 时回退到 32k）。
+/// `measured` 是最近一次实测的提示词 token；`limit` 为测量该步骤的模型上下文上限
+/// （未配置时按 [`UNKNOWN_CONTEXT_WINDOW`] 估算），`output_limit` 为同一模型的
+/// 输出上限（为 0 时回退到 32k）。
 pub fn context_status_view(
     limit: u64,
     output_limit: u64,
     measured: u64,
     split: StatusPromptChars,
 ) -> Option<ContextStatusView> {
-    if limit == 0 || measured == 0 {
+    if measured == 0 {
         return None;
     }
+    let limit = if limit == 0 {
+        UNKNOWN_CONTEXT_WINDOW
+    } else {
+        limit
+    };
     let limit_i = limit as i128;
     let measured_i = measured as i128;
     let used_i = measured_i.min(limit_i);

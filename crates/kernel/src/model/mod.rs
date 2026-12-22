@@ -14,6 +14,7 @@ use crate::tool::ToolDefinition;
 mod catalog;
 mod resolver;
 mod retry;
+mod variant;
 
 pub(crate) use ai::{ModelRequest, ModelStreamEvent};
 pub(crate) use catalog::{ModelCatalog, supports_text};

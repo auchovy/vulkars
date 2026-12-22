@@ -206,6 +206,9 @@ impl From<ModelSelection> for ModelRef {
     }
 }
 
+/// 模型未配置上下文上限时假定的常见窗口大小（TS `UNKNOWN_WINDOW`）。
+pub const UNKNOWN_CONTEXT_WINDOW: u64 = 200_000;
+
 /// 模型上下文与输出 token 上限。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelLimit {

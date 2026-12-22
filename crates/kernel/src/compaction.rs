@@ -14,7 +14,7 @@ use protocol::config::{CompactionBuffer, ConfigInfo};
 use protocol::event::Event;
 use protocol::id::SessionId;
 use protocol::message::{ContentPart, Message, Role};
-use protocol::model::{ModelInfo, ModelLimit};
+use protocol::model::{ModelInfo, ModelLimit, UNKNOWN_CONTEXT_WINDOW};
 use serde_json::json;
 
 use crate::bus::EventBus;
@@ -25,8 +25,6 @@ use crate::provider::ProviderCatalog;
 use crate::session::Session;
 use crate::store::SessionStore;
 
-/// 未知模型窗口时假定的上下文大小（TS `UNKNOWN_WINDOW`）。
-const UNKNOWN_WINDOW: u64 = 200_000;
 /// 窗口至少预留的空闲 token（TS `RESERVE_MIN`）。
 const RESERVE_MIN: u64 = 16_000;
 /// 默认自动压缩预留的窗口比例（TS `RESERVE_SHARE`）。
@@ -514,7 +512,7 @@ fn transcript_budget(limit: &ModelLimit) -> usize {
 
 fn input_window(limit: &ModelLimit) -> u64 {
     let context = if limit.context == 0 {
-        UNKNOWN_WINDOW
+        UNKNOWN_CONTEXT_WINDOW
     } else {
         limit.context
     };

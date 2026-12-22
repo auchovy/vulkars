@@ -10,6 +10,8 @@ use protocol::model::{ModelInfo, ModelRef, ModelStatus, ProviderId};
 use crate::provider::ProviderCatalog;
 use ai::overlays::{merge_compatibility, merge_headers, merge_overlay, model_settings};
 
+use super::variant;
+
 const SMALL_FAMILIES: [&str; 4] = [
     "gpt-luna",
     "gemini-flash-lite",
@@ -55,6 +57,17 @@ impl ModelCatalog {
                 merged.overlays.headers =
                     merge_headers(&provider.overlays.headers, &model.overlays.headers);
                 merged.overlays.body = merge_overlay(&provider.overlays.body, &model.overlays.body);
+                if merged.variants.is_empty() {
+                    if let Some(package) = merged.package.clone() {
+                        let model_id = if merged.model_id.is_empty() {
+                            merged.id.clone()
+                        } else {
+                            merged.model_id.clone()
+                        };
+                        merged.variants =
+                            variant::resolve(&package, &model_id, merged.limit.output);
+                    }
+                }
 
                 // 该提供商不提供的模型类型不可被选择器、默认值或解析器触达。
                 if ai::providers::filters_zero_cost_models(provider.id.as_str())
