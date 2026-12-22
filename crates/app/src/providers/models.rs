@@ -7,8 +7,8 @@ use std::collections::{HashMap, HashSet};
 
 use gpui::{App, Context, FocusHandle, IntoElement, KeyDownEvent, Render, Window};
 
-use ui::providers::models::{ModelAction, ModelListView, ModelRowView};
-use ui::theme::Theme;
+use crate::providers::view::models::{ModelAction, ModelListView, ModelRowView};
+use theme::Theme;
 
 use super::catalog::{
     ModelInfo, ModelKey, demo_models, is_free_model, latest_models, unique_models,
@@ -429,7 +429,7 @@ impl Render for ModelList {
             let _ = weak.update(cx, |list, cx| list.on_search_key(event, cx));
         };
 
-        ui::providers::models::render(&theme, &view, on_action, on_search_key)
+        crate::providers::view::models::render(&theme, &view, on_action, on_search_key)
     }
 }
 

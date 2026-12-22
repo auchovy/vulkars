@@ -8,7 +8,7 @@
 //! [`commands`](super::commands) 的规则，点击后统一交给 [`Screen`](crate::session::Screen) 派发。
 
 use protocol::session::SessionStatus;
-use ui::session::header::{HeaderActionView, HeaderUsageView, HeaderView};
+use crate::session::view::header::{HeaderActionView, HeaderUsageView, HeaderView};
 use ui::widgets::{self, ButtonVariant};
 
 use super::commands::{CommandContext, CommandId, is_enabled};

@@ -3,15 +3,15 @@
 
 //! 可渲染文件树（供侧面板/主界面接线）。
 //!
-//! 行视觉统一由 [`ui::side_panel`] 提供，这里只做状态到 [`FileRowView`] 的数据
+//! 行视觉统一由 [`crate::shell::view::side_panel`] 提供，这里只做状态到 [`FileRowView`] 的数据
 //! 投影与动作接线。
 
 use gpui::{AnyElement, Context, Div, Render, Window, prelude::*};
 
-use ui::side_panel::{
+use crate::shell::view::side_panel::{
     FileRowView, FileTreeAction, render_file_rows, render_file_rows_static, render_file_tree_empty,
 };
-use ui::theme::Theme;
+use theme::Theme;
 
 use super::listing::transition_file_tree;
 use super::node::FileKind;

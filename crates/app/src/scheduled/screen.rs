@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-//! 定时任务屏幕：业务状态、事件处理与视图投影；视觉组件位于 [`ui::scheduled`]。
+//! 定时任务屏幕：业务状态、事件处理与视图投影；视觉组件位于子模块 [`view`]。
 //! 对应 Electron `packages/app/src/scheduled/{route,new-dialog}.tsx`。
 //!
 //! 列表是单栏融合页：任务按运行中/已暂停/已完成分组，点击卡片内联展开详情。
@@ -13,7 +13,7 @@ use gpui::{
     Window,
 };
 
-use ui::theme::Theme;
+use theme::Theme;
 
 use crate::navigation::Navigation;
 
@@ -323,7 +323,7 @@ impl Screen {
             cx.notify();
             return;
         }
-        if ui::module::edit_query(&mut self.query, event) {
+        if crate::module::edit_query(&mut self.query, event) {
             self.sync_selection();
             cx.notify();
         }

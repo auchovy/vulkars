@@ -12,6 +12,7 @@ pub mod model;
 pub mod projects;
 pub mod screen;
 pub mod sessions;
+pub(crate) mod view;
 
 pub use model::{
     HomeProjectSelection, LocalDraft, LocalProject, ProjectServer, focused_server,

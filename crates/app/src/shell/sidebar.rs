@@ -4,7 +4,7 @@
 //! 左侧导航栏（对应 `packages/app/src/shell/replica/sidebar.tsx` 与
 //! `primary-nav.tsx`）。
 //!
-//! 视觉组件位于 [`ui::sidebar`]，这里保留实体状态、数据投影与动作接线。
+//! 视觉组件位于 [`crate::shell::view::sidebar`]，这里保留实体状态、数据投影与动作接线。
 //! 同时保留无参的 [`render`] 供静态演示调用。[`Sidebar`] 实体观察
 //! [`Navigation`] 并在点击后通过 `Navigation::navigate` 切换路由。
 
@@ -12,10 +12,10 @@ use gpui::{AnyElement, Context, Entity, Pixels, Render, Window, prelude::*};
 
 use crate::navigation::{Navigation, Route};
 use ui::icons::Icon;
-use ui::sidebar::{
+use crate::shell::view::sidebar::{
     RailDestination, SidebarAction, SidebarProjectData, SidebarSessionData, SidebarView,
 };
-use ui::theme::Theme;
+use theme::Theme;
 
 /// 一级导航目的地，对应 `primary-nav.tsx` 的 `DESTINATIONS`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -339,7 +339,7 @@ impl Render for Sidebar {
             reconnecting: self.model.reconnecting,
         };
         let this = cx.weak_entity();
-        ui::sidebar::render(&theme, &view, move |action, _window, cx| {
+        crate::shell::view::sidebar::render(&theme, &view, move |action, _window, cx| {
             let _ = this.update(cx, |this, cx| this.apply_action(action, cx));
         })
     }
@@ -356,5 +356,5 @@ pub fn render(theme: &Theme) -> AnyElement {
         account_name: None,
         reconnecting: false,
     };
-    ui::sidebar::render_static(theme, &view)
+    crate::shell::view::sidebar::render_static(theme, &view)
 }

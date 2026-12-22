@@ -3,8 +3,8 @@
 
 use gpui::{App, Context, FocusHandle, IntoElement, KeyDownEvent, Render, Window};
 
-use ui::servers::connect::{DialogAction, DialogView, FieldKind, FieldView, FormField};
-use ui::theme::Theme;
+use crate::servers::view::connect::{DialogAction, DialogView, FieldKind, FieldView, FormField};
+use theme::Theme;
 
 use super::error::{ServerConnectErrorContext, ServerConnectSurface};
 use super::machine::transition_server_connect;
@@ -217,7 +217,7 @@ impl Render for ServerConnectDialog {
         let view = self.view();
 
         if self.state.status() == ServerConnectStatus::Closed {
-            return ui::servers::connect::closed(&theme);
+            return crate::servers::view::connect::closed(&theme);
         }
 
         let is_password = view.draft.method == ConnectMethod::Password;
@@ -342,6 +342,6 @@ impl Render for ServerConnectDialog {
                 });
             };
 
-        ui::servers::connect::dialog(&theme, &view, on_action, on_field_key)
+        crate::servers::view::connect::dialog(&theme, &view, on_action, on_field_key)
     }
 }

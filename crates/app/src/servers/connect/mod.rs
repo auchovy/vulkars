@@ -31,8 +31,8 @@ pub use state::{
 pub use view::{ServerConnectView, select_server_connect_view};
 
 /// 字段枚举到 ui 视觉字段标识的映射。
-pub(crate) fn field_kind(field: ServerConnectField) -> ui::servers::connect::FieldKind {
-    use ui::servers::connect::FieldKind;
+pub(crate) fn field_kind(field: ServerConnectField) -> crate::servers::view::connect::FieldKind {
+    use crate::servers::view::connect::FieldKind;
 
     match field {
         ServerConnectField::Link => FieldKind::Link,
@@ -43,8 +43,8 @@ pub(crate) fn field_kind(field: ServerConnectField) -> ui::servers::connect::Fie
 }
 
 /// ui 视觉字段标识回到字段枚举。
-pub(crate) fn server_field(kind: ui::servers::connect::FieldKind) -> ServerConnectField {
-    use ui::servers::connect::FieldKind;
+pub(crate) fn server_field(kind: crate::servers::view::connect::FieldKind) -> ServerConnectField {
+    use crate::servers::view::connect::FieldKind;
 
     match kind {
         FieldKind::Link => ServerConnectField::Link,

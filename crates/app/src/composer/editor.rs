@@ -11,13 +11,13 @@ use gpui::{
     MouseUpEvent, Stateful, WeakEntity, Window, canvas,
 };
 
-use ui::composer::editor::{EditorGeometry, EditorView};
-use ui::theme::Theme;
+use crate::composer::view::editor::{EditorGeometry, EditorView};
+use theme::Theme;
 
 use super::Screen;
 use super::model::Draft;
 
-pub(super) use ui::composer::editor::{LINE_HEIGHT, TEXT_SIZE};
+pub(super) use crate::composer::view::editor::{LINE_HEIGHT, TEXT_SIZE};
 
 /// 编辑器按键处理后交给宿主的动作。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -141,11 +141,11 @@ pub fn render(
         focused,
     };
 
-    ui::composer::editor::render(
+    crate::composer::view::editor::render(
         theme,
         &editor,
         geometry,
-        ui::composer::editor::input_layer(input_layer),
+        crate::composer::view::editor::input_layer(input_layer),
     )
 }
 

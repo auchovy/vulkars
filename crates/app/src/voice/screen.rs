@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gpui::{ClickEvent, Context, IntoElement, Render, Window};
-use ui::theme::Theme;
+use theme::Theme;
 
 use super::machine::{
     DelegationRequest, FinishOutcome, HeardReply, ToolCall, ToolOutput, VoiceCallEffect,

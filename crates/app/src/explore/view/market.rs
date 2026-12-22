@@ -7,8 +7,8 @@ use gpui::prelude::*;
 use gpui::{AnyElement, App, Div, FontWeight, Stateful, Window, div, px};
 
 use ui::icons::Icon;
-use ui::module;
-use ui::theme::Theme;
+use crate::module;
+use theme::Theme;
 
 use crate::explore::catalog::{ExploreSection, MarketEntry, MarketGroup, MarketSection};
 

@@ -37,4 +37,4 @@ pub use state::{
     DIRECTORY_LIST_TIMEOUT_MS, DirectoryState, FileTreeEffect, FileTreeEvent, FileTreeState,
     FileTreeTransition, create_file_tree_state, tree_key,
 };
-pub use ui::side_panel::render_file_tree_header;
+pub use crate::shell::view::side_panel::render_file_tree_header;

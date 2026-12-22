@@ -7,7 +7,7 @@ use gpui::{AnyElement, Context, IntoElement, prelude::*};
 
 use protocol::credential::CredentialValue;
 use protocol::model::ProviderInfo;
-use ui::theme::Theme;
+use theme::Theme;
 
 use crate::settings::Screen;
 

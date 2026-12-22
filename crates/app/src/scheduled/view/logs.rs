@@ -5,9 +5,9 @@
 
 use gpui::{AnyElement, Div, prelude::*};
 
-use ui::module;
-use ui::module::Tone;
-use ui::theme::Theme;
+use crate::module;
+use crate::module::Tone;
+use theme::Theme;
 
 /// 一条执行日志的只读数据。
 pub struct LogEntryView<'a> {

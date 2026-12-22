@@ -13,7 +13,7 @@ use gpui::{
 use super::MarkdownKind;
 use super::ast::Inline;
 use crate::selection::{SelectableText, SelectionHandle};
-use crate::theme::Theme;
+use theme::Theme;
 
 /// 等宽字体族；CSS 的 `--font-family-mono-default` 以 Menlo 开头。
 const MONO_FONT_FAMILY: &str = "Menlo";

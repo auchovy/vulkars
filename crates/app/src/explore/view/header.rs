@@ -6,8 +6,8 @@
 use gpui::prelude::*;
 use gpui::{App, ClickEvent, Div, KeyDownEvent, Window, div, px};
 
-use ui::module;
-use ui::theme::Theme;
+use crate::module;
+use theme::Theme;
 use ui::widgets;
 
 use crate::explore::catalog::ExploreSection;

@@ -17,7 +17,7 @@ mod text;
 use gpui::{AnyElement, SharedString, div, prelude::*, px};
 
 use crate::selection::SelectionHandle;
-use crate::theme::Theme;
+use theme::Theme;
 
 /// 行内嵌套与块级嵌套的递归上限，防止恶意深嵌套耗尽调用栈。
 const MAX_INLINE_DEPTH: usize = 16;

@@ -6,7 +6,7 @@
 use gpui::{AnyElement, ClickEvent, Context, IntoElement, prelude::*};
 
 use protocol::model::ModelInfo;
-use ui::theme::Theme;
+use theme::Theme;
 
 use crate::navigation::SettingsPage;
 use crate::settings::Screen;
@@ -113,7 +113,7 @@ fn model_row(
         screen.toggle_model_visible(&toggle_provider, &toggle_model);
         cx.notify();
     });
-    let switch = ui::settings::toggle(theme, ("settings-model-visible", index), visible, on_toggle);
+    let switch = crate::settings::view::toggle(theme, ("settings-model-visible", index), visible, on_toggle);
 
     let description = if model.enabled {
         format!("{} · {}", model.provider_id, model.id)

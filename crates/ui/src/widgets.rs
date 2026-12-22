@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-//! 基础控件库：纯 GPUI `div` 样式组合，颜色全部来自 [`crate::theme::Theme`]，
+//! 基础控件库：纯 GPUI `div` 样式组合，颜色全部来自 [`theme::Theme`]，
 //! 尺寸、圆角与字号注明所对应的 CSS 控件规则或 token。
 
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -12,7 +12,7 @@ use gpui::{
     Rgba, SharedString, Stateful, Window, div, prelude::*, px,
 };
 
-use crate::theme::Theme;
+use theme::Theme;
 
 /// spinner 动画使用唯一 ElementId，避免多个加载指示器共享动画状态。
 static SPINNER_ID: AtomicUsize = AtomicUsize::new(0);
@@ -31,21 +31,6 @@ pub fn sidebar_toggle(theme: &Theme) -> Stateful<Div> {
         .cursor_pointer()
         .hover(|style| style.bg(theme.colors.hover_bg))
         .child(crate::icons::Icon::LayoutLeftFull.view(16., theme.colors.text_muted))
-}
-
-pub fn icon_chip(theme: &Theme, glyph: &'static str) -> Div {
-    div()
-        .size(px(26.))
-        // --radius-md: 8px；GPUI 的 rounded_md 基于 rem，这里显式取 token 值。
-        .rounded(px(8.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_size(px(13.))
-        .text_color(theme.colors.text_secondary)
-        .cursor_pointer()
-        .hover(|style| style.bg(theme.colors.hover_bg))
-        .child(glyph)
 }
 
 pub fn tab_chip(theme: &Theme, label: &'static str, selected: bool) -> Div {
@@ -171,39 +156,6 @@ pub fn button(
             .hover(move |style| style.bg(hover_bg))
             .on_click(on_click)
     }
-}
-
-/// 图标按钮：ghost-muted 外观、normal 尺寸 24×24、圆角 8px，
-/// 图标色取 `--v2-icon-icon-muted`（text_muted），悬停叠加 overlay-hover。
-/// 来源 icon-button.css [data-size="normal"] / [data-variant="ghost-muted"]。
-pub fn icon_button(
-    theme: &Theme,
-    id: impl Into<ElementId>,
-    glyph: &'static str,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
-    div()
-        .id(id)
-        .size(px(24.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(8.))
-        .text_size(px(14.))
-        .line_height(px(20.))
-        .text_color(theme.colors.text_muted)
-        .cursor_pointer()
-        .hover(|style| style.bg(theme.colors.overlay_hover))
-        .on_click(on_click)
-        .child(glyph)
-}
-
-/// 文本输入框外壳：高 28px、宽 280px、左右内边距 8px、圆角 --radius-lg (12px)、
-/// 字号 14px、底色 --v2-background-bg-base、投影 --v2-elevation-input。
-/// 来源 text-input.css [data-component="text-input-v2"]；
-/// 光标与焦点状态由调用方挂载到返回的元素上。
-pub fn text_input(theme: &Theme, value: &str, placeholder: &str, disabled: bool) -> Div {
-    input_shell(theme, value, placeholder, disabled, None)
 }
 
 /// 搜索输入框外壳：与文本输入框共用外观，前置搜索图标占位字形。
@@ -661,44 +613,6 @@ fn spinner_dots(color: Rgba, phase: f32) -> Div {
     })
 }
 
-/// 紧凑操作按钮：高 28px、左右内边距 12px、圆角 8px、字号 12px。
-/// `primary` 用发送键底色，次级用抬升底色；用于业务屏内的主次操作。
-pub fn compact_button(
-    theme: &Theme,
-    id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
-    primary: bool,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
-    let colors = theme.colors;
-    let element = div()
-        .id(id)
-        .h(px(28.))
-        .px_3()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded_md()
-        .border_1()
-        .border_color(colors.hairline)
-        .text_size(px(12.))
-        .cursor_pointer()
-        .on_click(on_click)
-        .child(label.into());
-
-    if primary {
-        element
-            .bg(colors.send_bg)
-            .text_color(colors.text_base)
-            .hover(move |style| style.bg(colors.active_bg))
-    } else {
-        element
-            .bg(colors.raised_bg)
-            .text_color(colors.text_base)
-            .hover(move |style| style.bg(colors.hover_bg))
-    }
-}
-
 /// 强调主按钮：高 30px、左右内边距 12px、强调色底与反色文字、字重 medium，
 /// 悬停降到 0.9 透明度；用于连接对话框等引导流程的主操作。
 pub fn accent_button(
@@ -749,43 +663,6 @@ pub fn subtle_button(
         .child(label.into())
 }
 
-/// 带图标徽章的空状态：40px 圆角图标框 + 标题 + 提示文案，纵向居中并撑满剩余空间。
-pub fn empty_state_with_icon(theme: &Theme, glyph: &'static str, title: &str, hint: &str) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .gap_2()
-        .py_10()
-        .flex_grow_1()
-        .child(
-            div()
-                .size(px(40.))
-                .rounded_lg()
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(theme.colors.raised_bg)
-                .text_size(px(16.))
-                .text_color(theme.colors.text_muted)
-                .child(glyph),
-        )
-        .child(
-            div()
-                .text_size(px(13.))
-                .font_weight(FontWeight::MEDIUM)
-                .child(title.to_owned()),
-        )
-        .child(
-            div()
-                .max_w(px(320.))
-                .text_size(px(12.))
-                .text_color(theme.colors.text_muted)
-                .child(hint.to_owned()),
-        )
-}
-
 /// 统计卡片：固定 180px 宽、内边距 12px、圆角 8px、抬升底色与发丝描边，
 /// 上方 11px 弱化标签，下方 13px 数值。
 pub fn stat(theme: &Theme, label: impl Into<SharedString>, value: impl Into<SharedString>) -> Div {
@@ -811,26 +688,6 @@ pub fn stat(theme: &Theme, label: impl Into<SharedString>, value: impl Into<Shar
                 .text_color(theme.colors.text_base)
                 .child(value.into()),
         )
-}
-
-/// 带小标题的内容分组：12px medium 次级标题 + 8px 间距的内容。
-pub fn group_section(
-    theme: &Theme,
-    title: impl Into<SharedString>,
-    content: impl IntoElement,
-) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .child(
-            div()
-                .text_size(px(12.))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(theme.colors.text_secondary)
-                .child(title.into()),
-        )
-        .child(content)
 }
 
 /// 字段标签：12px medium 次级文字，用于表单分组标题。

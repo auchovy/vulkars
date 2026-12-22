@@ -4,7 +4,7 @@
 //! 定时任务融合页布局：单栏页头、状态分组卡片、内联展开详情与新建表单页。
 //! 对应 Electron `packages/app/src/scheduled/{route,new-dialog}.tsx`。
 //!
-//! 只负责视图数据与布局组合，通用组件来自 `ui::module`；
+//! 只负责视图数据与布局组合，通用组件来自 `crate::module`；
 //! 状态机、表单状态、数据投影与动作接线由 [`super::screen`] 负责。
 
 mod detail;
@@ -20,7 +20,7 @@ pub use list::{TaskEmptyView, TaskGroupView, TaskRowView};
 pub use logs::{LogEntryView, LogsView};
 pub use new_task::{FormStep, FrequencyView, NewTaskView, PermissionView, ProjectView};
 pub use page::{PaneView, ScheduledView, render};
-pub use ui::module::Tone;
+pub use crate::module::Tone;
 
 /// 定时任务交互动作；只携带索引，避免闭包捕获字符串。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

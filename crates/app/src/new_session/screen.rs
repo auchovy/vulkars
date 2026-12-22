@@ -8,8 +8,8 @@
 
 use gpui::{App, Context, Entity, IntoElement, Render, Subscription, Window};
 
-use ui::new_session::{MenuRowView, MenuView, ScreenAction, ScreenView, TriggerView};
-use ui::theme::Theme;
+use crate::new_session::view::{MenuRowView, MenuView, ScreenAction, ScreenView, TriggerView};
+use theme::Theme;
 
 use crate::composer;
 use crate::navigation::{Navigation, Route};
@@ -148,7 +148,7 @@ impl Render for Screen {
         let on_action = move |action: ScreenAction, _window: &mut Window, cx: &mut App| {
             let _ = weak.update(cx, |screen, cx| screen.handle_action(action, cx));
         };
-        ui::new_session::render(
+        crate::new_session::view::render(
             &theme,
             &view,
             self.composer.clone().into_any_element(),

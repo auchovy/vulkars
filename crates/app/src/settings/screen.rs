@@ -8,7 +8,7 @@
 //! 通过 [`Screen::set_settings`] / [`Screen::set_memory`] 从持久化层灌入，
 //! 并读取 [`Screen::settings`] / [`Screen::memory`] 写回。
 //!
-//! 视觉外壳、导航、搜索与分页容器位于 [`ui::settings`]；设置页以弹窗叠加在
+//! 视觉外壳、导航、搜索与分页容器位于 [`crate::settings::view`]；设置页以弹窗叠加在
 //! 根视图上，由 `root.rs` 负责开合与关闭后的路由恢复。
 
 use gpui::{
@@ -19,8 +19,8 @@ use protocol::config::{ConfigPatch, MemoryAutoInject, MemoryConfig};
 use protocol::credential::{CredentialCreateInput, CredentialEntry};
 use protocol::id::CredentialId;
 use protocol::model::{ModelInfo, ModelSelection, ProviderInfo};
-use ui::settings::sidebar::Section as UiSection;
-use ui::theme::Theme;
+use crate::settings::view::sidebar::Section as UiSection;
+use theme::Theme;
 
 use crate::navigation::{Navigation, Route, SettingsPage};
 
@@ -288,7 +288,7 @@ impl Screen {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> Stateful<gpui::Div> {
-        let view = ui::settings::search::SearchField {
+        let view = crate::settings::view::search::SearchField {
             id: "settings-keybind-search",
             query: &self.keybind_query,
             placeholder: "搜索快捷键",
@@ -299,7 +299,7 @@ impl Screen {
                 cx.notify();
             }
         });
-        ui::settings::search::render_search_field(theme, &view, on_key)
+        crate::settings::view::search::render_search_field(theme, &view, on_key)
     }
 
     fn content(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -327,13 +327,13 @@ impl Screen {
                 .flex()
                 .flex_col()
                 .gap_4()
-                .child(ui::settings::note(theme, format!("设置保存失败：{error}")))
+                .child(crate::settings::view::note(theme, format!("设置保存失败：{error}")))
                 .child(page_view)
                 .into_any_element(),
             None => page_view,
         };
 
-        ui::settings::search::render_content_scroll(theme, page_view).into_any_element()
+        crate::settings::view::search::render_content_scroll(theme, page_view).into_any_element()
     }
 
     fn search_results(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -363,7 +363,7 @@ impl Screen {
                 if category != Some(current) {
                     category = Some(current);
                     children.push(
-                        ui::settings::search::render_group_label(theme, current.label())
+                        crate::settings::view::search::render_group_label(theme, current.label())
                             .into_any_element(),
                     );
                 }
@@ -371,7 +371,7 @@ impl Screen {
             }
         }
 
-        ui::settings::search::render_results_scroll(theme, children).into_any_element()
+        crate::settings::view::search::render_results_scroll(theme, children).into_any_element()
     }
 }
 
@@ -379,7 +379,7 @@ impl Render for Screen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::from_appearance(window.appearance());
         let section = to_ui_section(self.page);
-        let search = ui::settings::search::SearchField {
+        let search = crate::settings::view::search::SearchField {
             id: "settings-search",
             query: &self.query,
             placeholder: "搜索设置",
@@ -403,7 +403,7 @@ impl Render for Screen {
             });
         };
         let content = self.content(&theme, cx);
-        ui::settings::dialog::render(
+        crate::settings::view::dialog::render(
             &theme,
             section,
             &search,
@@ -422,14 +422,14 @@ fn result_row(
 ) -> Stateful<gpui::Div> {
     let page = item.page;
     let entity = cx.weak_entity();
-    let view = ui::settings::search::SearchResultView {
+    let view = crate::settings::view::search::SearchResultView {
         id: &item.id,
         title: &item.title,
         description: &item.description,
         page_name: &item.page_name,
         owner: &item.owner,
     };
-    ui::settings::search::render_result_row(theme, &view, move |_, _, cx| {
+    crate::settings::view::search::render_result_row(theme, &view, move |_, _, cx| {
         let _ = entity.update(cx, |screen, cx| screen.navigate(page, cx));
     })
 }

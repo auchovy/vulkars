@@ -17,6 +17,7 @@
 pub mod diff;
 pub mod screen;
 pub mod theme;
+pub(crate) mod view;
 
 pub use diff::DiffSummary;
 pub use screen::{OpenFile, Screen};

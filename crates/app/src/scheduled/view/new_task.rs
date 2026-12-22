@@ -5,8 +5,8 @@
 
 use gpui::{AnyElement, App, Div, Stateful, Window, prelude::*};
 
-use ui::module;
-use ui::theme::Theme;
+use crate::module;
+use theme::Theme;
 use ui::widgets;
 
 use super::{ScheduledAction, Tone, click};

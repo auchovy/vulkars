@@ -5,7 +5,7 @@
 
 use gpui::{AnyElement, Context, Div, IntoElement, prelude::*};
 
-use ui::theme::Theme;
+use theme::Theme;
 
 use crate::settings::Screen;
 

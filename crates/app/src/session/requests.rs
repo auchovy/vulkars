@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use protocol::id::{PermissionId, SessionId};
 use protocol::permission::{PermissionReply, PermissionRequest};
-use ui::session::requests::{
+use crate::session::view::requests::{
     DockView, ElicitationDockView, ElicitationFieldView, PermissionDockView, QuestionDockView,
     QuestionFieldView, QuestionOptionView, WebSearchDockView, WebSearchOptionView,
 };

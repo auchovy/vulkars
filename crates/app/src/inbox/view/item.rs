@@ -6,8 +6,8 @@
 use gpui::{App, Div, Window, prelude::*};
 
 use ui::icons::Icon;
-use ui::module::{self, Tone};
-use ui::theme::Theme;
+use crate::module::{self, Tone};
+use theme::Theme;
 
 use super::detail;
 use super::time::relative_time;

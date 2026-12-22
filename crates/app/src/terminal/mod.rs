@@ -18,7 +18,9 @@ use gpui::{
     outline, point, prelude::*, px, size,
 };
 use tokio::sync::mpsc;
-use ui::theme::Theme;
+use theme::Theme;
+
+pub(crate) mod view;
 
 const FONT_SIZE: f32 = 13.;
 const LINE_HEIGHT: f32 = 18.;
@@ -411,7 +413,7 @@ impl Render for Screen {
         .size_full();
 
         let error = self.error.clone();
-        let mut root = ui::terminal::screen(&theme)
+        let mut root = crate::terminal::view::screen(&theme)
             .track_focus(&self.focus_handle)
             .on_mouse_down(
                 MouseButton::Left,
@@ -445,7 +447,7 @@ impl Render for Screen {
             let on_restart = cx.listener(|this, _: &ClickEvent, window, cx| {
                 this.restart_last(window, cx);
             });
-            root = root.child(ui::terminal::error_overlay(&theme, &error, on_restart));
+            root = root.child(crate::terminal::view::error_overlay(&theme, &error, on_restart));
         }
         root
     }

@@ -4,7 +4,7 @@
 //! git diff 行标记：用 `gpui_monaco::diff` 计算基线到当前文档的变化，
 //! 生成整行装饰与按行统计。
 //!
-//! 颜色取自 `ui::theme::editor` 的 diff token：新增绿、删除红、修改蓝。
+//! 颜色取自 `theme::editor` 的 diff token：新增绿、删除红、修改蓝。
 
 use std::ops::Range;
 
@@ -14,7 +14,7 @@ use gpui_monaco::text::{PointUtf16, normalize_line_endings};
 use gpui_monaco::{
     DecorationColor, DecorationOptions, OverviewRulerDecoration, OverviewRulerLane, TextModel,
 };
-use ui::theme::editor as tokens;
+use theme::editor as tokens;
 
 /// 按行统计的 diff 变化量。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -3,17 +3,17 @@
 
 //! 右侧侧面板（对应 `packages/app/src/shell` 的右侧文件树、上下文与检查分区）。
 //!
-//! 视觉组件位于 [`ui::side_panel`]，这里保留实体状态、数据投影与动作接线；
+//! 视觉组件位于 [`crate::shell::view::side_panel`]，这里保留实体状态、数据投影与动作接线；
 //! 保留无参的 [`render`] 供静态演示调用，实际窗口使用 [`SidePanel`] 实体持有分区
 //! 数据模型与展开、选中状态。
 
 use gpui::{AnyElement, Context, Entity, Pixels, Render, Window, prelude::*};
 
-use ui::side_panel::{
+use crate::shell::view::side_panel::{
     CheckItemView, CheckStatusView, ContextCardView, FileRowView, SidePanelAction, SidePanelBody,
     SidePanelTab, SidePanelView,
 };
-use ui::theme::Theme;
+use theme::Theme;
 
 /// 侧面板的顶部分区。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -471,7 +471,7 @@ impl Render for SidePanel {
             show_refresh: false,
         };
         let this = cx.weak_entity();
-        ui::side_panel::render(&theme, &view, move |action, _window, cx| {
+        crate::shell::view::side_panel::render(&theme, &view, move |action, _window, cx| {
             let _ = this.update(cx, |this, cx| this.apply_action(action, cx));
         })
     }
@@ -501,7 +501,7 @@ pub fn render_with(theme: &Theme, model: &SidePanelModel) -> AnyElement {
         show_new_tab: false,
         show_refresh: false,
     };
-    ui::side_panel::render_static(theme, &view).into_any_element()
+    crate::shell::view::side_panel::render_static(theme, &view).into_any_element()
 }
 
 /// 侧面板实体的别名，便于驱动层直接持有它。

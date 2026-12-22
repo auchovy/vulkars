@@ -7,8 +7,8 @@ use gpui::prelude::*;
 use gpui::{AnyElement, App, Div, Stateful, Window, div, px};
 
 use ui::icons::Icon;
-use ui::module;
-use ui::theme::Theme;
+use crate::module;
+use theme::Theme;
 
 use crate::knowledge::workspace::LibrarySort;
 

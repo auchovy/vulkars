@@ -7,8 +7,8 @@ use gpui::prelude::*;
 use gpui::{AnyElement, Div, Stateful, div, px};
 
 use ui::icons::Icon;
-use ui::module;
-use ui::theme::Theme;
+use crate::module;
+use theme::Theme;
 
 /// 单条检索命中的只读数据。
 pub struct SearchHitView<'a> {

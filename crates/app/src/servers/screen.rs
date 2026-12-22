@@ -5,8 +5,8 @@
 
 use gpui::{App, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, Render, Window};
 
-use ui::servers::connect::{FieldKind, FieldView, FormField, ScreenAction, ScreenView};
-use ui::theme::Theme;
+use crate::servers::view::connect::{FieldKind, FieldView, FormField, ScreenAction, ScreenView};
+use theme::Theme;
 
 use crate::navigation::{Navigation, Route};
 
@@ -246,7 +246,7 @@ impl Render for ConnectScreen {
         let view = self.view();
 
         if self.state.status() == super::connect::ServerConnectStatus::Closed {
-            return ui::servers::connect::closed(&theme);
+            return crate::servers::view::connect::closed(&theme);
         }
 
         let is_password = view.draft.method == ConnectMethod::Password;
@@ -344,6 +344,6 @@ impl Render for ConnectScreen {
                 });
             };
 
-        ui::servers::connect::screen(&theme, &view, on_action, on_field_key)
+        crate::servers::view::connect::screen(&theme, &view, on_action, on_field_key)
     }
 }

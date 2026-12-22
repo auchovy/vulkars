@@ -10,14 +10,14 @@
 
 use gpui::{App, Context, Div, Entity, IntoElement, Render, Stateful, Subscription, Window};
 
-use ui::home::screen::{
+use crate::home::view::screen::{
     DeleteDialogView, HomeAction, HomeBody, HomeView, RenameDialogView, SearchRowView,
     SessionGroupView, SessionRowView,
 };
-use ui::home::sidebar::{
+use crate::home::view::sidebar::{
     SidebarAction, SidebarGroupView, SidebarMenuItemView, SidebarProjectView, SidebarView,
 };
-use ui::theme::Theme;
+use theme::Theme;
 
 use crate::navigation::{Navigation, Route};
 
@@ -682,7 +682,7 @@ impl Screen {
             draft_title: draft_title.as_deref(),
         };
         let this = cx.weak_entity();
-        ui::home::sidebar::render(theme, &view, move |action, _window, cx| {
+        crate::home::view::sidebar::render(theme, &view, move |action, _window, cx| {
             let _ = this.update(cx, |this, cx| this.on_sidebar_action(action, cx));
         })
     }
@@ -747,10 +747,6 @@ impl Screen {
 
     fn on_sidebar_action(&mut self, action: SidebarAction, cx: &mut Context<Self>) {
         match action {
-            SidebarAction::AddProject => {
-                self.add_project_requested = true;
-                cx.notify();
-            }
             SidebarAction::OpenDraft => self.open_local_draft(cx),
             SidebarAction::ToggleServer(server_index) => {
                 let groups = project_groups(&self.servers, &self.projects);
@@ -1073,7 +1069,7 @@ impl Render for Screen {
         let on_action = move |action: HomeAction, _window: &mut Window, cx: &mut App| {
             let _ = weak.update(cx, |screen, cx| screen.handle_action(action, cx));
         };
-        ui::home::screen::render(&theme, &view, sidebar, on_action)
+        crate::home::view::screen::render(&theme, &view, sidebar, on_action)
     }
 }
 

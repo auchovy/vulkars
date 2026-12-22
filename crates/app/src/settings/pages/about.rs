@@ -5,7 +5,7 @@
 
 use gpui::{AnyElement, Context, IntoElement, prelude::*};
 
-use ui::theme::Theme;
+use theme::Theme;
 
 use crate::settings::Screen;
 
@@ -20,7 +20,7 @@ pub(crate) fn render(_screen: &Screen, theme: &Theme, _cx: &mut Context<Screen>)
     let feedback =
         row(theme, "问题反馈", "遇到问题时，请前往项目仓库提交反馈。").child(chip(theme, "GitHub"));
 
-    let intro = ui::settings::about_intro(
+    let intro = crate::settings::view::about_intro(
         theme,
         "开源 AI Agent 客户端",
         "连接你的模型、工具与项目，在一个桌面工作区里与 AI Agent 协作。",

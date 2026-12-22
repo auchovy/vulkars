@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use gpui::Div;
 
-use ui::theme::Theme;
+use theme::Theme;
 
 // ---------------------------------------------------------------------------
 // 地址解析
@@ -762,8 +762,8 @@ impl ServerRegistry {
 // ---------------------------------------------------------------------------
 
 impl ServerIndicator {
-    fn view(self) -> ui::servers::registry::HealthIndicator {
-        use ui::servers::registry::HealthIndicator;
+    fn view(self) -> crate::servers::view::registry::HealthIndicator {
+        use crate::servers::view::registry::HealthIndicator;
 
         match self {
             Self::Healthy => HealthIndicator::Healthy,
@@ -777,11 +777,11 @@ impl ServerIndicator {
 }
 
 pub fn server_health_indicator(theme: &Theme, health: Option<&ServerHealth>) -> Div {
-    ui::servers::registry::health_indicator(theme, select_server_indicator(health).view())
+    crate::servers::view::registry::health_indicator(theme, select_server_indicator(health).view())
 }
 
 pub fn server_label_view(theme: &Theme, name: &str, hint: Option<&str>) -> Div {
-    ui::servers::registry::server_label(theme, name, hint)
+    crate::servers::view::registry::server_label(theme, name, hint)
 }
 
 pub struct ServerRowView<'a> {
@@ -805,9 +805,9 @@ pub fn server_row_view(props: ServerRowView<'_>) -> Div {
     let status =
         (!props.hidden && indicator != ServerIndicator::Healthy).then(|| indicator.label());
 
-    ui::servers::registry::server_row(
+    crate::servers::view::registry::server_row(
         props.theme,
-        &ui::servers::registry::ServerRowView {
+        &crate::servers::view::registry::ServerRowView {
             label: props.label,
             hint: props.hint,
             url,
@@ -830,9 +830,9 @@ pub struct ServerRowMenuProps<'a> {
 
 /// 行尾的更多操作菜单视图（编辑、显示/隐藏、移除）。
 pub fn server_row_menu_view(props: ServerRowMenuProps<'_>) -> Div {
-    ui::servers::registry::server_row_menu(
+    crate::servers::view::registry::server_row_menu(
         props.theme,
-        &ui::servers::registry::ServerRowMenuView {
+        &crate::servers::view::registry::ServerRowMenuView {
             edit_enabled: !props.builtin && props.is_http,
             hidden: props.hidden,
             can_hide: props.can_hide,
@@ -843,10 +843,10 @@ pub fn server_row_menu_view(props: ServerRowMenuProps<'_>) -> Div {
 
 /// “添加服务器”按钮视图；有插件贡献项时显示为菜单。
 pub fn add_server_menu_view(theme: &Theme, extra_items: &[String], compact: bool) -> Div {
-    ui::servers::registry::add_server_menu(theme, extra_items, compact)
+    crate::servers::view::registry::add_server_menu(theme, extra_items, compact)
 }
 
 /// 插件贡献的服务器行内容（无插件时为普通行）。
 pub fn plugin_server_row_view(theme: &Theme, name: &str, health: Option<&ServerHealth>) -> Div {
-    ui::servers::registry::plugin_server_row(theme, name, select_server_indicator(health).view())
+    crate::servers::view::registry::plugin_server_row(theme, name, select_server_indicator(health).view())
 }

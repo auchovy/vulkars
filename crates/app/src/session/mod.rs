@@ -14,7 +14,7 @@
 //! - [`requests`]：权限、问题、网页搜索与 MCP 征询的停靠和自动审批状态机；
 //! - [`commands`]：命令列表、斜杠别名与可用性规则。
 //!
-//! 视觉组件位于 [`ui::session`]；本模块只负责模型、状态机、投影与回调接线。
+//! 视觉组件位于 [`crate::session::view`]；本模块只负责模型、状态机、投影与回调接线。
 
 pub mod answer;
 pub mod commands;
@@ -22,6 +22,7 @@ pub mod header;
 pub mod model;
 pub mod requests;
 pub mod timeline;
+pub(crate) mod view;
 
 use std::collections::{HashMap, HashSet};
 
@@ -32,8 +33,8 @@ use protocol::id::PermissionId;
 use protocol::permission::PermissionReply;
 use protocol::session::SessionSnapshot;
 use ui::selection::SelectionHandle;
-use ui::session::requests::{DockAction, PermissionReplyView};
-use ui::theme::Theme;
+use crate::session::view::requests::{DockAction, PermissionReplyView};
+use theme::Theme;
 
 use crate::navigation::{Navigation, Route};
 
@@ -491,7 +492,7 @@ impl Render for Screen {
         let dock_view = requests::project(&self.dock);
         let dock_entity = cx.weak_entity();
         let dock = dock_view.map(|view| {
-            ui::session::requests::render(&theme, &view, move |action, _window, cx| {
+            crate::session::view::requests::render(&theme, &view, move |action, _window, cx| {
                 let _ = dock_entity.update(cx, |this, cx| {
                     this.handle_dock_action(action, cx);
                 });
@@ -500,9 +501,9 @@ impl Render for Screen {
 
         let following = timeline::is_following(&self.follow);
         let screen_entity = cx.weak_entity();
-        ui::session::screen::render(
+        crate::session::view::screen::render(
             &theme,
-            &ui::session::screen::ScreenView {
+            &crate::session::view::screen::ScreenView {
                 scroll: &self.scroll,
                 following,
             },

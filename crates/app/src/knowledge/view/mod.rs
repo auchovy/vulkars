@@ -4,7 +4,7 @@
 //! 知识库融合页布局：顶部横条（面包屑、搜索、操作按钮）、书架、打开的书本
 //! （目录 + 阅读页）与检索书架。对应 Electron `packages/app/src/knowledge/workspace/`。
 //!
-//! 只负责视图数据与布局组合，通用组件来自 `ui::module`；状态、数据投影与
+//! 只负责视图数据与布局组合，通用组件来自 `crate::module`；状态、数据投影与
 //! 动作接线由 [`super::screen`] 负责。
 
 mod book;
@@ -14,7 +14,7 @@ mod topbar;
 
 use gpui::{App, ClickEvent, Div, FocusHandle, KeyDownEvent, Window, prelude::*};
 
-use ui::theme::Theme;
+use theme::Theme;
 
 use super::workspace::{LibrarySort, StatusFilter, WorkspaceView};
 
@@ -86,7 +86,7 @@ where
         BodyView::Book(book) => book::render(theme, book, &on_action),
         BodyView::Search(search) => search::render(theme, search).into_any_element(),
     };
-    ui::shell::page::panel().child(bar).child(body)
+    crate::shell::page::panel().child(bar).child(body)
 }
 
 pub(crate) fn click<F>(

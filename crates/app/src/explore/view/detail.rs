@@ -7,8 +7,8 @@
 use gpui::prelude::*;
 use gpui::{AnyElement, App, Div, Stateful, Window};
 
-use ui::module::{self, Tone};
-use ui::theme::Theme;
+use crate::module::{self, Tone};
+use theme::Theme;
 
 use crate::explore::catalog::{
     CatalogPlugin, CatalogSkill, ExploreItem, ExploreSection, InstalledSkill, MarketEntry,

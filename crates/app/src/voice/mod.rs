@@ -8,6 +8,7 @@ pub mod model;
 pub mod overlay;
 pub mod screen;
 pub mod spec;
+pub(crate) mod view;
 
 pub use machine::{
     CONNECT_TIMEOUT, Delegation, DelegationPhase, DelegationRequest, END_TIMEOUT, FETCH_TIMEOUT,

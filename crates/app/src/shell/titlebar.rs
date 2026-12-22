@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-//! 应用标题栏：视觉组件在 [`ui::shell::titlebar`]，这里只投影状态并接线回调。
+//! 应用标题栏：视觉组件在 [`crate::shell::view::titlebar`]，这里只投影状态并接线回调。
 
 use gpui::{AnyElement, App, ClickEvent, Entity, Pixels, Window, prelude::*};
 
 use crate::shell::menu_bar::MenuBar;
-use ui::shell::titlebar::{SessionTitlebarView, TitlebarView};
-use ui::theme::Theme;
+use crate::shell::view::titlebar::{SessionTitlebarView, TitlebarView};
+use theme::Theme;
 
 pub fn render(
     theme: &Theme,
@@ -43,7 +43,7 @@ pub fn render_with_sidebar(
         streaming,
         maximized,
     };
-    ui::shell::titlebar::render(
+    crate::shell::view::titlebar::render(
         theme,
         &view,
         Some(menu_bar.into_any_element()),
@@ -52,7 +52,7 @@ pub fn render_with_sidebar(
     )
 }
 
-/// 会话页标题栏：视觉与尺寸细节见 [`ui::shell::titlebar::render_session`]。
+/// 会话页标题栏：视觉与尺寸细节见 [`crate::shell::view::titlebar::render_session`]。
 pub fn render_session(
     theme: &Theme,
     title: &str,
@@ -76,7 +76,7 @@ pub fn render_session(
         maximized,
         empty,
     };
-    ui::shell::titlebar::render_session(
+    crate::shell::view::titlebar::render_session(
         theme,
         &view,
         Some(menu_bar.into_any_element()),

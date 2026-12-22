@@ -3,11 +3,11 @@
 
 use gpui::{App, Context, FocusHandle, IntoElement, KeyDownEvent, Render, Window};
 
-use ui::providers::connect::{
+use crate::providers::view::connect::{
     ConnectAction, ConnectDialogView, FormControl, FormFieldView, FormOptionView, InputView,
     ScreenView,
 };
-use ui::theme::Theme;
+use theme::Theme;
 
 use crate::runtime::open_in_browser;
 
@@ -761,7 +761,7 @@ impl Render for ConnectDialog {
             let _ = weak.update(cx, |dialog, cx| dialog.on_entry_key(event, cx));
         };
 
-        ui::providers::connect::render(&theme, &view, on_action, on_entry_key)
+        crate::providers::view::connect::render(&theme, &view, on_action, on_entry_key)
     }
 }
 

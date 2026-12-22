@@ -4,7 +4,7 @@
 //! 收件箱融合页布局：单栏页头、状态分组与内联展开的事项卡片。
 //! 对应 Electron `packages/app/src/inbox/{route,detail}.tsx`。
 //!
-//! 只负责视图数据与布局组合，使用 `ui::module` 的通用融合页组件；
+//! 只负责视图数据与布局组合，使用 `crate::module` 的通用融合页组件；
 //! 状态、查询、展开项与动作映射由 [`super::screen`] 负责。
 
 mod detail;
@@ -15,8 +15,8 @@ mod time;
 
 use gpui::{AnyElement, App, ClickEvent, Div, FocusHandle, KeyDownEvent, Window, prelude::*};
 
-use ui::module;
-use ui::theme::Theme;
+use crate::module;
+use theme::Theme;
 
 use super::model::{INBOX_FILTERS, InboxFilter};
 
@@ -99,7 +99,7 @@ where
     let mut children = vec![header.into_any_element()];
     children.push(module::chip_group(theme, chips).into_any_element());
     children.push(list::render(theme, view, &on_action).into_any_element());
-    ui::shell::page::panel().child(module::page("inbox-page", false, children))
+    crate::shell::page::panel().child(module::page("inbox-page", false, children))
 }
 
 pub(crate) fn click<F>(

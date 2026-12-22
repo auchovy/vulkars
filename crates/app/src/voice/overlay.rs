@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-//! 语音通话浮层的数据投影与动作接线；视觉组件位于 `ui::voice`。
+//! 语音通话浮层的数据投影与动作接线；视觉组件位于 `crate::voice::view`。
 
 use std::sync::Arc;
 
 use gpui::{App, ClickEvent, Div, Window};
 
-use ui::theme::Theme;
-use ui::voice::{CallView, CaptionView, OverlayAction};
+use theme::Theme;
+use crate::voice::view::{CallView, CaptionView, OverlayAction};
 
 use super::machine::{VoiceCallView, VoiceCaption};
 
@@ -74,7 +74,7 @@ pub fn render_overlay_with(
             }
         };
 
-    ui::voice::render(theme, &projected, on_action)
+    crate::voice::view::render(theme, &projected, on_action)
 }
 
 fn caption_view(caption: &VoiceCaption) -> CaptionView<'_> {

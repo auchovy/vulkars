@@ -9,7 +9,7 @@ use super::MarkdownKind;
 use super::ast::{Alignment, Block, Inline};
 use super::rich::{Fonts, InlineBase, render_rich_text};
 use crate::selection::{SelectableText, SelectionHandle};
-use crate::theme::Theme;
+use theme::Theme;
 
 #[derive(Clone)]
 pub(super) struct SelectionBinding {

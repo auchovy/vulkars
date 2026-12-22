@@ -4,14 +4,14 @@
 //! 收件箱屏幕：单栏融合页，按待处理/已完成分组展示事项卡片，选中卡片内联展开详情。
 //! 对应 Electron `packages/app/src/inbox/{route,detail}.tsx`。
 //!
-//! 视觉组件位于 [`ui::inbox`]，这里保留实体状态、数据投影与动作接线。
+//! 视觉组件位于子模块 [`view`]，这里保留实体状态、数据投影与动作接线。
 
 use gpui::{
     ClickEvent, Context, Entity, FocusHandle, KeyDownEvent, Render, Subscription, Window,
     prelude::*,
 };
 
-use ui::theme::Theme;
+use theme::Theme;
 
 use crate::navigation::{Navigation, Route};
 
@@ -228,7 +228,7 @@ impl Screen {
             cx.notify();
             return;
         }
-        if ui::module::edit_query(&mut self.query, event) {
+        if crate::module::edit_query(&mut self.query, event) {
             cx.notify();
         }
     }

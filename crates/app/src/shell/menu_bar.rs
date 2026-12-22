@@ -4,17 +4,17 @@
 //! 标题栏里的自绘菜单栏（对应 `shell/titlebar/windows-menu.tsx` 的
 //! `WindowsMenuBar`）。只平铺 `BAR_MENU_IDS` 里的顶层菜单。
 //!
-//! 视觉部分位于 [`ui::shell::menu_bar`]，这里保存开合状态、焦点与 Esc 监听，
+//! 视觉部分位于 [`crate::shell::view::menu_bar`]，这里保存开合状态、焦点与 Esc 监听，
 //! 并把 [`MenuBarAction`] 分发给平台菜单数据。
 
 use gpui::{Context, FocusHandle, KeyDownEvent, Render, Window, prelude::*};
 
 use platform::menu::{self, Entry, Platform};
 
-use ui::shell::menu_bar::{MenuBarAction, MenuEntryView, MenuItemView, MenuView};
+use crate::shell::view::menu_bar::{MenuBarAction, MenuEntryView, MenuItemView, MenuView};
 
 use crate::menu::MenuAction;
-use ui::theme::Theme;
+use theme::Theme;
 
 pub struct MenuBar {
     open: Option<&'static str>,
@@ -110,7 +110,7 @@ impl Render for MenuBar {
         let menus = menu_views();
         let this = cx.weak_entity();
         let bar =
-            ui::shell::menu_bar::render(&theme, &menus, self.open, move |action, window, cx| {
+            crate::shell::view::menu_bar::render(&theme, &menus, self.open, move |action, window, cx| {
                 let _ = this.update(cx, |this, cx| this.apply_action(action, window, cx));
             });
         bar.track_focus(&focus).on_key_down(on_key_down)

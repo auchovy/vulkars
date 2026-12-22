@@ -6,8 +6,8 @@
 use gpui::{AnyElement, App, ClickEvent, Div, FocusHandle, KeyDownEvent, Window, prelude::*};
 
 use ui::icons::Icon;
-use ui::module;
-use ui::theme::Theme;
+use crate::module;
+use theme::Theme;
 
 use super::list::{self, TaskEmptyView, TaskGroupView};
 use super::new_task::{self, NewTaskView};
@@ -48,7 +48,7 @@ where
     C: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
     if let PaneView::NewTask(form) = &view.pane {
-        return ui::shell::page::panel().child(new_task::render(theme, form, &on_action));
+        return crate::shell::page::panel().child(new_task::render(theme, form, &on_action));
     }
 
     let header = header(theme, view, &on_action, on_search_key, on_search_click);
@@ -79,7 +79,7 @@ where
         None => children.push(list::groups(theme, view.groups, &on_action).into_any_element()),
     }
 
-    ui::shell::page::panel().child(module::page("scheduled-page", false, children))
+    crate::shell::page::panel().child(module::page("scheduled-page", false, children))
 }
 
 fn header<F, K, C>(

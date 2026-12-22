@@ -5,7 +5,7 @@
 //! 与条目详情页。对应 Electron `packages/app/src/explore/{route,market}.tsx`
 //! 与 `explore.css`。
 //!
-//! 只负责布局组合，使用 `ui::module` 的通用融合页组件；状态、路由与目录
+//! 只负责布局组合，使用 `crate::module` 的通用融合页组件；状态、路由与目录
 //! 数据由 [`super::screen`] 负责。
 
 mod detail;
@@ -15,8 +15,8 @@ mod market;
 use gpui::prelude::*;
 use gpui::{App, ClickEvent, Div, FocusHandle, KeyDownEvent, Stateful, Window};
 
-use ui::module;
-use ui::theme::Theme;
+use crate::module;
+use theme::Theme;
 
 use super::catalog::{ExploreSection, MarketEntry, MarketGroup};
 
@@ -57,7 +57,7 @@ where
         Some(entry) => detail::render(theme, entry, &on_action),
         None => list_page(theme, view, &on_action, on_search_key, on_search_click),
     };
-    ui::shell::page::panel().child(page)
+    crate::shell::page::panel().child(page)
 }
 
 fn list_page<F, K, C>(

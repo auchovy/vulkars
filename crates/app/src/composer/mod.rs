@@ -12,6 +12,7 @@ mod editor;
 mod ime;
 mod model;
 mod suggestions;
+pub(crate) mod view;
 
 pub use model::{
     Attachment, AttachmentKind, Attachments, Controls, Draft, History, ModelOption,
@@ -32,9 +33,9 @@ use gpui::{
 
 use protocol::agent::AgentInfo;
 use protocol::model::{ModelInfo, ModelRef};
-use ui::composer::control::ModelLabel;
-use ui::composer::editor::EditorGeometry;
-use ui::theme::Theme;
+use crate::composer::view::control::ModelLabel;
+use crate::composer::view::editor::EditorGeometry;
+use theme::Theme;
 
 use crate::navigation::Navigation;
 
@@ -713,9 +714,9 @@ impl Screen {
         };
         let submit = self.submit_button(theme, cx);
 
-        let attach = ui::composer::control::attach_button(theme, on_attach);
-        let agent = ui::composer::control::agent_button(theme, &self.controls.agent, on_agent);
-        let model = ui::composer::control::model_wrapper(ui::composer::control::model_button(
+        let attach = crate::composer::view::control::attach_button(theme, on_attach);
+        let agent = crate::composer::view::control::agent_button(theme, &self.controls.agent, on_agent);
+        let model = crate::composer::view::control::model_wrapper(crate::composer::view::control::model_button(
             theme,
             self.controls.model.as_ref().map(|model| ModelLabel {
                 provider_id: &model.provider_id,
@@ -725,7 +726,7 @@ impl Screen {
             on_model,
         ));
 
-        ui::composer::control::toolbar(theme, attach, agent, model, submit)
+        crate::composer::view::control::toolbar(theme, attach, agent, model, submit)
     }
 
     fn render_model_picker(&self, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -747,7 +748,7 @@ impl Screen {
                             current.matches(&option.provider_id, &option.id)
                         });
                     let active = self.model_picker_active == Some(index);
-                    ui::composer::control::model_row(
+                    crate::composer::view::control::model_row(
                         theme,
                         format!("composer-model-{}-{}", option.provider_id, option.id).into(),
                         option.display_name(),
@@ -774,7 +775,7 @@ impl Screen {
         };
         let count = self.controls.models.len();
 
-        ui::composer::control::model_picker(theme, rows, count, empty_label, on_out)
+        crate::composer::view::control::model_picker(theme, rows, count, empty_label, on_out)
     }
 
     fn submit_button(&self, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -793,7 +794,7 @@ impl Screen {
             });
         };
 
-        ui::composer::control::submit_button(theme, stopping, enabled, on_click)
+        crate::composer::view::control::submit_button(theme, stopping, enabled, on_click)
     }
 }
 
@@ -832,6 +833,6 @@ impl Render for Screen {
         let editor = self.render_editor(&theme, window, cx);
         let toolbar = self.render_toolbar(&theme, cx);
 
-        ui::composer::control::screen(&theme, popover, attachment_strip, editor, toolbar)
+        crate::composer::view::control::screen(&theme, popover, attachment_strip, editor, toolbar)
     }
 }

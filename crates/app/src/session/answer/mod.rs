@@ -24,7 +24,7 @@ use timeline::types::{
 };
 use ui::icons::Icon;
 use ui::selection::SelectionHandle;
-use ui::theme::Theme;
+use theme::Theme;
 use ui::widgets;
 
 /// 回答页抛给会话屏幕的动作。

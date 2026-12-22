@@ -13,7 +13,7 @@ use timeline::types::{
 };
 use ui::icons::Icon;
 use ui::markdown::{self, MarkdownKind};
-use ui::theme::Colors;
+use theme::Colors;
 
 use super::fold::{self, Disclosure};
 use super::labels;

@@ -14,6 +14,7 @@ pub mod home;
 pub mod inbox;
 pub mod knowledge;
 pub mod menu;
+pub mod module;
 pub mod navigation;
 pub mod new_session;
 pub mod plugin;

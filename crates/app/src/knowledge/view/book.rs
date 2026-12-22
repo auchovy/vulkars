@@ -7,8 +7,8 @@ use gpui::prelude::*;
 use gpui::{AnyElement, App, Div, Stateful, Window, div, px};
 
 use ui::icons::Icon;
-use ui::module::{self, Tone};
-use ui::theme::Theme;
+use crate::module::{self, Tone};
+use theme::Theme;
 
 use crate::knowledge::workspace::StatusFilter;
 

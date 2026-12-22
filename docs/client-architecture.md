@@ -44,7 +44,7 @@ ui、platform、store、service、client 互不依赖 app；任何下层都不�
    - `ui` 不包含任何业务状态，也不依赖 `app`/`protocol`/`client`。
 3. **可扩展**：新增一个屏幕 = 新增 `crates/app/src/<domain>/` 实现统一的 `Screen` 契约，
    在 `navigation::Route` 加一个变体，在 `root` 的路由分发里挂一项；不改其它域。
-4. **主题与文案**：颜色/圆角/阴影/尺寸只取自 `crates/ui/src/theme.rs`，其值来自
+4. **主题与文案**：颜色/圆角/阴影/尺寸只取自 `crates/theme/src/lib.rs`，其值来自
    `packages/ui/src/styles/tokens/theme.css`；界面文案直接写中文（与现有 Rust 界面一致），
    菜单文案取自 `packages/app/src/runtime/i18n/zh.ts` 并落在 `crates/platform/src/menu.rs`。
 
@@ -63,7 +63,7 @@ ui、platform、store、service、client 互不依赖 app；任何下层都不�
 | `packages/desktop/src/preload`、`shared/ipc-rpc` | IPC 桥与契约 | **消失**；渲染进程直接调 `app::runtime::platform` → `platform`/`store`/`service`，HTTP 走 `client` |
 | `packages/desktop/src/renderer` | 桌面启动、缩放、路由存储、通知 | `app::runtime`（平台适配）、`app::shell`（路由/布局）、`app::root`（启动） |
 | `packages/client`（~19k LOC） | HTTP/SSE 生成式客户端、探活 | `crates/client`（已有 `Client`/`EventStream`/`transport`） |
-| `packages/ui/src/styles/tokens/theme.css` | 唯一设计 token 来源 | `crates/ui/src/theme.rs` |
+| `packages/ui/src/styles/tokens/theme.css` | 唯一设计 token 来源 | `crates/theme/src/lib.rs` |
 
 ### 2.2 前端功能域（`packages/app/src` → `crates/app/src`）
 
@@ -149,8 +149,8 @@ impl gpui::Render for Screen {
 - **异步**：用 `cx.spawn(async move |this, cx| { ... }).detach()`；等待期间置 `loading`，
   不得阻塞 UI 线程；跨线程数据用 `cx.background_executor()`。
 - **文案**：中文硬编码；快捷键展示用 `platform::menu::accelerator_label`。
-- **样式**：只用 `ui::theme::Theme` 的 token 与 `ui::widgets`/`ui::components` 的公开控件，
-  不在域内写死十六进制颜色；确需新 token 提给 `ui` 模块并补进 `theme.rs` 与来源注释。
+- **样式**：只用 `theme::Theme` 的 token 与 `ui::widgets` 的公开控件，
+  不在域内写死十六进制颜色；确需新 token 提给 `crates/theme` 并补进 `Colors`/`Layout` 与来源注释。
 - 当前 `session::answer::render(theme, &stream)` 是迁移前遗留的演示接口，整合阶段由 `root`
   改为渲染 `session::Screen` + `composer::Screen`；`session` 模块在迁移期间保留它以保证可编译。
 
@@ -204,17 +204,14 @@ impl gpui::Render for Screen {
   `home.servers`、`home.pinned-sessions`、`inbox.resolved`、`inbox.seen`、
   `replica.sidebar.sessions`、`command.catalog.v1`、`plugin.servers` 等。
 
-### 3.5 UI 接口（`crates/ui`）
+### 3.5 UI 接口（`crates/theme`、`crates/ui`）
 
-- `theme.rs`：`Colors`（浅/深）、`Layout`、`Theme::{light, dark, from_appearance, menu_shadow}`。
-  现有字段：`main_bg/titlebar_bg/sidebar_bg/raised_bg/hover_bg/active_bg/send_bg/text_base/
-  text_row/text_secondary/text_muted/hairline/accent/success/avatar_bg/menu_bg/menu_border/
-  menu_separator/menu_item_hover/menu_bar_text/text_weak/icon_secondary/icon_primary`。
-- `widgets.rs`（迁移中可扩展为 `widgets/` 或多个文件并在 `lib.rs` 重导出）：现有
-  `sidebar_toggle`、`icon_chip`、`tab_chip`、`section_label`；本轮补充通用控件：
-  `button`（primary/secondary/ghost/danger）、`icon_button`、`text_input`、`search_input`、
-  `checkbox`、`switch`、`segmented`、`list_row`、`badge`、`surface`/`card`、`dialog`/`popover`、
-  `empty_state`、`spinner`。所有控件只接收 `&Theme` 与数据/回调，不持业务状态。
+- `crates/theme/src/lib.rs`：`Colors`（浅/深）、`Layout`、`Theme::{light, dark, from_appearance, menu_shadow}`，
+  以及编辑器与 diff 的 `theme::editor` token。
+- `crates/ui/src`：只保留通用组件——`icons`（含 `icons/*.svg`）、`widgets`（基础控件）、
+  `markdown`（Markdown 渲染）与 `selection`（跨块文本选区）。所有控件只接收 `&Theme`
+  与数据/回调，不持业务状态。
+- 业务页面与布局位于 `crates/app/src/<domain>/view/`，用上述通用组件组合实现。
 
 ### 3.6 菜单与动作（`platform::menu` + `app::menu` + `app::shell::menu_bar`）
 

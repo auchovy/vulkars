@@ -25,9 +25,9 @@ use protocol::permission::PermissionReply;
 use protocol::plugin::PluginLocalEntry;
 use protocol::session::{SessionCompactionRequest, SessionInfo, SessionUpdateRequest};
 use tokio::sync::mpsc;
-use ui::shell::resize::{PanelResize, ResizeEdge, ResizeEvent};
-use ui::shell::root::{ShellBanner, ShellView};
-use ui::theme::Theme;
+use crate::shell::view::resize::{PanelResize, ResizeEdge, ResizeEvent};
+use crate::shell::view::root::{ShellBanner, ShellView};
+use theme::Theme;
 
 use crate::composer;
 use crate::editor;
@@ -1961,9 +1961,9 @@ impl Render for VulkarsApp {
                         let on_review = cx.listener(|app, _: &ClickEvent, _, cx| {
                             app.toggle_side_panel(cx);
                         });
-                        let head = ui::session::panel_head::render(
+                        let head = crate::session::view::panel_head::render(
                             &theme,
-                            &ui::session::panel_head::PanelHeadView {
+                            &crate::session::view::panel_head::PanelHeadView {
                                 title: &title,
                                 workspace: None,
                                 branch: None,
@@ -1987,10 +1987,10 @@ impl Render for VulkarsApp {
                             );
                             let session = self.session.clone();
                             let on_action =
-                                move |action: ui::session::header::HeaderAction,
+                                move |action: crate::session::view::header::HeaderAction,
                                       _window: &mut Window,
                                       cx: &mut App| {
-                                    let ui::session::header::HeaderAction::Command(index) = action;
+                                    let crate::session::view::header::HeaderAction::Command(index) = action;
                                     if let Some(id) =
                                         session::header::HEADER_COMMANDS.get(index).copied()
                                     {
@@ -1999,9 +1999,9 @@ impl Render for VulkarsApp {
                                         });
                                     }
                                 };
-                            ui::session::header::render(&theme, &view, on_action)
+                            crate::session::view::header::render(&theme, &view, on_action)
                         };
-                        ui::shell::page::panel()
+                        crate::shell::page::panel()
                             .child(head)
                             .child(header)
                             .child(div().flex_1().min_h(px(0.)).w_full().child(session))
@@ -2018,7 +2018,7 @@ impl Render for VulkarsApp {
                 Route::Connect { .. } => (self.connect.clone().into_any_element(), None),
                 Route::Plugin { .. } => (self.plugin.clone().into_any_element(), None),
                 Route::Components => (
-                    ui::shell::page::panel()
+                    crate::shell::page::panel()
                         .items_center()
                         .justify_center()
                         .child(ui::widgets::empty_state(
@@ -2085,7 +2085,7 @@ impl Render for VulkarsApp {
         };
         let handles_enabled = self.connect_dialog.is_none();
         let sidebar = sidebar_visible.then(|| {
-            ui::shell::resize::panel(
+            crate::shell::view::resize::panel(
                 &theme,
                 PanelResize {
                     id: "sidebar-resize",
@@ -2100,7 +2100,7 @@ impl Render for VulkarsApp {
             .into_any_element()
         });
         let side_panel = (self.layout.panel_opened() && !settings_open).then(|| {
-            ui::shell::resize::panel(
+            crate::shell::view::resize::panel(
                 &theme,
                 PanelResize {
                     id: "side-panel-resize",
@@ -2117,7 +2117,7 @@ impl Render for VulkarsApp {
         let empty = matches!(effective_route, Route::Home | Route::NewSession { .. });
         let on_toggle_sidebar = cx.listener(|app, _: &ClickEvent, _, cx| app.toggle_sidebar(cx));
         let on_review = cx.listener(|app, _: &ClickEvent, _, cx| app.toggle_side_panel(cx));
-        ui::shell::root::render(
+        crate::shell::view::root::render(
             &theme,
             &view,
             titlebar::render_session(

@@ -6,8 +6,8 @@
 use gpui::{AnyElement, App, ClickEvent, Div, Window, prelude::*};
 
 use ui::icons::Icon;
-use ui::module;
-use ui::theme::Theme;
+use crate::module;
+use theme::Theme;
 
 use super::item::{self, InboxItemView};
 use super::{InboxAction, InboxView};

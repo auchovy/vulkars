@@ -5,7 +5,7 @@
 
 use gpui::{AnyElement, Context, IntoElement, prelude::*};
 
-use ui::theme::Theme;
+use theme::Theme;
 
 use crate::settings::Screen;
 use crate::settings::model::WorkspaceDefaultDestination;

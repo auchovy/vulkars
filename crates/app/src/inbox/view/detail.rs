@@ -5,8 +5,8 @@
 
 use gpui::{AnyElement, App, Div, Window, prelude::*};
 
-use ui::module;
-use ui::theme::Theme;
+use crate::module;
+use theme::Theme;
 
 use super::item::{InboxDetailItemView, InboxItemKind, InboxItemStatus, InboxItemView};
 use super::time::{format_time, relative_time};

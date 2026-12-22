@@ -8,8 +8,8 @@
 //! 保存成功后调用 [`Screen::mark_saved`]，保存或基线变化后用
 //! [`Screen::refresh_diff`] 重算 diff 标记。
 //!
-//! 外壳视觉位于 [`ui::editor`]，字体、状态栏与 diff 配色 token 位于
-//! [`ui::theme::editor`]。
+//! 外壳视觉位于 [`crate::editor::view`]，字体、状态栏与 diff 配色 token 位于
+//! [`theme::editor`]。
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -23,8 +23,8 @@ use gpui_monaco::text::LineEnding;
 use gpui_monaco::{
     CodeEditor, CodeEditorEvent, DecorationId, EndOfLinePreference, TextModel, Theme,
 };
-use ui::editor::{EditorColors, EditorView};
-use ui::theme::editor as tokens;
+use crate::editor::view::{EditorColors, EditorView};
+use ::theme::editor as tokens;
 
 use super::diff::{self, DiffSummary};
 use super::theme;
@@ -404,12 +404,12 @@ impl Render for Screen {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = editor_colors(&self.theme);
         let Some(editor) = &self.editor else {
-            return ui::editor::empty(&colors);
+            return crate::editor::view::empty(&colors);
         };
         let on_close = cx.listener(|screen, _: &ClickEvent, _, cx| {
             screen.request_close(cx);
         });
-        let confirm = self.confirm_close.then(|| ui::editor::CloseConfirm {
+        let confirm = self.confirm_close.then(|| crate::editor::view::CloseConfirm {
             error: self.save_error.as_deref(),
             on_save: Box::new(cx.listener(|screen, _: &ClickEvent, _, cx| {
                 screen.save_and_close(cx);
@@ -435,6 +435,6 @@ impl Render for Screen {
             theme_name: theme::NAME,
             colors,
         };
-        ui::editor::render(&view, editor.clone(), on_close, confirm)
+        crate::editor::view::render(&view, editor.clone(), on_close, confirm)
     }
 }

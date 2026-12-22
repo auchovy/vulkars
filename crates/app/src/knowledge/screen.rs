@@ -12,7 +12,7 @@ use gpui::{
     prelude::*,
 };
 
-use ui::theme::Theme;
+use theme::Theme;
 
 use crate::navigation::Navigation;
 
@@ -207,7 +207,7 @@ impl Screen {
             return;
         }
 
-        if ui::module::edit_query(&mut self.state.library_query, event) {
+        if crate::module::edit_query(&mut self.state.library_query, event) {
             cx.notify();
         }
     }

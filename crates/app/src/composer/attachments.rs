@@ -3,12 +3,12 @@
 
 //! 附件条：把附件模型投影成视图数据并接线移除动作。
 //!
-//! 视觉组件位于 [`ui::composer::attachments`]，这里保留大小格式化与模型投影。
+//! 视觉组件位于 [`crate::composer::view::attachments`]，这里保留大小格式化与模型投影。
 
 use gpui::{App, ClickEvent, Div, Stateful, Window};
 
-use ui::composer::attachments::{AttachmentStatus, AttachmentType, AttachmentView};
-use ui::theme::Theme;
+use crate::composer::view::attachments::{AttachmentStatus, AttachmentType, AttachmentView};
+use theme::Theme;
 
 use super::model::{Attachment, AttachmentKind, UploadState};
 
@@ -43,7 +43,7 @@ pub fn render(
             },
         })
         .collect::<Vec<_>>();
-    ui::composer::attachments::render(theme, &views, on_remove)
+    crate::composer::view::attachments::render(theme, &views, on_remove)
 }
 
 fn format_size(size: u64) -> String {

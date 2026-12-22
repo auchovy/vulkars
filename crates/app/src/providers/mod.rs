@@ -6,6 +6,7 @@
 pub mod catalog;
 pub mod connect;
 pub mod models;
+pub(crate) mod view;
 
 pub use connect::ConnectDialog;
 pub use models::ModelList;

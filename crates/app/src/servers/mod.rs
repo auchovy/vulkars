@@ -6,6 +6,7 @@
 pub mod connect;
 pub mod registry;
 pub mod screen;
+pub(crate) mod view;
 
 pub use connect::ServerConnectDialog;
 pub use registry::{

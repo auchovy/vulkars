@@ -8,12 +8,14 @@
 //! [`PluginRegistry`]。真正的插件加载器尚未接入，[`Screen`] 目前只按
 //! `Route::Plugin` 渲染占位界面，等待宿主填充真实插件视图。
 
+pub(crate) mod view;
+
 use std::collections::BTreeMap;
 use std::fmt;
 
 use gpui::{AnyElement, App, Context, Entity, IntoElement, Render, Subscription, Window};
 use serde_json::Value;
-use ui::theme::Theme;
+use theme::Theme;
 
 use crate::navigation::{Navigation, Route};
 use crate::runtime::server::ServerHttpBase;
@@ -1247,6 +1249,6 @@ impl Render for Screen {
             ),
             None => ("插件视图".to_owned(), "当前路由没有插件界面".to_owned()),
         };
-        ui::plugin::placeholder(&theme, &title, &detail)
+        crate::plugin::view::placeholder(&theme, &title, &detail)
     }
 }

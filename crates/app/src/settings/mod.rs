@@ -8,6 +8,7 @@ pub mod pages;
 pub mod screen;
 pub mod search;
 pub mod storage;
+pub(crate) mod view;
 
 pub use model::{
     AppearanceSettings, CollapseTiming, ExperimentalSettings, FollowUpBehavior, GeneralSettings,
@@ -26,8 +27,8 @@ pub fn page_label(page: SettingsPage) -> &'static str {
     to_ui_section(page).label()
 }
 
-pub(crate) fn to_ui_section(page: SettingsPage) -> ui::settings::sidebar::Section {
-    use ui::settings::sidebar::Section;
+pub(crate) fn to_ui_section(page: SettingsPage) -> crate::settings::view::sidebar::Section {
+    use crate::settings::view::sidebar::Section;
     match page {
         SettingsPage::General => Section::General,
         SettingsPage::Appearance => Section::Appearance,
@@ -45,8 +46,8 @@ pub(crate) fn to_ui_section(page: SettingsPage) -> ui::settings::sidebar::Sectio
     }
 }
 
-pub(crate) fn from_ui_section(section: ui::settings::sidebar::Section) -> SettingsPage {
-    use ui::settings::sidebar::Section;
+pub(crate) fn from_ui_section(section: crate::settings::view::sidebar::Section) -> SettingsPage {
+    use crate::settings::view::sidebar::Section;
     match section {
         Section::General => SettingsPage::General,
         Section::Appearance => SettingsPage::Appearance,

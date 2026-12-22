@@ -8,10 +8,10 @@
 
 use gpui::{App, ClickEvent, Div, Stateful, Window};
 
-use ui::composer::suggestions::{
+use crate::composer::view::suggestions::{
     SuggestionEntry, SuggestionEntryKind, SuggestionGroup, SuggestionsView,
 };
-use ui::theme::Theme;
+use theme::Theme;
 
 /// 补全项的类别。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -318,5 +318,5 @@ pub fn render(
         active: list.active_index(),
         items: &items,
     };
-    ui::composer::suggestions::render(theme, &view, on_pick)
+    crate::composer::view::suggestions::render(theme, &view, on_pick)
 }

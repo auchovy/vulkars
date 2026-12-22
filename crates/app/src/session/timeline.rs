@@ -5,7 +5,7 @@
 //!
 //! 上半部分是滚动跟随状态机的纯逻辑移植（`timeline/machine.ts`）；下半部分把
 //! [`SessionModel`] 映射为 [`SessionMessageInfo`] 窗口并交给 `timeline::answer`
-//! 生成回答页快照。渲染组件位于 [`ui::session::timeline`]。
+//! 生成回答页快照。渲染组件位于 [`crate::session::view::timeline`]。
 
 use serde_json::{Map, Value};
 use timeline::message::{

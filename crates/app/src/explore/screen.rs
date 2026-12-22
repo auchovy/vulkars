@@ -5,7 +5,7 @@
 
 use gpui::{ClickEvent, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, Render, Window};
 
-use ui::theme::Theme;
+use theme::Theme;
 
 use crate::navigation::{Navigation, Route};
 
@@ -213,7 +213,7 @@ impl Screen {
             return;
         }
 
-        if ui::module::edit_query(&mut self.query, event) {
+        if crate::module::edit_query(&mut self.query, event) {
             cx.notify();
         }
     }
