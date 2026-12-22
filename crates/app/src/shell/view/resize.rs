@@ -7,8 +7,8 @@
 //! 手柄只回传事件，宽度与拖动状态由调用方维护。
 
 use gpui::{
-    App, DispatchPhase, Div, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Pixels, Window, canvas, deferred, div, prelude::*, px,
+    App, CursorStyle, DispatchPhase, Div, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, Pixels, Window, canvas, deferred, div, prelude::*, px,
 };
 
 use theme::Theme;
@@ -136,6 +136,9 @@ pub fn handle(
             canvas(
                 |_, _, _| {},
                 move |_, _, window, _| {
+                    if dragging {
+                        window.set_window_cursor_style(CursorStyle::ResizeLeftRight);
+                    }
                     window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
                         if phase != DispatchPhase::Bubble {
                             return;
