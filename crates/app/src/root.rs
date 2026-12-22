@@ -32,7 +32,6 @@ use theme::Theme;
 use crate::composer;
 use crate::editor;
 use crate::explore;
-use crate::home;
 use crate::inbox;
 use crate::inbox::model::{InboxAction, InboxDecision};
 use crate::inbox::screen::InboxEffect;
@@ -88,7 +87,6 @@ pub struct VulkarsApp {
     side_panel: Entity<SidePanel>,
     session: Entity<session::Screen>,
     composer: Entity<composer::Screen>,
-    home: Entity<home::Screen>,
     new_session: Entity<new_session::Screen>,
     inbox: Entity<inbox::Screen>,
     scheduled: Entity<scheduled::Screen>,
@@ -152,8 +150,6 @@ impl VulkarsApp {
         settings.update(cx, |screen, cx| {
             screen.set_settings(loaded_settings, cx);
         });
-        let home_navigation = navigation.clone();
-        let home = cx.new(|cx| home::Screen::new(cx, home_navigation));
         let new_session_navigation = navigation.clone();
         let new_session_composer = composer.clone();
         let new_session = cx.new(move |cx| {
@@ -182,7 +178,6 @@ impl VulkarsApp {
             side_panel,
             session,
             composer,
-            home,
             new_session,
             inbox,
             scheduled,
@@ -208,7 +203,7 @@ impl VulkarsApp {
             appearance,
             action_attempt: 0,
             error: None,
-            last_route: Route::Home,
+            last_route: Route::NewSession { draft_id: None },
             _subscriptions: Vec::new(),
         };
         app.seed_screen_data(cx);
@@ -269,35 +264,6 @@ impl VulkarsApp {
             }
             if refresh {
                 this.refresh_side_panel(cx);
-            }
-        });
-        let home = cx.observe(&self.home, |this, home, cx| {
-            let (effects, refresh, rename, delete, add_project) = home.update(cx, |screen, _| {
-                (
-                    screen.take_effects(),
-                    screen.take_refresh_requested(),
-                    screen.take_project_rename_request(),
-                    screen.take_delete_confirm(),
-                    screen.take_add_project_request(),
-                )
-            });
-            if refresh {
-                this.backend.send(BackendCommand::ListSessions);
-            }
-            if rename.is_some() {
-                this.error = Some("项目重命名尚未接入后端协议".to_owned());
-                cx.notify();
-            }
-            if delete.is_some() {
-                this.error = Some("删除项目尚未接入后端协议".to_owned());
-                cx.notify();
-            }
-            if add_project {
-                this.error = Some("添加项目尚未接入后端协议".to_owned());
-                cx.notify();
-            }
-            for effect in effects {
-                this.handle_home_effect(effect, cx);
             }
         });
         let inbox = cx.observe(&self.inbox, |this, inbox, cx| {
@@ -379,8 +345,7 @@ impl VulkarsApp {
             cx.notify();
         });
         self._subscriptions = vec![
-            composer, session, side_panel, home, inbox, connect, scheduled, navigation, settings,
-            editor,
+            composer, session, side_panel, inbox, connect, scheduled, navigation, settings, editor,
         ];
     }
 
@@ -399,46 +364,6 @@ impl VulkarsApp {
             screen.set_installed_skills(Vec::new(), cx);
             screen.set_catalog_plugins(Vec::new(), cx);
             screen.set_catalog_skills(Vec::new(), cx);
-        });
-        let (name, directory) = working_project();
-        let server = backend::server_url();
-        let server_name = server
-            .trim_start_matches("http://")
-            .trim_start_matches("https://")
-            .trim_end_matches('/')
-            .to_owned();
-        self.home.update(cx, |screen, cx| {
-            screen.selection = home::HomeProjectSelection {
-                server: Some(server.clone()),
-                directory: Some(directory.clone()),
-            };
-            screen.set_servers(
-                vec![home::ProjectServer {
-                    key: server.clone(),
-                    name: server_name,
-                    sign_in_required: false,
-                    connecting: false,
-                    failed: false,
-                }],
-                cx,
-            );
-            screen.set_projects(
-                vec![home::LocalProject {
-                    id: None,
-                    name: Some(name),
-                    worktree: directory,
-                    sandboxes: Vec::new(),
-                    time_active: None,
-                    server_key: server,
-                    unread: false,
-                    is_global: false,
-                }],
-                cx,
-            );
-            screen.set_drafts(Vec::new(), cx);
-            screen.set_pinned(Vec::new(), cx);
-            screen.set_known_sessions(Vec::new(), cx);
-            screen.reset_fetched_sessions(Vec::new(), cx);
         });
         self.side_panel.update(cx, |panel, cx| {
             panel.set_model(SidePanelModel::default(), cx)
@@ -498,8 +423,7 @@ impl VulkarsApp {
             }
             BackendEvent::Sessions { sessions } => {
                 self.sessions = sessions.clone();
-                self.set_sidebar_sessions(sessions.clone(), cx);
-                self.update_home_sessions(sessions, cx);
+                self.set_sidebar_sessions(sessions, cx);
             }
             BackendEvent::Models { models, default } => {
                 self.settings.update(cx, |screen, cx| {
@@ -660,11 +584,6 @@ impl VulkarsApp {
                 if self.creating {
                     self.creating = false;
                     self.pending_prompt = None;
-                }
-                if self.home.read(cx).loading {
-                    let failure = message.clone();
-                    self.home
-                        .update(cx, |screen, cx| screen.sessions_failed(failure, cx));
                 }
                 self.error = Some(message);
                 // 提交失败时把输入区从“提交中”恢复，避免一直卡住；先同步观察值，
@@ -958,84 +877,6 @@ impl VulkarsApp {
         theme
     }
 
-    fn update_home_sessions(&mut self, sessions: Vec<SessionInfo>, cx: &mut Context<Self>) {
-        let (_, directory) = working_project();
-        let count = sessions.len();
-        let rows: Vec<home::HomeSession> = sessions
-            .into_iter()
-            .map(|session| home::HomeSession {
-                id: session.id.as_str().to_owned(),
-                title: session.title,
-                directory: directory.clone(),
-                created: session.created_at,
-                updated: Some(session.updated_at),
-                idle: Some(session.updated_at),
-                ..Default::default()
-            })
-            .collect();
-        self.home.update(cx, |screen, cx| {
-            screen.reset_fetched_sessions(rows.clone(), cx);
-            screen.set_known_sessions(rows, cx);
-            screen.sessions_loaded(count, cx);
-        });
-        let on_inbox = matches!(self.navigation.read(cx).route(), Route::Inbox);
-        if on_inbox {
-            self.request_inbox(cx);
-        }
-    }
-
-    fn handle_home_effect(&mut self, effect: home::HomeSessionEffect, cx: &mut Context<Self>) {
-        match effect {
-            home::HomeSessionEffect::Open {
-                session_id,
-                directory,
-                background,
-            } => {
-                // 前台打开由首页自身导航并触发路由同步；后台打开需要多会话宿主，
-                // 当前壳层只维护单个当前会话，暂不处理。
-                let _ = (session_id, directory, background);
-            }
-            home::HomeSessionEffect::Archive { session_id, .. } => {
-                let attempt = self.next_attempt();
-                self.backend.send(BackendCommand::UpdateSession {
-                    session_id: SessionId::from(session_id),
-                    update: SessionUpdateRequest {
-                        archived: Some(true),
-                        ..Default::default()
-                    },
-                    attempt,
-                });
-            }
-            home::HomeSessionEffect::Unarchive { session_id } => {
-                let attempt = self.next_attempt();
-                self.backend.send(BackendCommand::UpdateSession {
-                    session_id: SessionId::from(session_id),
-                    update: SessionUpdateRequest {
-                        archived: Some(false),
-                        ..Default::default()
-                    },
-                    attempt,
-                });
-            }
-            home::HomeSessionEffect::Rename { session_id, title } => {
-                let attempt = self.next_attempt();
-                self.backend.send(BackendCommand::UpdateSession {
-                    session_id: SessionId::from(session_id),
-                    update: SessionUpdateRequest {
-                        title: Some(title),
-                        ..Default::default()
-                    },
-                    attempt,
-                });
-            }
-            home::HomeSessionEffect::Remove { .. } => {}
-            home::HomeSessionEffect::Delete { .. } => {
-                self.error = Some("删除会话尚未接入后端协议".to_owned());
-                cx.notify();
-            }
-        }
-    }
-
     fn handle_inbox_effects(&mut self, effects: Vec<InboxEffect>, cx: &mut Context<Self>) {
         for effect in effects {
             match effect {
@@ -1134,32 +975,6 @@ impl VulkarsApp {
 
     fn after_route_change(&mut self, route: &Route, cx: &mut Context<Self>) {
         match route {
-            Route::NewSession { draft_id } => {
-                let pending = self
-                    .home
-                    .update(cx, |screen, _| screen.pending_new_session_project.take());
-                let draft = draft_id.as_deref().and_then(|draft_id| {
-                    self.home
-                        .read(cx)
-                        .drafts
-                        .iter()
-                        .find(|draft| draft.draft_id == draft_id)
-                        .cloned()
-                });
-                let directory =
-                    pending.or_else(|| draft.as_ref().and_then(|draft| draft.directory.clone()));
-                self.new_session.update(cx, |screen, cx| {
-                    screen.set_selected_project(directory.as_deref(), cx);
-                });
-                if let Some(draft) = draft {
-                    if !draft.prompt.trim().is_empty() {
-                        self.composer.update(cx, |composer, cx| {
-                            composer.draft.set_text(draft.prompt);
-                            cx.notify();
-                        });
-                    }
-                }
-            }
             Route::Inbox => self.request_inbox(cx),
             Route::Session { .. } => {}
             _ => {}
@@ -1169,13 +984,12 @@ impl VulkarsApp {
     /// 侧栏等导航入口改变路由后，把会话状态与路由对齐。
     ///
     /// 新会话页与会话页共用同一个输入区；只有从一个不同域的路由进入
-    /// Home/NewSession 时才清空草稿，避免 Home 与 NewSession 之间切换或
-    /// 设置弹窗关闭时丢掉正在输入的内容。
+    /// NewSession 时才清空草稿，避免设置弹窗关闭时丢掉正在输入的内容。
     fn sync_route(&mut self, previous: Route, route: Route, cx: &mut Context<Self>) {
         match route {
-            Route::Home | Route::NewSession { .. } => {
+            Route::NewSession { .. } => {
                 self.current_session = None;
-                if matches!(previous, Route::Home | Route::NewSession { .. }) {
+                if matches!(previous, Route::NewSession { .. }) {
                     return;
                 }
                 // 创建请求仍在途时不复位 creating，避免重复发出 CreateSession；
@@ -1963,11 +1777,10 @@ impl Render for VulkarsApp {
         } else {
             let composer = Some(self.composer.clone().into_any_element());
             match effective_route {
-                Route::Home => (self.home.clone().into_any_element(), None),
                 // 新建会话页的输入区位于页面垂直中心，由屏幕内部容纳。
                 Route::NewSession { .. } => (self.new_session.clone().into_any_element(), None),
-                // 设置是覆盖层；`last_route` 异常缺失时按首页兜底，不挤进新建会话页。
-                Route::Settings { .. } => (self.home.clone().into_any_element(), None),
+                // 设置是覆盖层；`last_route` 异常缺失时按新会话页兜底。
+                Route::Settings { .. } => (self.new_session.clone().into_any_element(), None),
                 Route::Session { .. } => {
                     let session = self.session.clone();
                     let main = if cfg!(target_os = "windows") {
@@ -2141,7 +1954,7 @@ impl Render for VulkarsApp {
             )
             .into_any_element()
         });
-        let empty = matches!(effective_route, Route::Home | Route::NewSession { .. });
+        let empty = matches!(effective_route, Route::NewSession { .. });
         let session = matches!(effective_route, Route::Session { .. });
         let on_toggle_sidebar = cx.listener(|app, _: &ClickEvent, _, cx| app.toggle_sidebar(cx));
         let on_review = cx.listener(|app, _: &ClickEvent, _, cx| app.toggle_side_panel(cx));

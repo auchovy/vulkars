@@ -75,8 +75,7 @@ ui、platform、store、service、client 互不依赖 app；任何下层都不�
 | `session/` | 158 / 24.2k | `app::session` | `/server/:server/session/:id` | 会话头、时间线/步骤、请求/权限停靠、命令与导出 |
 | `composer/` | 60 / 14.6k | `app::composer` | 会话输入区 | 编辑器、附件、草稿历史、建议补全 |
 | `settings/` | 91 / 18.1k | `app::settings` | `/settings` | 设置模型/持久化 schema 与各分页 |
-| `home/` | 33 / 4.1k | `app::home` | `/` | 首页项目/会话列表、草稿入口 |
-| `new-session/` | 18 / 3.1k | `app::new_session` | `/new-session` | 位置/项目/工作区选择与启动流程 |
+| `new-session/` | 18 / 3.1k | `app::new_session` | `/new-session` | 启动页：位置/项目/工作区选择与启动流程 |
 | `workspaces/` | 32 / 4.6k | `app::workspaces` | 侧面板文件树 | 文件树、内容缓存、选择对话框、路径键 |
 | `explore/` | 9 / 3.5k | `app::explore` | `/explore/:section?/:id?` | 插件与技能市场/已安装 |
 | `knowledge/` | 26 / 5.7k | `app::knowledge` | `/knowledge` | 知识库书架、导入、同步、检索 |
@@ -103,7 +102,7 @@ crates/app/src/
   session/           会话屏幕（timeline/requests/header/model）
   composer/          输入区（editor/attachments/history/suggestions）
   settings/          设置模型与分页
-  home/ explore/ inbox/ knowledge/ new_session/ providers/ scheduled/ servers/ voice/ workspaces/ plugin/
+  explore/ inbox/ knowledge/ new_session/ providers/ scheduled/ servers/ voice/ workspaces/ plugin/
 ```
 
 ## 3. 接口契约
@@ -159,7 +158,6 @@ impl gpui::Render for Screen {
 
 | `Route` | 屏幕 |
 | --- | --- |
-| `Home` | `home::Screen` |
 | `NewSession { .. }` | `new_session::Screen` |
 | `Session { .. }` | `session::Screen` + `composer::Screen` |
 | `Settings { page }` | `settings::Screen` |
@@ -283,7 +281,7 @@ impl gpui::Render for Screen {
 | `agent-session` | `crates/app/src/session/**` | 会话屏幕：会话头、时间线/步骤、消息渲染、权限/问题/请求停靠、会话命令模型 | `packages/app/src/session/**` | `session::Screen::new(cx, navigation)` + `Render`；保留 `answer::render` 旧签名 |
 | `agent-composer` | `crates/app/src/composer/**` | 输入区屏幕：编辑器模型、附件、草稿历史、建议补全、提交状态 | `packages/app/src/composer/**`、`session/composer/**` | `composer::Screen::new(cx, navigation)` + `Render` |
 | `agent-settings` | `crates/app/src/settings/**` | 设置模型/schema/默认值/迁移；设置分页（通用、外观、快捷键、权限、工作区、实验、通知、记忆、模型、提供商、服务器、回收站、关于） | `packages/app/src/settings/**` | `settings::Screen::new(cx, navigation)` + `Render`；`settings::Model`/`Settings` 公开类型 |
-| `agent-workspace` | `crates/app/src/home/**`、`new_session/**`、`workspaces/**` | 首页（项目/会话列表与草稿入口）、新建会话（位置/项目/工作区选择）、工作区文件树与路径键/选择模型 | `packages/app/src/home/**`、`new-session/**`、`workspaces/**` | `home::Screen`、`new_session::Screen`、`workspaces::{FileTree, 模型类型}` |
+| `agent-workspace` | `crates/app/src/new_session/**`、`workspaces/**` | 新建会话（位置/项目/工作区选择）、工作区文件树与路径键/选择模型 | `packages/app/src/new-session/**`、`workspaces/**` | `new_session::Screen`、`workspaces::{FileTree, 模型类型}` |
 | `agent-catalog` | `crates/app/src/explore/**`、`providers/**`、`servers/**` | 探索页（插件/技能）、提供商目录/模型/登录连接模型、服务器连接与注册表 | `packages/app/src/explore/**`、`providers/**`、`servers/**` | `explore::Screen`、`servers::ConnectScreen`、`providers` 模型与对话框接口 |
 | `agent-library` | `crates/app/src/knowledge/**`、`inbox/**`、`scheduled/**`、`voice/**` | 知识库书架/导入/检索、收件箱、定时任务、语音通话状态机与浮层模型 | `packages/app/src/knowledge/**`、`inbox/**`、`scheduled/**`、`voice/**` | `knowledge::Screen`、`inbox::Screen`、`scheduled::Screen`、`voice` 模型/浮层 |
 

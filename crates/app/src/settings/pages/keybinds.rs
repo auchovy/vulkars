@@ -73,12 +73,6 @@ const COMMANDS: &[CommandEntry] = &[
         default_keybind: Some("alt+right"),
     },
     CommandEntry {
-        id: "nav.home",
-        title: "返回首页",
-        group: "导航",
-        default_keybind: Some("mod+shift+h"),
-    },
-    CommandEntry {
         id: "model.picker",
         title: "切换模型",
         group: "模型与智能体",

@@ -30,7 +30,6 @@ pub enum SettingsPage {
 /// 应用级路由。字段命名与 Electron 的 URL 路由保持可逆映射。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Route {
-    Home,
     NewSession {
         draft_id: Option<String>,
     },
@@ -67,9 +66,10 @@ pub struct Navigation {
 
 impl Navigation {
     pub fn new() -> Self {
+        let route = Route::NewSession { draft_id: None };
         Self {
-            route: Route::Home,
-            history: vec![Route::Home],
+            history: vec![route.clone()],
+            route,
             cursor: 0,
         }
     }

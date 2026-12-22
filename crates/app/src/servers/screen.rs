@@ -152,7 +152,7 @@ impl ConnectScreen {
     fn leave(&mut self, cx: &mut Context<Self>) {
         self.navigation.update(cx, |navigation, cx| {
             if !navigation.back(cx) {
-                navigation.navigate(Route::Home, cx);
+                navigation.navigate(Route::NewSession { draft_id: None }, cx);
             }
         });
     }

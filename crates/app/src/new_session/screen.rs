@@ -39,10 +39,7 @@ impl Screen {
         composer: Entity<composer::Screen>,
     ) -> Self {
         let navigation_sub = cx.observe(&navigation, |screen, navigation, cx| {
-            if matches!(
-                navigation.read(cx).route(),
-                Route::Home | Route::NewSession { .. }
-            ) {
+            if matches!(navigation.read(cx).route(), Route::NewSession { .. }) {
                 screen.project_menu_open = false;
             }
             cx.notify();

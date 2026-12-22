@@ -20,7 +20,6 @@ use theme::Theme;
 /// 一级导航目的地，对应 `primary-nav.tsx` 的 `DESTINATIONS`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SidebarDestination {
-    Home,
     NewSession,
     Inbox,
     Scheduled,
@@ -30,8 +29,7 @@ pub enum SidebarDestination {
 }
 
 impl SidebarDestination {
-    pub const PRIMARY: [Self; 6] = [
-        Self::Home,
+    pub const PRIMARY: [Self; 5] = [
         Self::NewSession,
         Self::Inbox,
         Self::Scheduled,
@@ -44,7 +42,6 @@ impl SidebarDestination {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Home => "首页",
             Self::NewSession => "新会话",
             Self::Inbox => RailDestination::Inbox.label(),
             Self::Scheduled => RailDestination::Scheduled.label(),
@@ -60,7 +57,6 @@ impl SidebarDestination {
 
     pub fn key(self) -> &'static str {
         match self {
-            Self::Home => "home",
             Self::NewSession => "new-session",
             Self::Inbox => "inbox",
             Self::Scheduled => "scheduled",
@@ -72,7 +68,6 @@ impl SidebarDestination {
 
     pub fn route(self) -> Route {
         match self {
-            Self::Home => Route::Home,
             Self::NewSession => Route::NewSession { draft_id: None },
             Self::Inbox => Route::Inbox,
             Self::Scheduled => Route::Scheduled,
@@ -88,7 +83,6 @@ impl SidebarDestination {
     /// 当前路由是否属于该导航项；探索子路由与设置子页也算对应项。
     pub fn is_active(self, route: &Route) -> bool {
         match self {
-            Self::Home => matches!(route, Route::Home),
             Self::NewSession => matches!(route, Route::NewSession { .. }),
             Self::Inbox => matches!(route, Route::Inbox),
             Self::Scheduled => matches!(route, Route::Scheduled),
@@ -105,7 +99,7 @@ impl SidebarDestination {
             Self::Scheduled => Some(RailDestination::Scheduled),
             Self::Knowledge => Some(RailDestination::Knowledge),
             Self::Explore => Some(RailDestination::Explore),
-            Self::Home | Self::NewSession | Self::Settings => None,
+            Self::NewSession | Self::Settings => None,
         }
     }
 }

@@ -341,9 +341,6 @@ pub fn default_host_commands() -> Vec<CommandOption> {
         CommandOption::new("settings.open", "打开设置")
             .with_keybind("mod+comma")
             .with_category("设置"),
-        CommandOption::new("destination.home", "首页")
-            .with_keybind("mod+1")
-            .with_category("视图"),
         CommandOption::new("destination.inbox", "收件箱")
             .with_keybind("mod+2")
             .with_category("视图"),

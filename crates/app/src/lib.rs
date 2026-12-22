@@ -10,7 +10,6 @@
 pub mod composer;
 pub mod editor;
 pub mod explore;
-pub mod home;
 pub mod inbox;
 pub mod knowledge;
 pub mod menu;

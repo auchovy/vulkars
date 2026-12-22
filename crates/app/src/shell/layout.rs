@@ -158,12 +158,6 @@ impl Default for TerminalLayout {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
-pub struct HomeSelection {
-    pub server: Option<String>,
-    pub directory: Option<String>,
-}
-
 /// 会话视图上方显示的内容：对话、占位的上下文面板，或插件视图。
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub enum MainView {
@@ -290,18 +284,10 @@ pub struct LayoutState {
     /// 由插件面板自定宽度的侧区宽度，键为 `${plugin}:${panel}`。
     pub panel_widths: BTreeMap<String, f32>,
     pub mobile_sidebar_opened: bool,
-    pub home: HomeSelection,
 }
 
 impl Default for LayoutState {
     fn default() -> Self {
-        Self::with_server(None)
-    }
-}
-
-impl LayoutState {
-    /// 初始布局；对应 `initialLayout(server)`，只保留传入的服务器选择。
-    pub fn with_server(server: Option<&str>) -> Self {
         Self {
             sidebar: SidebarLayout::default(),
             terminal: TerminalLayout::default(),
@@ -312,12 +298,11 @@ impl LayoutState {
             resize: None,
             panel_widths: BTreeMap::new(),
             mobile_sidebar_opened: false,
-            home: HomeSelection {
-                server: server.map(str::to_string),
-                directory: None,
-            },
         }
     }
+}
+
+impl LayoutState {
 
     pub fn sidebar_opened(&self) -> bool {
         self.sidebar.opened
@@ -452,13 +437,6 @@ impl LayoutState {
         self.mobile_sidebar_opened = false;
     }
 
-    pub fn set_home_selection(&mut self, server: Option<&str>, directory: Option<&str>) {
-        self.home = HomeSelection {
-            server: server.map(str::to_string),
-            directory: directory.map(str::to_string),
-        };
-    }
-
     /// 当前路由下侧栏是否显示：设置页占满整窗，其余页面跟随开合状态。
     pub fn sidebar_visible_on(&self, route: &Route) -> bool {
         self.sidebar.opened && !matches!(route, Route::Settings { .. })
@@ -532,24 +510,6 @@ impl LayoutState {
             state.mobile_sidebar_opened = opened;
         }
 
-        if let Some(selection) = root
-            .get("home")
-            .and_then(Value::as_object)
-            .and_then(|home| home.get("selection"))
-            .and_then(Value::as_object)
-        {
-            state.home = HomeSelection {
-                server: selection
-                    .get("server")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-                directory: selection
-                    .get("directory")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-            };
-        }
-
         state
     }
 
@@ -604,15 +564,6 @@ impl LayoutState {
             "mobileSidebar".into(),
             json!({ "opened": self.mobile_sidebar_opened }),
         );
-
-        let mut selection = Map::new();
-        if let Some(server) = &self.home.server {
-            selection.insert("server".into(), server.clone().into());
-        }
-        if let Some(directory) = &self.home.directory {
-            selection.insert("directory".into(), directory.clone().into());
-        }
-        root.insert("home".into(), json!({ "selection": selection }));
 
         Value::Object(root)
     }
