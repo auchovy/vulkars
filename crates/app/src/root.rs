@@ -2112,14 +2112,18 @@ impl Render for VulkarsApp {
             on_sidebar_resize,
             self.sidebar.clone(),
         )
-        // Electron 只在 macOS 的侧栏右缘画发丝分割线，Windows 保持无分割的表面。
-        .when(cfg!(target_os = "macos"), |el| {
-            el.border_r_1().border_color(theme.colors.hairline)
-        })
         .with_spring(
             "sidebar-width",
             sidebar_spring(sidebar_target, sidebar_dragging),
-            |el, width| el.w(px(width.max(0.))),
+            move |el, width| {
+                let width = width.max(0.);
+                // Electron 只在 macOS 的侧栏右缘画发丝分割线，Windows 保持无分割的表面；
+                // 完全收起后不再保留边框，避免主区域左缘多出一条竖线。
+                el.w(px(width)).when(
+                    cfg!(target_os = "macos") && width > 0.5,
+                    |el| el.border_r_1().border_color(theme.colors.hairline),
+                )
+            },
         )
         .into_any_element();
         let side_panel = self.layout.side_panel_visible_on(&route).then(|| {

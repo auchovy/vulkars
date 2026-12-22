@@ -115,10 +115,6 @@ where
         .child(primary_nav(theme, view.active_rail, &on_action))
         .child(scroll_area(theme, view, &on_action))
         .child(footer(theme, view, &on_action))
-        // Electron 只在 macOS 的侧栏右缘画发丝分割线，Windows 保持无分割的表面。
-        .when(cfg!(target_os = "macos"), |el| {
-            el.child(sidebar_edge(theme))
-        })
         .into_any_element()
 }
 
@@ -128,16 +124,6 @@ pub fn render_static<P: SidebarProjectData>(
     view: &SidebarView<'_, P>,
 ) -> AnyElement {
     render(theme, view, |_, _, _| {})
-}
-
-fn sidebar_edge(theme: &Theme) -> Div {
-    div()
-        .absolute()
-        .top(px(0.))
-        .right(px(0.))
-        .bottom(px(0.))
-        .w(px(0.5))
-        .bg(theme.colors.hairline)
 }
 
 fn brand(theme: &Theme) -> Div {

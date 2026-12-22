@@ -7,7 +7,7 @@
 //! 手柄只回传事件，宽度与拖动状态由调用方维护。
 
 use gpui::{
-    App, DispatchPhase, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    App, DispatchPhase, Div, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     Pixels, Window, canvas, deferred, div, prelude::*, px,
 };
 
@@ -44,19 +44,29 @@ pub struct PanelResize {
 }
 
 /// 渲染可拖动调整宽度的侧面板容器：固定宽度、贴边手柄与面板内容。
+///
+/// 内容被限制在容器宽度内裁切，侧栏开合动画改变容器宽度时，固定宽度的
+/// 内容不会溢出到相邻区域；拖动手柄位于裁切层之外，不受影响。
 pub fn panel(
     theme: &Theme,
     resize: PanelResize,
     on_event: impl Fn(ResizeEvent, &mut Window, &mut App) + Clone + 'static,
     content: impl IntoElement,
-) -> impl IntoElement {
+) -> Div {
     div()
         .relative()
         .flex()
         .w(resize.width)
         .h_full()
         .flex_shrink_0()
-        .child(content)
+        .child(
+            div()
+                .flex()
+                .w_full()
+                .h_full()
+                .overflow_hidden()
+                .child(content),
+        )
         .when(resize.enabled, |el| {
             el.child(handle(
                 theme,
