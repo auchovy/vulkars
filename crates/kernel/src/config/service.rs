@@ -14,7 +14,7 @@ use super::jsonc;
 use super::update;
 use super::variable;
 use crate::error::KernelError;
-use crate::provider::overlays::{merge_compatibility, merge_json};
+use ai::overlays::{merge_compatibility, merge_json};
 
 /// 配置服务：按发现规则加载 JSONC 文档并合并出当前生效配置。
 #[derive(Clone, Debug)]
@@ -117,7 +117,7 @@ fn load_directory(directory: &Path) -> Vec<ConfigEntry> {
 fn load_file(path: &Path) -> Option<ConfigEntry> {
     let raw = std::fs::read_to_string(path).ok()?;
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
-    let text = variable::substitute(&raw, &path.to_string_lossy(), dir);
+    let text = variable::substitute(&raw, dir);
     let value = jsonc::parse(&text).ok()?;
     let info: ConfigInfo = serde_json::from_value(value).ok()?;
     Some(ConfigEntry::Document {

@@ -14,7 +14,7 @@ pub(crate) const DEFAULT_HEADER_TIMEOUT_MS: u64 = 300_000;
 pub(crate) const DEFAULT_CHUNK_TIMEOUT_MS: u64 = 900_000;
 
 /// 深合并 `settings` 与 `body`：对象逐层合并，其余值以后者为准。
-pub(crate) fn merge_json(base: Value, overlay: Value) -> Value {
+pub fn merge_json(base: Value, overlay: Value) -> Value {
     match (base, overlay) {
         (Value::Object(base), Value::Object(overlay)) => {
             let mut merged = base;
@@ -35,7 +35,7 @@ pub(crate) fn merge_json(base: Value, overlay: Value) -> Value {
 }
 
 /// 深合并 `settings` 与 `body` 映射：对象逐层合并，其余值以后者为准。
-pub(crate) fn merge_overlay(
+pub fn merge_overlay(
     base: &BTreeMap<String, Value>,
     overlay: &BTreeMap<String, Value>,
 ) -> BTreeMap<String, Value> {
@@ -54,7 +54,7 @@ pub(crate) fn merge_overlay(
 }
 
 /// 请求头大小写不敏感合并；同名时保留 overlay 的键名与值。
-pub(crate) fn merge_headers(
+pub fn merge_headers(
     base: &BTreeMap<String, String>,
     overlay: &BTreeMap<String, String>,
 ) -> BTreeMap<String, String> {
@@ -75,7 +75,7 @@ pub(crate) fn merge_headers(
 const PROVIDER_ONLY_SETTINGS: [&str; 4] = ["timeout", "headerTimeout", "chunkTimeout", "transport"];
 
 /// 模型可从 provider 继承的设置（对应 TS `Provider.modelSettings`）。
-pub(crate) fn model_settings(settings: &BTreeMap<String, Value>) -> BTreeMap<String, Value> {
+pub fn model_settings(settings: &BTreeMap<String, Value>) -> BTreeMap<String, Value> {
     settings
         .iter()
         .filter(|(key, _)| !PROVIDER_ONLY_SETTINGS.contains(&key.as_str()))
@@ -84,7 +84,7 @@ pub(crate) fn model_settings(settings: &BTreeMap<String, Value>) -> BTreeMap<Str
 }
 
 /// 合并两个可选兼容性覆盖；字段逐个以 overlay 为准。
-pub(crate) fn merge_compatibility(
+pub fn merge_compatibility(
     base: Option<Compatibility>,
     overlay: Option<Compatibility>,
 ) -> Option<Compatibility> {

@@ -10,7 +10,7 @@ use super::{ModelCatalog, supports_text};
 use crate::credential::CredentialService;
 use crate::error::KernelError;
 use crate::provider::ProviderCatalog;
-use crate::provider::overlays::{merge_headers, merge_overlay, model_settings};
+use ai::overlays::{merge_headers, merge_overlay, model_settings};
 
 /// 解析后的运行时模型：请求构造所需的标准输入与已解析的提供商客户端。
 #[derive(Clone, Debug)]

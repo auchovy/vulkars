@@ -15,6 +15,7 @@ use gpui::{
 use theme::Theme;
 
 use crate::navigation::Navigation;
+use crate::time::now_millis;
 
 use super::model::{
     ImportJobs, KnowledgeFileStatus, KnowledgeLibrary, PreviewEvent, PreviewState, SearchEvent,
@@ -506,13 +507,4 @@ fn action_handler(
     move |action, _window, cx| {
         let _ = this.update(cx, |this, cx| this.handle_action(action, cx));
     }
-}
-
-/// 当前 Unix 毫秒时间戳，用于书架与章节的相对时间文案。
-fn now_millis() -> i64 {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_millis() as i64)
-        .unwrap_or(0)
 }

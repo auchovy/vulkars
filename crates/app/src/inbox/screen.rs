@@ -14,6 +14,7 @@ use gpui::{
 use theme::Theme;
 
 use crate::navigation::{Navigation, Route};
+use crate::time::now_millis;
 
 use super::model::{
     InboxAction as InboxModelAction, InboxDecision, InboxFilter, InboxItem, InboxKind, InboxState,
@@ -430,12 +431,4 @@ fn item_status_view(status: InboxStatus) -> InboxItemStatus {
 
 fn source_label(item: &InboxItem) -> &str {
     item.source.name.as_deref().unwrap_or(&item.source.id)
-}
-
-fn now_millis() -> i64 {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_millis() as i64)
-        .unwrap_or(0)
 }

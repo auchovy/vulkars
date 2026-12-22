@@ -11,6 +11,7 @@ use std::env;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use kernel::variable::{self, MissingFile};
 use kernel::{KernelConfig, ModelRef, ProviderConfig, ProviderId};
 use serde::Deserialize;
 
@@ -126,53 +127,9 @@ fn read_file(path: &Path) -> Result<ServerConfig, ConfigError> {
 
 /// 把 `{env:NAME}` 与 `{file:path}` 替换成转义后的字符串内容。
 fn substitute(text: &str, base_dir: Option<&Path>) -> Result<String, ConfigError> {
-    let mut output = String::with_capacity(text.len());
-    let mut rest = text;
-    loop {
-        let Some((start, kind)) = next_token(rest) else {
-            output.push_str(rest);
-            return Ok(output);
-        };
-        output.push_str(&rest[..start]);
-        let tail = &rest[start..];
-        let Some(end) = tail.find('}') else {
-            output.push_str(tail);
-            return Ok(output);
-        };
-        let token = &tail[..=end];
-        let inner = &token[kind.len()..token.len() - 1];
-        let value = match kind {
-            ENV_TOKEN => env::var(inner).unwrap_or_default(),
-            FILE_TOKEN => {
-                let path = resolve_path(inner, base_dir)?;
-                std::fs::read_to_string(&path)
-                    .map_err(|error| {
-                        ConfigError::new(format!("read {} for {token}: {error}", path.display()))
-                    })?
-                    .trim()
-                    .to_owned()
-            }
-            _ => unreachable!("next_token only returns env or file tokens"),
-        };
-        output.push_str(&escape_json_content(&value));
-        rest = &tail[token.len()..];
-    }
-}
-
-const ENV_TOKEN: &str = "{env:";
-const FILE_TOKEN: &str = "{file:";
-
-/// 找到最早出现的占位符起点，返回偏移与占位符前缀。
-fn next_token(text: &str) -> Option<(usize, &'static str)> {
-    [ENV_TOKEN, FILE_TOKEN]
-        .into_iter()
-        .filter_map(|kind| text.find(kind).map(|index| (index, kind)))
-        .min_by_key(|(index, _)| *index)
-}
-
-fn escape_json_content(value: &str) -> String {
-    let quoted = serde_json::to_string(value).expect("serializing a string cannot fail");
-    quoted[1..quoted.len() - 1].to_owned()
+    let expanded = variable::replace_env(text, true);
+    variable::replace_files(&expanded, base_dir, MissingFile::Error)
+        .map_err(|error| ConfigError::new(error.to_string()))
 }
 
 fn build(file: FileConfig, base_dir: Option<&Path>) -> Result<ServerConfig, ConfigError> {
@@ -386,25 +343,12 @@ fn resolve_declared_path(path: PathBuf, base_dir: Option<&Path>) -> Result<PathB
 }
 
 fn resolve_path(raw: &str, base_dir: Option<&Path>) -> Result<PathBuf, ConfigError> {
-    if let Some(rest) = raw.strip_prefix("~/").or_else(|| raw.strip_prefix("~\\")) {
-        return Ok(home_dir()?.join(rest));
+    if raw == "~" || raw.starts_with("~/") || raw.starts_with("~\\") {
+        home_dir()?;
     }
-    if raw == "~" {
-        return home_dir();
-    }
-    let path = PathBuf::from(raw);
-    if path.is_absolute() {
-        return Ok(path);
-    }
-    Ok(match base_dir {
-        Some(dir) => dir.join(path),
-        None => path,
-    })
+    Ok(variable::resolve_path(raw, base_dir))
 }
 
 fn home_dir() -> Result<PathBuf, ConfigError> {
-    env::var_os("HOME")
-        .or_else(|| env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-        .ok_or_else(|| ConfigError::new("cannot resolve home directory"))
+    variable::home_dir().ok_or_else(|| ConfigError::new("cannot resolve home directory"))
 }

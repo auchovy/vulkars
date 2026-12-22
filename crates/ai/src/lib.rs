@@ -16,7 +16,7 @@ mod error;
 mod http;
 mod models;
 mod openai;
-mod overlays;
+pub mod overlays;
 pub mod providers;
 mod select;
 mod sse;

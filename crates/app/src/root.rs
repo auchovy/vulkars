@@ -55,7 +55,8 @@ use crate::shell::layout::{LayoutState, MainView, ResizeTarget};
 use crate::shell::menu_bar::MenuBar;
 use crate::shell::panel_motion::PanelMotion;
 use crate::shell::side_panel::SidePanel;
-use crate::shell::{sidebar, titlebar};
+use crate::shell::sidebar;
+use crate::shell::view::titlebar::{SessionTitlebarView, render_session as render_titlebar};
 use crate::terminal;
 
 enum Connection {
@@ -1887,7 +1888,6 @@ fn working_project() -> (String, String) {
 impl Render for VulkarsApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme(window.appearance());
-        let busy = self.session.read(cx).model().is_busy();
         let title = session::header::session_title(self.session.read(cx).model());
         let main_view = self.session.read(cx).main_view().clone();
         let weak_main_view = cx.weak_entity();
@@ -2104,24 +2104,26 @@ impl Render for VulkarsApp {
         let session = matches!(effective_route, Route::Session { .. });
         let on_toggle_sidebar = cx.listener(|app, _: &ClickEvent, _, cx| app.toggle_sidebar(cx));
         let on_review = cx.listener(|app, _: &ClickEvent, _, cx| app.toggle_side_panel(cx));
+        let titlebar_view = SessionTitlebarView {
+            sidebar_width: px(sidebar_animated),
+            side_panel_width: px(side_panel_animated),
+            side_panel_open: side_panel_visible,
+            sidebar_open: sidebar_visible,
+            title: &title,
+            workspace: None,
+            branch: None,
+            maximized: window.is_maximized(),
+            empty,
+            session,
+            main_view: &main_view,
+        };
         crate::shell::view::root::render(
             &theme,
             &view,
-            titlebar::render_session(
+            render_titlebar(
                 &theme,
-                &title,
-                None,
-                None,
-                busy,
-                window.is_maximized(),
-                self.menu_bar.clone(),
-                px(sidebar_animated),
-                px(side_panel_animated),
-                side_panel_visible,
-                sidebar_visible,
-                empty,
-                session,
-                &main_view,
+                &titlebar_view,
+                Some(self.menu_bar.clone().into_any_element()),
                 on_toggle_sidebar,
                 on_review,
                 on_main_view,

@@ -11,7 +11,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
+
+use crate::time::now_millis;
 
 use gpui::{ClickEvent, Context, IntoElement, Render, Window};
 use theme::Theme;
@@ -253,7 +255,7 @@ impl VoiceScreen {
         if self.current_attempt() != Some(attempt) {
             return;
         }
-        let now = now_ms();
+        let now = now_millis();
         self.gates.user(!is_muted(&self.state) && mic > 0.015, now);
         self.gates.assistant(speaker > 0.005, now);
         self.dispatch(
@@ -277,7 +279,7 @@ impl VoiceScreen {
         if self.current_attempt() != Some(attempt) {
             return;
         }
-        let now = now_ms();
+        let now = now_millis();
         let text = self.tail.append(speaker, delta, now);
         match speaker {
             VoiceSpeaker::User => self.gates.user(true, now),
@@ -618,7 +620,7 @@ impl VoiceScreen {
                         let heard = self.take_answered(&id);
                         self.dispatch_reply(VoiceReplyEvent::RepliesHeard { heard }, cx);
                         self.tail.accept(&id);
-                        self.gates.answer(now_ms());
+                        self.gates.answer(now_millis());
                     }
                 }
             }
@@ -691,7 +693,7 @@ impl VoiceScreen {
                 self.watch
                     .heard(&reply.session_id, &[reply.message_id.clone()]);
                 self.gates.released();
-                self.gates.answer(now_ms());
+                self.gates.answer(now_millis());
                 self.dispatch_reply(VoiceReplyEvent::AnnounceSucceeded { attempt, reply }, cx);
             }
         }
@@ -826,7 +828,7 @@ impl VoiceScreen {
                 {
                     return;
                 }
-                let delay = screen.gates.delay(now_ms());
+                let delay = screen.gates.delay(now_millis());
                 if delay <= 0 {
                     screen.dispatch_reply(VoiceReplyEvent::GateOpened { attempt }, cx);
                 } else {
@@ -888,11 +890,4 @@ impl Render for VoiceScreen {
         };
         overlay::render_overlay_with(&theme, &view, self.expanded, &actions)
     }
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_millis() as i64)
-        .unwrap_or(0)
 }

@@ -11,7 +11,6 @@ mod detail;
 mod header;
 mod item;
 mod list;
-mod time;
 
 use gpui::{AnyElement, App, ClickEvent, Div, FocusHandle, KeyDownEvent, Window, prelude::*};
 

@@ -10,7 +10,6 @@ use protocol::model::ProviderId;
 use crate::config::{KernelConfig, ProviderConfig};
 
 mod catalog;
-pub(crate) mod overlays;
 
 pub(crate) use catalog::ProviderCatalog;
 

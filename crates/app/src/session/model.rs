@@ -9,6 +9,7 @@
 
 use serde_json::Value;
 
+use crate::time::now_millis;
 use protocol::error::SessionError;
 use protocol::event::{Event, ExecutionInterruptReason};
 use protocol::id::{MessageId, SessionId, TurnId};
@@ -547,7 +548,7 @@ impl SessionModel {
                     return;
                 }
                 self.mark_running();
-                self.tool_started.insert(call_id.clone(), local_millis());
+                self.tool_started.insert(call_id.clone(), now_millis() as u64);
                 let index = self.active_assistant(turn_id);
                 let message = self.message_mut(index);
                 message.streaming = true;
@@ -899,7 +900,7 @@ impl SessionModel {
                 if !self.accept_session(session_id) {
                     return;
                 }
-                self.tool_started.insert(id.clone(), local_millis());
+                self.tool_started.insert(id.clone(), now_millis() as u64);
                 let index = self.ensure_assistant(assistant_message_id);
                 let message = self.message_mut(index);
                 message.streaming = true;
@@ -1228,7 +1229,7 @@ impl SessionModel {
             self.stats.tool_time = self
                 .stats
                 .tool_time
-                .saturating_add(local_millis().saturating_sub(started));
+                .saturating_add((now_millis() as u64).saturating_sub(started));
         }
     }
 
@@ -1752,13 +1753,6 @@ fn string_field(input: &Value, key: &str) -> Option<String> {
 
 fn non_empty(value: &str) -> Option<&str> {
     if value.is_empty() { None } else { Some(value) }
-}
-
-fn local_millis() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_millis() as u64)
-        .unwrap_or(0)
 }
 
 fn message_text_chars(message: &TimelineMessage) -> u64 {

@@ -6,10 +6,10 @@
 use gpui::{AnyElement, App, Div, Window, prelude::*};
 
 use crate::module;
+use crate::time::{format_time, relative_time};
 use theme::Theme;
 
 use super::item::{InboxDetailItemView, InboxItemKind, InboxItemStatus, InboxItemView};
-use super::time::{format_time, relative_time};
 use super::{InboxAction, InboxDecisionKind, click};
 
 pub(crate) fn render<F>(theme: &Theme, item: &InboxItemView<'_>, now: i64, on_action: &F) -> Div

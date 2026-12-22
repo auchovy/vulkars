@@ -25,5 +25,6 @@ pub mod session;
 pub mod settings;
 pub mod shell;
 pub mod terminal;
+pub(crate) mod time;
 pub mod voice;
 pub mod workspaces;

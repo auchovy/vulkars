@@ -7,10 +7,10 @@ use gpui::{App, Div, Window, prelude::*};
 
 use ui::icons::Icon;
 use crate::module::{self, Tone};
+use crate::time::relative_time;
 use theme::Theme;
 
 use super::detail;
-use super::time::relative_time;
 use super::{InboxAction, click};
 
 /// 条目状态，决定图标的强调色与已决定状态的展示。

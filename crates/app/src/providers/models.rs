@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 use gpui::{App, Context, FocusHandle, IntoElement, KeyDownEvent, Render, Window};
 
 use crate::providers::view::models::{ModelAction, ModelListView, ModelRowView};
+use crate::time::{days_from_civil, now_millis};
 use theme::Theme;
 
 use super::catalog::{ModelInfo, ModelKey, is_free_model, latest_models, unique_models};
@@ -83,16 +84,6 @@ pub fn parse_release_date_ms(value: &str) -> Option<i64> {
     }
 
     Some(millis)
-}
-
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = if year >= 0 { year } else { year - 399 } / 400;
-    let yoe = year - era * 400;
-    let month_prime = if month > 2 { month - 3 } else { month + 9 };
-    let doy = (153 * month_prime + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
 }
 
 pub fn is_recent_release(release_ms: i64, now_ms: i64) -> bool {
@@ -425,14 +416,6 @@ impl Render for ModelList {
 
         crate::providers::view::models::render(&theme, &view, on_action, on_search_key)
     }
-}
-
-fn now_millis() -> i64 {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_millis() as i64)
-        .unwrap_or(0)
 }
 
 pub fn display_model_name(name: &str) -> String {

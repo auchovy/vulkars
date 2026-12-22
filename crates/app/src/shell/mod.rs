@@ -13,5 +13,4 @@ pub(crate) mod panel_motion;
 pub mod side_panel;
 pub mod sidebar;
 pub mod tabs;
-pub mod titlebar;
 pub(crate) mod view;

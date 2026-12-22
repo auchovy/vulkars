@@ -10,7 +10,7 @@ mod discovery;
 pub(crate) mod jsonc;
 mod service;
 mod update;
-mod variable;
+pub mod variable;
 
 use std::fmt;
 use std::path::PathBuf;

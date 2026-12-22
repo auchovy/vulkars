@@ -669,10 +669,7 @@ impl Render for Screen {
         }
         self.selection.begin_frame();
 
-        let now_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|elapsed| elapsed.as_millis() as i64)
-            .unwrap_or(0);
+        let now_ms = crate::time::now_millis();
         let viewport_height = window.viewport_size().height.as_f32();
         let revision = self.model.revision();
         if self.projected_revision != Some(revision) {

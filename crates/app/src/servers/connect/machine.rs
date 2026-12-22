@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-use crate::servers::registry::server_address;
+use crate::servers::address::server_address;
 
 use super::link::{bare_server_address, legacy_pairing_link, pairing_link};
 use super::state::{

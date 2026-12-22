@@ -59,6 +59,8 @@ pub use i18n::parse_desktop_native_bundle;
 /// 解析持久化的语言设置。
 pub use i18n::read_stored_locale;
 
+/// 可比较的目录路径键。
+pub use crate::workspaces::paths::path_key;
 /// 草稿里引用的媒体文件。
 pub use persistence::BlobReference;
 /// 命令目录存储键。
@@ -119,8 +121,6 @@ pub use persistence::WINDOW_STORAGE;
 pub use persistence::checksum;
 /// 草稿存储名。
 pub use persistence::draft_storage;
-/// 可比较的目录路径键。
-pub use persistence::path_key;
 /// 为窗口作用域目标补上存储名。
 pub use persistence::resolve_window_target;
 /// 拼接存储内实际落盘键。

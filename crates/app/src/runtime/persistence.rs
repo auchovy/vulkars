@@ -14,6 +14,8 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::workspaces::paths::path_key;
+
 /// 全局持久化存储名（`localStorage` 前缀）。
 pub const GLOBAL_STORAGE: &str = "vulkara.global.dat";
 
@@ -456,34 +458,6 @@ fn storage_head(value: &str, fallback: &str) -> String {
         return fallback.to_owned();
     }
     head
-}
-
-/// 可比较的目录路径（对应 `@vulkara/util/path` 的 `comparablePath`）。
-///
-/// Windows 路径统一成正斜杠，根目录以外去掉尾部斜杠。
-pub fn path_key(path: &str) -> String {
-    let value = if is_windows_path(path) {
-        path.replace('\\', "/")
-    } else {
-        path.to_owned()
-    };
-    let trimmed = value.trim_end_matches('/');
-    if trimmed.is_empty() && value.starts_with('/') {
-        return "/".to_owned();
-    }
-    if is_drive(trimmed) {
-        return format!("{trimmed}/");
-    }
-    trimmed.to_owned()
-}
-
-fn is_drive(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    bytes.len() == 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic()
-}
-
-fn is_windows_path(value: &str) -> bool {
-    value.as_bytes().get(1) == Some(&b':') || value.starts_with("\\\\")
 }
 
 /// 草稿里引用的媒体文件（对应 TS `BlobReference`）。

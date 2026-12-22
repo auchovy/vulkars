@@ -19,8 +19,8 @@ use protocol::model::{
 };
 use serde_json::Value;
 
-use super::overlays::{merge_compatibility, merge_headers, merge_overlay};
 use crate::config::KernelConfig;
+use ai::overlays::{merge_compatibility, merge_headers, merge_overlay};
 
 /// 一个 provider 及其原始模型定义（尚未应用 provider 级合并）。
 #[derive(Clone, Debug)]

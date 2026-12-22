@@ -7,6 +7,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::time::civil_from_days;
+
 /// 文档在知识库中的类型分组（对应 `KnowledgeFileKind`）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KnowledgeFileKind {
@@ -607,20 +609,6 @@ pub fn format_when(at: Option<i64>, now: i64) -> String {
     let days = at.div_euclid(86_400_000);
     let (_, month, day) = civil_from_days(days);
     format!("{month}月{day}日")
-}
-
-/// 由 Unix 天数换算公历日期（Howard Hinnant 的 civil_from_days 算法）。
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
 /// 知识库自身时间戳缺省时退回创建时间，避免行内留白。

@@ -10,37 +10,10 @@ use gpui::{
     Bounds, ClipboardItem, Context, EntityInputHandler, Font, Pixels, Point, SharedString, TextRun,
     UTF16Selection, Window, hsla, point, px,
 };
+use ui::widgets::{char_range_to_utf16, char_to_utf16, utf16_to_char, utf16_to_char_range};
 
 use super::Screen;
 use super::editor::{LINE_HEIGHT, TEXT_SIZE};
-
-fn char_to_utf16(text: &str, char_index: usize) -> usize {
-    text.chars().take(char_index).map(char::len_utf16).sum()
-}
-
-fn utf16_to_char(text: &str, utf16_index: usize) -> usize {
-    let mut units = 0;
-    for (char_index, ch) in text.chars().enumerate() {
-        if units >= utf16_index {
-            return char_index;
-        }
-        units += ch.len_utf16();
-    }
-    text.chars().count()
-}
-
-fn utf16_to_char_range(text: &str, range: &Range<usize>) -> Range<usize> {
-    let start = utf16_to_char(text, range.start);
-    let end = utf16_to_char(text, range.end);
-    start..end.max(start)
-}
-
-fn char_range_to_utf16(text: &str, range: &Range<usize>) -> Range<usize> {
-    let count = text.chars().count();
-    let start = range.start.min(count);
-    let end = range.end.min(count).max(start);
-    char_to_utf16(text, start)..char_to_utf16(text, end)
-}
 
 /// 解析 IME 替换范围：优先用平台传入的 UTF-16 范围，其次用当前组合范围，
 /// 都没有时退回调用方给的字符范围。
