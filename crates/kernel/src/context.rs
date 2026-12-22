@@ -11,7 +11,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use protocol::config::ConfigInfo;
-use protocol::message::Message;
+use protocol::message::{ContentPart, Message, Role};
+use serde_json::Value;
 
 use crate::session::Session;
 
@@ -49,7 +50,43 @@ pub(crate) fn build_system_for_agent(
 
 /// 发给模型的消息列表：压缩 checkpoint 及之后的会话时间线。
 pub(crate) fn build_messages(session: &Session) -> Vec<Message> {
-    session.context_messages()
+    session
+        .context_messages()
+        .into_iter()
+        .map(|mut message| {
+            replay_step_title(&mut message);
+            message
+        })
+        .collect()
+}
+
+/// 历史回放时把 assistant 消息的 `metadata.stepTitle` 还原成 `<step>` 前缀，
+/// 对应 TS `to-llm-message.ts` 的 assistant 分支。
+fn replay_step_title(message: &mut Message) {
+    if message.role != Role::Assistant {
+        return;
+    }
+    let Some(title) = message
+        .metadata
+        .as_ref()
+        .and_then(|metadata| metadata.get("stepTitle"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .map(str::to_owned)
+    else {
+        return;
+    };
+    let Some(ContentPart::Text { text }) = message
+        .parts
+        .iter_mut()
+        .find(|part| matches!(part, ContentPart::Text { .. }))
+    else {
+        return;
+    };
+    if !text.trim_start().starts_with("<step>") {
+        *text = format!("<step>{title}</step>\n{text}");
+    }
 }
 
 fn push_part(parts: &mut Vec<String>, text: &str) {

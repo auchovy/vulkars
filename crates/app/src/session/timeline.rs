@@ -522,7 +522,12 @@ fn map_assistant(model: &SessionModel, message: &TimelineMessage) -> AssistantMe
             .unwrap_or(0)
     };
     let mut content = Vec::with_capacity(message.parts.len());
-    let mut step_title: Option<String> = None;
+    let mut step_title = message
+        .step_title
+        .as_deref()
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .map(str::to_owned);
     for part in &message.parts {
         match part {
             MessagePart::Text(text) => {

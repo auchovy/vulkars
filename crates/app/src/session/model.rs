@@ -62,6 +62,8 @@ pub struct TimelineMessage {
     pub created_at: i64,
     pub parts: Vec<MessagePart>,
     pub step: Option<StepInfo>,
+    /// 消息级步骤标题，对应 `metadata.stepTitle`。
+    pub step_title: Option<String>,
     /// 仍有内容在流式输出。
     pub streaming: bool,
 }
@@ -595,6 +597,9 @@ impl SessionModel {
                 let index = self.ensure_assistant(assistant_message_id);
                 let message = &mut self.messages[index];
                 message.streaming = true;
+                if let Some(title) = step_title {
+                    message.step_title = Some(title.clone());
+                }
                 let part = text_part_mut(message, *ordinal);
                 part.text.push_str(delta);
                 if step_title.is_some() {
@@ -614,6 +619,9 @@ impl SessionModel {
                 }
                 let index = self.ensure_assistant(assistant_message_id);
                 let message = &mut self.messages[index];
+                if let Some(title) = step_title {
+                    message.step_title = Some(title.clone());
+                }
                 let part = text_part_mut(message, *ordinal);
                 part.text = text.clone();
                 if step_title.is_some() {
@@ -927,6 +935,7 @@ impl SessionModel {
             created_at: 0,
             parts: Vec::new(),
             step: None,
+            step_title: None,
             streaming: true,
         });
         self.messages.len() - 1
@@ -955,6 +964,16 @@ impl SessionModel {
         if entry.created_at == 0 {
             entry.created_at = message.created_at;
         }
+        if let Some(title) = message
+            .metadata
+            .as_ref()
+            .and_then(|metadata| metadata.get("stepTitle"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|title| !title.is_empty())
+        {
+            entry.step_title = Some(title.to_owned());
+        }
         self.merge_parts(index, message);
     }
 
@@ -976,6 +995,7 @@ impl SessionModel {
             created_at: message.created_at,
             parts: Vec::new(),
             step: None,
+            step_title: None,
             streaming: false,
         });
         self.messages.len() - 1
@@ -1055,6 +1075,7 @@ impl SessionModel {
                 created_at: message.created_at,
                 parts: unmatched,
                 step: None,
+                step_title: None,
                 streaming: false,
             });
         }

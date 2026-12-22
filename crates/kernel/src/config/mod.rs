@@ -49,7 +49,7 @@ impl Default for KernelConfig {
         Self {
             providers: Vec::new(),
             default_model: None,
-            system_prompt: "You are Vulkara, an AI coding assistant.".to_owned(),
+            system_prompt: crate::prompt::default_prompt().to_owned(),
             max_steps: 16,
             workspace_root: None,
             database_path: None,

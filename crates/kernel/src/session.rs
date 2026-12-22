@@ -265,6 +265,7 @@ fn summarize_message(message: &Message) -> Message {
         role: message.role,
         parts,
         created_at: message.created_at,
+        metadata: message.metadata.clone(),
     }
 }
 

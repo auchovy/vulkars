@@ -3,7 +3,7 @@
 
 //! 回合执行：模型流式推理、工具调用、权限门禁、细粒度事件与增量持久化。
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -29,6 +29,7 @@ use crate::model::{ModelRequest, ModelStreamEvent, ResolvedModel, RetryDecision,
 use crate::permission::{PermissionBroker, PermissionResolution};
 use crate::provider::ModelProvider;
 use crate::session::Session;
+use crate::step_title::parse_step_title;
 use crate::store::SessionStore;
 use crate::title::{self, TitleDeps};
 use crate::tool::{ToolCatalog, ToolExecutor};
@@ -170,7 +171,7 @@ async fn run_step(run: &mut Run) -> Result<StepOutcome, KernelError> {
         },
     )?;
 
-    let (parts, calls, usage) = loop {
+    let (parts, calls, usage, step_title) = loop {
         let request = build_request(run);
         let stream = run.provider.stream(request);
         match stream_step(run, &assistant_message_id, stream).await? {
@@ -178,9 +179,20 @@ async fn run_step(run: &mut Run) -> Result<StepOutcome, KernelError> {
                 parts,
                 calls,
                 usage,
-            } => break (parts, calls, usage),
-            StreamOutcome::Cancelled { parts, calls } => {
-                persist_partial_attempt(run, &assistant_message_id, parts, calls)?;
+                step_title,
+            } => break (parts, calls, usage, step_title),
+            StreamOutcome::Cancelled {
+                parts,
+                calls,
+                step_title,
+            } => {
+                persist_partial_attempt(
+                    run,
+                    &assistant_message_id,
+                    parts,
+                    calls,
+                    step_title,
+                )?;
                 step_interrupted(run, &session_id, &assistant_message_id)?;
                 return Ok(StepOutcome::Interrupted);
             }
@@ -195,8 +207,15 @@ async fn run_step(run: &mut Run) -> Result<StepOutcome, KernelError> {
                 parts,
                 calls,
                 error,
+                step_title,
             } => {
-                persist_partial_attempt(run, &assistant_message_id, parts, calls)?;
+                persist_partial_attempt(
+                    run,
+                    &assistant_message_id,
+                    parts,
+                    calls,
+                    step_title,
+                )?;
                 let failure = session_error(&error);
                 emit(
                     run,
@@ -219,6 +238,7 @@ async fn run_step(run: &mut Run) -> Result<StepOutcome, KernelError> {
                 role: Role::Assistant,
                 parts,
                 created_at: now_millis(),
+                metadata: step_title_metadata(step_title),
             },
         )?;
     }
@@ -277,6 +297,7 @@ fn persist_partial_attempt(
     assistant_message_id: &MessageId,
     parts: Vec<ContentPart>,
     calls: Vec<ToolCall>,
+    step_title: Option<String>,
 ) -> Result<(), KernelError> {
     if !parts.is_empty() {
         persist_message(
@@ -286,6 +307,7 @@ fn persist_partial_attempt(
                 role: Role::Assistant,
                 parts,
                 created_at: now_millis(),
+                metadata: step_title_metadata(step_title),
             },
         )?;
     }
@@ -352,10 +374,12 @@ enum StreamOutcome {
         parts: Vec<ContentPart>,
         calls: Vec<ToolCall>,
         usage: Option<TokenUsage>,
+        step_title: Option<String>,
     },
     Cancelled {
         parts: Vec<ContentPart>,
         calls: Vec<ToolCall>,
+        step_title: Option<String>,
     },
     Retry {
         decision: RetryDecision,
@@ -365,12 +389,21 @@ enum StreamOutcome {
         parts: Vec<ContentPart>,
         calls: Vec<ToolCall>,
         error: KernelError,
+        step_title: Option<String>,
     },
 }
 
 enum Fragment {
-    Text { ordinal: u32, text: String },
-    Reasoning { ordinal: u32, text: String },
+    Text {
+        ordinal: u32,
+        raw: String,
+        emitted: usize,
+        title: Option<String>,
+    },
+    Reasoning {
+        ordinal: u32,
+        text: String,
+    },
 }
 
 struct StreamState<'a> {
@@ -384,6 +417,7 @@ struct StreamState<'a> {
     tool_inputs: HashMap<String, String>,
     usage: Option<TokenUsage>,
     emitted: bool,
+    step_title: Option<String>,
 }
 
 async fn stream_step(
@@ -402,6 +436,7 @@ async fn stream_step(
         tool_inputs: HashMap::new(),
         usage: None,
         emitted: false,
+        step_title: None,
     };
     let mut policy = RetryPolicy::new();
     let mut failure: Option<KernelError> = None;
@@ -435,23 +470,27 @@ async fn stream_step(
     }
     state.close_fragment()?;
     state.close_tool_inputs()?;
+    let step_title = state.step_title.clone();
     if let Some(error) = failure {
         return Ok(StreamOutcome::Failed {
             parts: state.parts,
             calls: state.calls,
             error,
+            step_title,
         });
     }
     if cancelled_run {
         return Ok(StreamOutcome::Cancelled {
             parts: state.parts,
             calls: state.calls,
+            step_title,
         });
     }
     Ok(StreamOutcome::Finished {
         parts: state.parts,
         calls: state.calls,
         usage: state.usage,
+        step_title,
     })
 }
 
@@ -524,29 +563,66 @@ impl StreamState<'_> {
             self.close_fragment()?;
             self.start_fragment(text)?;
         }
+        if text {
+            return self.push_text_delta(&delta);
+        }
         let (ordinal, buffer) = match &mut self.fragment {
-            Some(Fragment::Text { ordinal, text })
-            | Some(Fragment::Reasoning { ordinal, text }) => (*ordinal, text),
-            None => unreachable!("fragment was just started"),
+            Some(Fragment::Reasoning { ordinal, text }) => (*ordinal, text),
+            _ => unreachable!("reasoning fragment was just started"),
         };
         buffer.push_str(&delta);
-        let event = if text {
-            Event::TextDelta {
-                session_id: self.run.session.info.id.clone(),
-                assistant_message_id: self.assistant_message_id.clone(),
-                ordinal,
-                delta,
-                step_title: None,
-            }
-        } else {
+        publish(
+            self.run,
             Event::ReasoningDelta {
                 session_id: self.run.session.info.id.clone(),
                 assistant_message_id: self.assistant_message_id.clone(),
                 ordinal,
                 delta,
-            }
+            },
+        );
+        Ok(())
+    }
+
+    fn push_text_delta(&mut self, delta: &str) -> Result<(), KernelError> {
+        let Some(Fragment::Text {
+            ordinal,
+            raw,
+            emitted,
+            title,
+        }) = &mut self.fragment
+        else {
+            unreachable!("text fragment was just started");
         };
-        publish(self.run, event);
+        let ordinal = *ordinal;
+        raw.push_str(delta);
+        let parsed = parse_step_title(raw, true);
+        let next_delta = if parsed.text.len() > *emitted {
+            let next = parsed.text[*emitted..].to_owned();
+            *emitted = parsed.text.len();
+            next
+        } else {
+            String::new()
+        };
+        let changed_title = match parsed.title {
+            Some(next) if title.as_deref() != Some(next.as_str()) => {
+                *title = Some(next.clone());
+                Some(next)
+            }
+            _ => None,
+        };
+        if next_delta.is_empty() && changed_title.is_none() {
+            return Ok(());
+        }
+        publish(
+            self.run,
+            Event::TextDelta {
+                session_id: self.run.session.info.id.clone(),
+                assistant_message_id: self.assistant_message_id.clone(),
+                ordinal,
+                delta: next_delta,
+                step_title: changed_title,
+            },
+        );
         Ok(())
     }
 
@@ -566,7 +642,9 @@ impl StreamState<'_> {
             )?;
             self.fragment = Some(Fragment::Text {
                 ordinal,
-                text: String::new(),
+                raw: String::new(),
+                emitted: 0,
+                title: None,
             });
             return Ok(());
         }
@@ -594,18 +672,28 @@ impl StreamState<'_> {
         let session_id = self.run.session.info.id.clone();
         let assistant_message_id = self.assistant_message_id.clone();
         match fragment {
-            Fragment::Text { ordinal, text } => {
+            Fragment::Text {
+                ordinal,
+                raw,
+                title,
+                ..
+            } => {
+                let parsed = parse_step_title(&raw, false);
+                let title = parsed.title.or(title);
+                if self.step_title.is_none() {
+                    self.step_title = title.clone();
+                }
                 emit(
                     self.run,
                     Event::TextEnded {
                         session_id,
                         assistant_message_id,
                         ordinal,
-                        text: text.clone(),
-                        step_title: None,
+                        text: parsed.text.clone(),
+                        step_title: title,
                     },
                 )?;
-                self.parts.push(ContentPart::Text { text });
+                self.parts.push(ContentPart::Text { text: parsed.text });
             }
             Fragment::Reasoning { ordinal, text } => {
                 emit(
@@ -710,8 +798,9 @@ fn build_request(run: &Run) -> ModelRequest {
 }
 
 fn system_prompt(run: &Run) -> String {
+    let base = crate::prompt::render(&run.config.system_prompt, run.tools.definitions());
     crate::context::build_system_for_agent(
-        &run.config.system_prompt,
+        &base,
         &run.session,
         &run.info,
         run.executor.workspace(),
@@ -729,8 +818,23 @@ fn append_user_message(run: &mut Run) -> Result<(), KernelError> {
                 text: run.text.clone(),
             }],
             created_at: now_millis(),
+            metadata: None,
         },
     )
+}
+
+fn step_title_metadata(step_title: Option<String>) -> Option<BTreeMap<String, serde_json::Value>> {
+    let title = step_title?;
+    let title = title.trim();
+    if title.is_empty() {
+        return None;
+    }
+    let mut metadata = BTreeMap::new();
+    metadata.insert(
+        "stepTitle".to_owned(),
+        serde_json::Value::String(title.to_owned()),
+    );
+    Some(metadata)
 }
 
 fn persist_message(run: &mut Run, message: Message) -> Result<(), KernelError> {
@@ -755,6 +859,7 @@ fn persist_tool_result(run: &mut Run, result: ToolResult) -> Result<(), KernelEr
             role: Role::Tool,
             parts: vec![ContentPart::ToolResult(result)],
             created_at: now_millis(),
+            metadata: None,
         },
     )
 }

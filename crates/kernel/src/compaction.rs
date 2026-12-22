@@ -215,6 +215,7 @@ pub(crate) async fn compact(
             text: checkpoint_text,
         }],
         created_at: crate::clock::now_millis(),
+        metadata: None,
     };
     let mut messages = vec![checkpoint.clone()];
     messages.extend(split.kept);
@@ -392,6 +393,7 @@ fn user_message(text: String) -> Message {
         role: Role::User,
         parts: vec![ContentPart::Text { text }],
         created_at: crate::clock::now_millis(),
+        metadata: None,
     }
 }
 

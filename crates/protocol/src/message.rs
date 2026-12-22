@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -61,6 +63,9 @@ pub struct Message {
     pub parts: Vec<ContentPart>,
     /// 创建时间的 Unix 毫秒时间戳。
     pub created_at: i64,
+    /// 消息级附加信息，例如 assistant 消息的 `stepTitle`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<BTreeMap<String, Value>>,
 }
 
 /// 会话消息分页的排序方向。

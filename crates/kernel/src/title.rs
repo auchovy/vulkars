@@ -265,6 +265,7 @@ async fn attempt(deps: &TitleDeps, model: &ResolvedModel, text: &str) -> Option<
             text: text.to_owned(),
         }],
         created_at: crate::clock::now_millis(),
+        metadata: None,
     };
     let request = model.request(PROMPT_TITLE.to_owned(), vec![message], Vec::new());
     let reply = tokio::time::timeout(

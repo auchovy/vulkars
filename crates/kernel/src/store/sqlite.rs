@@ -9,7 +9,7 @@
 
 #![allow(dead_code)]
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
@@ -1387,7 +1387,7 @@ fn read_messages(
 ) -> Result<Vec<Message>, KernelError> {
     let mut statement = connection
         .prepare(
-            "SELECT id, type, time_created
+            "SELECT id, type, time_created, data
              FROM session_message
              WHERE session_id = ?1
              ORDER BY seq ASC",
@@ -1399,6 +1399,7 @@ fn read_messages(
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
                 row.get::<_, i64>(2)?,
+                row.get::<_, String>(3)?,
             ))
         })
         .map_err(storage)?;
@@ -1411,7 +1412,7 @@ fn read_messages(
         .map_err(storage)?;
     let mut messages = Vec::new();
     for row in rows {
-        let (id, role, created_at) = row.map_err(storage)?;
+        let (id, role, created_at, data) = row.map_err(storage)?;
         let part_rows = parts_statement
             .query_map(params![id.as_str()], |row| row.get::<_, String>(0))
             .map_err(storage)?;
@@ -1425,9 +1426,25 @@ fn read_messages(
             role: decode_role(&role)?,
             parts,
             created_at,
+            metadata: read_message_metadata(&data)?,
         });
     }
     Ok(messages)
+}
+
+fn read_message_metadata(
+    data: &str,
+) -> Result<Option<BTreeMap<String, serde_json::Value>>, KernelError> {
+    let value: serde_json::Value = serde_json::from_str(data).map_err(storage)?;
+    let Some(metadata) = value.get("metadata") else {
+        return Ok(None);
+    };
+    if metadata.is_null() {
+        return Ok(None);
+    }
+    serde_json::from_value(metadata.clone())
+        .map(Some)
+        .map_err(storage)
 }
 
 fn save_session(transaction: &Transaction<'_>, session: &Session) -> Result<(), KernelError> {
@@ -1521,12 +1538,15 @@ fn insert_message(
     seq: i64,
 ) -> Result<(), KernelError> {
     let role = encode_role(message.role)?;
-    let data = serde_json::json!({
+    let mut data = serde_json::json!({
         "id": message.id.as_str(),
         "type": role,
         "time": { "created": message.created_at },
-    })
-    .to_string();
+    });
+    if let Some(metadata) = &message.metadata {
+        data["metadata"] = serde_json::to_value(metadata).map_err(storage)?;
+    }
+    let data = data.to_string();
     transaction
         .execute(
             "INSERT INTO session_message
