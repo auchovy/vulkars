@@ -536,7 +536,7 @@ pub(crate) fn review_button(
 }
 
 /// Windows 系统标题栏按钮：不绑定点击事件，命中测试交给平台原生处理。
-fn window_controls(theme: &Theme, maximized: bool, height: Pixels) -> Div {
+pub(crate) fn window_controls(theme: &Theme, maximized: bool, height: Pixels) -> Div {
     let maximize_icon = if maximized {
         Icon::WindowRestore
     } else {

@@ -2122,6 +2122,7 @@ impl Render for VulkarsApp {
             terminal_height: px(self.layout.terminal.height),
             banner,
             side_panel_width: px(side_panel_animated),
+            maximized: window.is_maximized(),
         };
         let empty = matches!(effective_route, Route::NewSession { .. });
         let session = matches!(effective_route, Route::Session { .. });
