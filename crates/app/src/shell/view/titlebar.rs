@@ -374,6 +374,16 @@ fn sidebar_leading_inset(sidebar_width: Pixels) -> Pixels {
     px(inset.max(0.))
 }
 
+/// 会话视图标签行的左内边距：macOS 侧栏折叠后标签停在侧栏开关左缘。
+fn session_tabs_padding(sidebar_width: Pixels) -> Pixels {
+    if cfg!(target_os = "macos") {
+        let inset = SIDEBAR_TOGGLE_INSET - sidebar_width.as_f32();
+        px(SESSION_HEADER_PADDING.max(inset))
+    } else {
+        px(SESSION_HEADER_PADDING)
+    }
+}
+
 /// Windows 标题栏：40px caption strip 通栏铺 `sidebar_bg`。
 ///
 /// 左侧段与侧栏同宽同色，承载侧栏开关与自绘菜单栏；主段在 Windows 上
@@ -609,7 +619,8 @@ fn session_main_segment(
                 .flex()
                 .items_center()
                 .gap(px(20.))
-                .px(px(20.))
+                .pl(session_tabs_padding(view.sidebar_width))
+                .pr(px(SESSION_HEADER_PADDING))
                 .child(session_tab(theme, "对话", true))
                 .child(session_tab(theme, "上下文", false)),
         )
