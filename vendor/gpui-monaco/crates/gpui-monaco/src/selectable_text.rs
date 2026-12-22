@@ -19,7 +19,7 @@ use std::rc::{Rc, Weak};
 
 use gpui::{
     AnyElement, App, Bounds, CursorStyle, Element, ElementId, GlobalElementId, Hitbox,
-    HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId, MouseButton, MouseDownEvent,
+    HitboxBehavior, Hsla, InspectorElementId, LayoutId, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, TextLayout, Window, fill, point, px,
     size,
 };

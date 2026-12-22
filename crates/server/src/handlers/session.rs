@@ -31,12 +31,6 @@ use crate::sse;
 pub(crate) struct DiffQuery {
     from: Option<MessageId>,
     to: Option<MessageId>,
-    context: Option<u32>,
-}
-
-#[derive(Deserialize)]
-pub(crate) struct CancelInboxQuery {
-    by: Option<SessionId>,
 }
 
 #[derive(Deserialize)]
@@ -129,9 +123,7 @@ pub async fn session_diff(
     query: Result<Query<DiffQuery>, QueryRejection>,
 ) -> Result<Json<Vec<FileDiffInfo>>, ApiError> {
     let query = parse_query(query)?;
-    let diffs = kernel
-        .session_diff(session_id, query.from, query.to, query.context)
-        .await?;
+    let diffs = kernel.session_diff(session_id, query.from, query.to).await?;
     Ok(Json(diffs))
 }
 
@@ -168,10 +160,8 @@ pub async fn list_inbox(
 pub async fn cancel_inbox(
     State(kernel): State<Kernel>,
     Path((session_id, inbox_id)): Path<(SessionId, MessageId)>,
-    query: Result<Query<CancelInboxQuery>, QueryRejection>,
 ) -> Result<StatusCode, ApiError> {
-    let query = parse_query(query)?;
-    kernel.cancel_inbox(session_id, inbox_id, query.by).await?;
+    kernel.cancel_inbox(session_id, inbox_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use gpui::{
     AppContext as _, ClickEvent, Context, DragMoveEvent, Entity, FocusHandle, Focusable,
     InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ParentElement,
-    PathBuilder, Pixels, Render, Role, ScrollWheelEvent, SharedString, StatefulInteractiveElement,
+    PathBuilder, Pixels, Render, Role, ScrollEvent, SharedString, StatefulInteractiveElement,
     Styled, Subscription, Task, WeakEntity, Window, canvas, div, point, px,
 };
 use text::PointUtf16;
@@ -1121,7 +1121,7 @@ impl PeekView {
 
     /// The list's wheel: always consumed (Monaco's list has
     /// `alwaysConsumeMouseWheel`), so the editor behind doesn't scroll.
-    fn scroll_wheel(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
+    fn scroll_wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
         cx.stop_propagation();
         let delta = event.delta.pixel_delta(ROW_HEIGHT).y;
         let rows = self.rows().len();
@@ -1605,7 +1605,7 @@ impl Render for PeekView {
                 this.scrollbar.set_hovered(*hovered, cx);
                 cx.notify();
             }))
-            .on_scroll_wheel(cx.listener(|this, event, _, cx| this.scroll_wheel(event, cx)))
+            .on_scroll(cx.listener(|this, event, _, cx| this.scroll_wheel(event, cx)))
             .on_key_down(cx.listener(|this, event, _, cx| this.type_to_navigate(event, cx)))
             .on_action(cx.listener(|this, _: &PeekSelectNext, _, cx| this.move_in_list(true, cx)))
             .on_action(

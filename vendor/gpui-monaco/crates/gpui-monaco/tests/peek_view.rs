@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use gpui::{
     App, AppContext as _, Entity, Focusable as _, Modifiers, MouseButton, MouseDownEvent,
-    MouseUpEvent, Pixels, ScrollDelta, ScrollWheelEvent, Task, TestAppContext, VisualTestContext,
+    MouseUpEvent, Pixels, ScrollDelta, ScrollEvent, Task, TestAppContext, VisualTestContext,
     point, px,
 };
 use gpui_monaco::actions::FindReferences;
@@ -237,7 +237,7 @@ fn the_wheel_scrolls_the_list_and_not_the_editor(cx: &mut TestAppContext) {
     peek(&editor, cx, (0..100).map(|row| here(row, 0, 4)).collect());
     let editor_top = editor.read_with(cx, |e, _| e.scroll_top());
     let results = cx.debug_bounds("peek-results").unwrap();
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: results.center(),
         delta: ScrollDelta::Pixels(point(px(0.), px(-100.))),
         ..Default::default()

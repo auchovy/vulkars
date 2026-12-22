@@ -1070,7 +1070,7 @@ impl Render for QuickInput {
                                 cx.notify();
                             }
                         }))
-                        .on_scroll_wheel(
+                        .on_scroll(
                             cx.listener(|this, event, _, cx| this.scroll_wheel(event, cx)),
                         )
                         .children(rows)
@@ -1093,7 +1093,7 @@ impl Render for QuickInput {
 
 impl QuickInput {
     /// Monaco's list scrolls with the wheel, which it consumes.
-    fn scroll_wheel(&mut self, event: &gpui::ScrollWheelEvent, cx: &mut Context<Self>) {
+    fn scroll_wheel(&mut self, event: &gpui::ScrollEvent, cx: &mut Context<Self>) {
         cx.stop_propagation();
         let delta = event.delta.pixel_delta(px(ROW_HEIGHT)).y;
         self.set_scroll_top(self.scroll_top - delta, cx);

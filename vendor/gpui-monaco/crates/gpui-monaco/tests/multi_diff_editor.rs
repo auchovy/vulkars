@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{
-    AppContext, Entity, Focusable as _, Modifiers, MouseButton, ScrollDelta, ScrollWheelEvent,
+    AppContext, Entity, Focusable as _, Modifiers, MouseButton, ScrollDelta, ScrollEvent,
     TestAppContext, VisualTestContext, point, px,
 };
 use gpui_monaco::text::PointUtf16;
@@ -436,7 +436,7 @@ fn view_state_is_kept_across_scrolling(cx: &mut TestAppContext) {
 }
 
 fn wheel(cx: &mut VisualTestContext, dy: f32) {
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: point(px(600.), px(400.)),
         delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
         ..Default::default()
@@ -906,7 +906,7 @@ fn binary_file_placeholders(cx: &mut TestAppContext) {
 #[gpui::test]
 fn smooth_wheel_scrolling(cx: &mut TestAppContext) {
     let (multi, cx) = setup_many(40, cx);
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: point(px(600.), px(400.)),
         delta: ScrollDelta::Lines(point(0., -10.)),
         ..Default::default()

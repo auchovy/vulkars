@@ -458,7 +458,7 @@ fn word_wrap_doesnt_scroll_horizontally(cx: &mut TestAppContext) {
         keys("right", cx);
     }
     assert_eq!(head(&editor, cx), p(1, 301));
-    cx.simulate_event(gpui::ScrollWheelEvent {
+    cx.simulate_event(gpui::ScrollEvent {
         position: point(px(200.), px(20.)),
         delta: gpui::ScrollDelta::Pixels(point(px(-40.), px(0.))),
         ..Default::default()

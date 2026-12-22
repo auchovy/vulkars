@@ -169,13 +169,11 @@ impl Kernel {
         session_id: SessionId,
         from: Option<MessageId>,
         to: Option<MessageId>,
-        context: Option<u32>,
     ) -> Result<Vec<FileDiffInfo>, KernelError> {
         self.request(|reply| Command::SessionDiff {
             session_id,
             from,
             to,
-            context,
             reply,
         })
         .await
@@ -256,12 +254,10 @@ impl Kernel {
         &self,
         session_id: SessionId,
         inbox_id: MessageId,
-        by: Option<SessionId>,
     ) -> Result<(), KernelError> {
         self.request(|reply| Command::CancelInbox {
             session_id,
             inbox_id,
-            by,
             reply,
         })
         .await

@@ -833,7 +833,6 @@ impl Runtime {
                 session_id,
                 from,
                 to,
-                context: _,
                 reply,
             } => {
                 respond(reply, self.session_diff(&session_id, from, to));
@@ -871,7 +870,6 @@ impl Runtime {
             Command::CancelInbox {
                 session_id,
                 inbox_id,
-                by: _,
                 reply,
             } => {
                 let result = self.load_session(&session_id).and_then(|_| {

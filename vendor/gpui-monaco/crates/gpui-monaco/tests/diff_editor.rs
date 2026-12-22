@@ -1346,7 +1346,7 @@ fn the_accessible_diff_viewer_blocks_the_editors(cx: &mut TestAppContext) {
     });
     paint(cx);
     let position = point(px(700.), px(300.));
-    cx.simulate_event(gpui::ScrollWheelEvent {
+    cx.simulate_event(gpui::ScrollEvent {
         position,
         delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-200.))),
         ..Default::default()

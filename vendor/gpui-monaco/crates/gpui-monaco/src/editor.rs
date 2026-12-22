@@ -9,7 +9,7 @@ use gpui::{
     App, AppContext as _, Bounds, ClipboardItem, Context, CursorStyle as MouseCursor, Entity,
     EntityInputHandler, EventEmitter, FocusHandle, Focusable, Hsla, InteractiveElement,
     IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement,
-    PinchEvent, Pixels, Point, Render, ScrollWheelEvent, Size, StatefulInteractiveElement as _,
+    PinchEvent, Pixels, Point, Render, Size, StatefulInteractiveElement as _,
     Styled, Subscription, Task, UTF16Selection, Window, div, point, px, size,
 };
 use serde::{Deserialize, Serialize};
@@ -7083,7 +7083,7 @@ impl CodeEditor {
 
     fn on_scroll_wheel(
         &mut self,
-        event: &ScrollWheelEvent,
+        event: &gpui::ScrollEvent,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -7115,7 +7115,7 @@ impl CodeEditor {
     /// Scrolls by a wheel event, as over the text (Monaco
     /// `delegateScrollFromMouseWheelEvent`, e.g. for the diff editor's
     /// gutter).
-    pub(crate) fn scroll_by_wheel(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
+    pub(crate) fn scroll_by_wheel(&mut self, event: &gpui::ScrollEvent, cx: &mut Context<Self>) {
         let line_height = self
             .layout
             .as_ref()
@@ -8651,7 +8651,7 @@ impl Render for CodeEditor {
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             // Mouse moves are `EditorElement`'s, to follow drags out of the
             // editor.
-            .on_scroll_wheel(cx.listener(Self::on_scroll_wheel))
+            .on_scroll(cx.listener(Self::on_scroll_wheel))
             .on_pinch(cx.listener(Self::on_pinch));
         let root = crate::editor_commands::register_handlers(root, cx);
         let root = root.children(self.sticky_scroll_aria());

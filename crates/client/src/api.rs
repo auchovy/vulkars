@@ -218,7 +218,6 @@ impl Client {
         session_id: &SessionId,
         from: Option<&MessageId>,
         to: Option<&MessageId>,
-        context: Option<u32>,
     ) -> Result<Vec<FileDiffInfo>, ClientError> {
         let path = format!("/api/session/{}/diff", session_id.as_str());
         let mut params: Vec<(&str, String)> = Vec::new();
@@ -227,9 +226,6 @@ impl Client {
         }
         if let Some(to) = to {
             params.push(("to", to.as_str().to_owned()));
-        }
-        if let Some(context) = context {
-            params.push(("context", context.to_string()));
         }
         let url = self.url_with_query(&path, &params);
         let response = transport::send(self.http.get(url)).await?;
@@ -287,17 +283,13 @@ impl Client {
         &self,
         session_id: &SessionId,
         inbox_id: &MessageId,
-        by: Option<&SessionId>,
     ) -> Result<(), ClientError> {
         let path = format!(
             "/api/session/{}/inbox/{}",
             session_id.as_str(),
             inbox_id.as_str()
         );
-        let params: Vec<(&str, String)> = by
-            .map(|by| vec![("by", by.as_str().to_owned())])
-            .unwrap_or_default();
-        let url = self.url_with_query(&path, &params);
+        let url = self.url(&path);
         transport::send(self.http.delete(url)).await?;
         Ok(())
     }

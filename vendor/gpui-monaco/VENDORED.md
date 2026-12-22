@@ -18,4 +18,8 @@
      `KeyBinding::load` 按平台解析（`binding` 辅助函数）
    - `ShapedGlyphs` 改为经 `into_vec()` / `from_vec()` 修改字形位置
    - `suggest_widget.rs` 的键名参数标注为 `&'static str`
+   - gpui 0.3.0 已弃用的 `ScrollWheelEvent` / `on_scroll_wheel` 改为
+     `ScrollEvent` / `on_scroll`（`editor.rs` 因导入本 crate 的 `ScrollEvent`
+     而使用 `gpui::ScrollEvent`），并删除 `selectable_text.rs` 未使用的
+     `IntoElement` 导入
 2. `Cargo.toml` 去掉 `examples/`、`gpui-monaco-lsp` 与 dev profile 段，`publish = false`。

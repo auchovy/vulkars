@@ -1221,7 +1221,7 @@ impl Render for MarkerZone {
             .text_size(self.font_size)
             .line_height(line_height)
             // The editor would scroll too: GPUI doesn't stop the wheel event.
-            .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+            .on_scroll(|_, _, cx| cx.stop_propagation())
             .child(
                 div()
                     .pt(px(8.))

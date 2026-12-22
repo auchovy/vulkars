@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use gpui::{
     AppContext as _, Entity, Focusable, Modifiers, MouseButton, MouseDownEvent, Pixels,
-    ScrollDelta, ScrollWheelEvent, TestAppContext, VisualTestContext, point, px,
+    ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px,
 };
 use gpui_monaco::cursor::Selection;
 use gpui_monaco::options::{
@@ -291,7 +291,7 @@ fn minimap_autohide(cx: &mut TestAppContext) {
         cx,
     );
     assert_eq!(visibility(cx), (0., false));
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: point(px(100.), px(100.)),
         delta: ScrollDelta::Pixels(point(px(0.), px(-200.))),
         ..Default::default()
@@ -636,7 +636,7 @@ fn inertial_scroll(cx: &mut TestAppContext) {
         .read_with(cx, |e, _| e.scrolled_visible_position(p(0, 0)))
         .unwrap();
     let wheel = |cx: &mut VisualTestContext| {
-        cx.simulate_event(ScrollWheelEvent {
+        cx.simulate_event(ScrollEvent {
             position: point(origin.x + px(10.), origin.y + px(5.)),
             delta: ScrollDelta::Pixels(point(px(0.), px(-25.))),
             ..Default::default()
@@ -674,7 +674,7 @@ fn inertial_scroll(cx: &mut TestAppContext) {
     // A physical wheel (whole lines) doesn't coast (Monaco skips inertia
     // when `isPhysicalMouseWheel`): three lines, then nothing more.
     let line_height = editor.read_with(cx, |e, _| e.options().resolved_line_height());
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: point(origin.x + px(10.), origin.y + px(5.)),
         delta: ScrollDelta::Lines(point(0., -3.)),
         ..Default::default()

@@ -10,7 +10,7 @@ use std::time::Duration;
 use gpui::{
     App, AppContext as _, Bounds, Context, Entity, FocusHandle, Focusable as _,
     InteractiveElement as _, IntoElement, Modifiers, MouseButton, ParentElement as _, Pixels,
-    Render, ScrollDelta, ScrollWheelEvent, Styled as _, Task, TestAppContext, VisualTestContext,
+    Render, ScrollDelta, ScrollEvent, Styled as _, Task, TestAppContext, VisualTestContext,
     Window, div, point, px,
 };
 use gpui_monaco::mouse_target::EmbeddedKind;
@@ -101,7 +101,7 @@ fn lines(count: usize) -> String {
 }
 
 fn wheel(cx: &mut VisualTestContext, position: gpui::Point<Pixels>, dy: f32) {
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position,
         delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
         ..Default::default()

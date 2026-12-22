@@ -362,7 +362,7 @@ fn ctrl_click_opens_the_menu_on_macos(cx: &mut TestAppContext) {
 }
 
 fn wheel(cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>) {
-    cx.simulate_event(gpui::ScrollWheelEvent {
+    cx.simulate_event(gpui::ScrollEvent {
         position: at,
         delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(-40.))),
         ..Default::default()

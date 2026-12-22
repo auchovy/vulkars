@@ -8,9 +8,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, ClipboardItem, Context, Entity, Render, Subscription,
-    TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowOptions, div, point, prelude::*,
-    px, size,
+    AnimationExt, AnyElement, App, Bounds, ClickEvent, ClipboardItem, Context, Entity, Render,
+    SpringAnimation, SpringConfig, SpringPlayback, Subscription, TitlebarOptions, Window,
+    WindowAppearance, WindowBounds, WindowOptions, div, point, prelude::*, px, size,
 };
 use protocol::diff::FileDiffInfo;
 use protocol::event::Event;
@@ -64,6 +64,21 @@ enum Connection {
     Connecting,
     Connected,
     Disconnected(String),
+}
+
+/// 侧栏开合的弹簧参数：略高于临界阻尼，宽度单调收敛、不会过冲。
+const SIDEBAR_SPRING: SpringConfig = SpringConfig::new(320., 36., 1.);
+
+/// 侧栏宽度弹簧：拖动宽度时直接吸附，其余情况平滑过渡到目标宽度。
+fn sidebar_spring(target: f32, dragging: bool) -> SpringAnimation<f32> {
+    let spring = SpringAnimation::new(SIDEBAR_SPRING)
+        .to(target)
+        .with_epsilon(0.25);
+    if dragging {
+        spring.playback(SpringPlayback::Completed)
+    } else {
+        spring
+    }
 }
 
 pub struct VulkarsApp {
@@ -870,7 +885,6 @@ impl VulkarsApp {
             session_id,
             from: None,
             to: None,
-            context: None,
         });
     }
 
@@ -917,7 +931,6 @@ impl VulkarsApp {
             session_id,
             from: None,
             to: None,
-            context: None,
         });
         cx.notify();
     }
@@ -2084,21 +2097,31 @@ impl Render for VulkarsApp {
             });
         };
         let handles_enabled = self.connect_dialog.is_none();
-        let sidebar = sidebar_visible.then(|| {
-            crate::shell::view::resize::panel(
-                &theme,
-                PanelResize {
-                    id: "sidebar-resize",
-                    width: px(self.layout.sidebar.width),
-                    edge: ResizeEdge::End,
-                    dragging: dragging == Some(ResizeTarget::Sidebar),
-                    enabled: handles_enabled,
-                },
-                on_sidebar_resize,
-                self.sidebar.clone(),
-            )
-            .into_any_element()
-        });
+        let sidebar_width = self.layout.sidebar.width;
+        let sidebar_dragging = dragging == Some(ResizeTarget::Sidebar);
+        let sidebar_target = if sidebar_visible { sidebar_width } else { 0. };
+        let sidebar = crate::shell::view::resize::panel(
+            &theme,
+            PanelResize {
+                id: "sidebar-resize",
+                width: px(sidebar_width),
+                edge: ResizeEdge::End,
+                dragging: sidebar_dragging,
+                enabled: sidebar_visible && handles_enabled,
+            },
+            on_sidebar_resize,
+            self.sidebar.clone(),
+        )
+        // Electron 只在 macOS 的侧栏右缘画发丝分割线，Windows 保持无分割的表面。
+        .when(cfg!(target_os = "macos"), |el| {
+            el.border_r_1().border_color(theme.colors.hairline)
+        })
+        .with_spring(
+            "sidebar-width",
+            sidebar_spring(sidebar_target, sidebar_dragging),
+            |el, width| el.w(px(width.max(0.))),
+        )
+        .into_any_element();
         let side_panel = self.layout.side_panel_visible_on(&route).then(|| {
             crate::shell::view::resize::panel(
                 &theme,
@@ -2134,7 +2157,7 @@ impl Render for VulkarsApp {
                 on_toggle_sidebar,
                 on_review,
             ),
-            sidebar,
+            Some(sidebar),
             main,
             side_panel,
             footer,

@@ -127,7 +127,6 @@ pub enum BackendCommand {
         session_id: SessionId,
         from: Option<MessageId>,
         to: Option<MessageId>,
-        context: Option<u32>,
     },
     SessionMessages {
         session_id: SessionId,
@@ -717,7 +716,7 @@ async fn handle_command(
             session_id,
             message_id,
             attempt,
-        } => match client.cancel_inbox(&session_id, &message_id, None).await {
+        } => match client.cancel_inbox(&session_id, &message_id).await {
             Ok(()) => {
                 let _ = events.send(BackendEvent::InboxCancelled {
                     attempt,
@@ -768,10 +767,9 @@ async fn handle_command(
             session_id,
             from,
             to,
-            context,
         } => {
             match client
-                .session_diff(&session_id, from.as_ref(), to.as_ref(), context)
+                .session_diff(&session_id, from.as_ref(), to.as_ref())
                 .await
             {
                 Ok(diffs) => {

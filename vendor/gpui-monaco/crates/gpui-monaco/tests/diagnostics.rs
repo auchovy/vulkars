@@ -754,7 +754,7 @@ fn the_marker_zone_fits_its_content_and_scrolls(cx: &mut TestAppContext) {
     assert!((lines - 20.).abs() < 0.01, "{lines}");
     assert_eq!(offset.y, gpui::px(0.));
     let scroll_top = editor.read_with(cx, |e, _| e.scroll_top());
-    cx.simulate_event(gpui::ScrollWheelEvent {
+    cx.simulate_event(gpui::ScrollEvent {
         position: bounds.center(),
         delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(-60.))),
         ..Default::default()

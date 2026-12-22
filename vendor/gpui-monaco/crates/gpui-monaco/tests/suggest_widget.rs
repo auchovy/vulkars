@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use gpui::{
     App, AppContext as _, Bounds, Context, Entity, Focusable as _, IntoElement, Modifiers,
-    MouseButton, ParentElement as _, Pixels, Point, Render, ScrollDelta, ScrollWheelEvent,
+    MouseButton, ParentElement as _, Pixels, Point, Render, ScrollDelta, ScrollEvent,
     Styled as _, Task, TestAppContext, VisualTestContext, Window, div, point, px,
 };
 use gpui_monaco::ContentWidgetPreference;
@@ -108,7 +108,7 @@ fn set_cursor(editor: &Entity<CodeEditor>, cx: &mut VisualTestContext, row: u32,
 }
 
 fn wheel(cx: &mut VisualTestContext, position: Point<Pixels>, dy: f32) {
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position,
         delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
         ..Default::default()

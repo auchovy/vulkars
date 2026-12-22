@@ -76,7 +76,6 @@ pub(crate) enum Command {
         session_id: SessionId,
         from: Option<MessageId>,
         to: Option<MessageId>,
-        context: Option<u32>,
         reply: Reply<Vec<FileDiffInfo>>,
     },
     SessionMessages {
@@ -105,7 +104,6 @@ pub(crate) enum Command {
     CancelInbox {
         session_id: SessionId,
         inbox_id: MessageId,
-        by: Option<SessionId>,
         reply: Reply<()>,
     },
     UpdateInbox {

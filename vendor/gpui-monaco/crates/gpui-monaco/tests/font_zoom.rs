@@ -1,7 +1,7 @@
 //! Font zoom (Monaco `editorZoom.ts`, `contrib/fontZoom`) and font options.
 
 use gpui::{
-    Entity, Focusable, Modifiers, PinchEvent, ScrollDelta, ScrollWheelEvent, TestAppContext,
+    Entity, Focusable, Modifiers, PinchEvent, ScrollDelta, ScrollEvent, TestAppContext,
     VisualTestContext, point, px,
 };
 use gpui_monaco::CodeEditor;
@@ -64,7 +64,7 @@ fn zoom_actions_scale_every_editor(cx: &mut TestAppContext) {
 fn mouse_wheel_zoom(cx: &mut TestAppContext) {
     let (editor, cx) = setup(cx);
     let wheel = |cx: &mut VisualTestContext, modifiers: Modifiers| {
-        cx.simulate_event(ScrollWheelEvent {
+        cx.simulate_event(ScrollEvent {
             position: point(px(100.), px(10.)),
             delta: ScrollDelta::Lines(point(0., 1.)),
             modifiers,

@@ -27,7 +27,6 @@ archive = { path = "crates/archive" }
 vkx = { path = "crates/vkx" }
 client = { path = "crates/client" }
 kernel = { path = "crates/kernel" }
-server = { path = "crates/server" }
 terminal = { path = "crates/terminal" }
 gpui-monaco = { path = "vendor/gpui-monaco/crates/gpui-monaco" }
 gpui-monaco-languages = { path = "vendor/gpui-monaco/crates/gpui-monaco-languages" }

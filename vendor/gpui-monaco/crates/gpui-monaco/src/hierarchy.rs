@@ -13,7 +13,7 @@ use std::sync::Arc;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AppContext as _, ClickEvent, Context, Entity, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Pixels, Render, Role, ScrollWheelEvent, SharedString,
+    IntoElement, MouseButton, ParentElement, Pixels, Render, Role, ScrollEvent, SharedString,
     StatefulInteractiveElement, Styled, Task, WeakEntity, Window, div, px,
 };
 use text::PointUtf16;
@@ -591,7 +591,7 @@ impl HierarchyPeek {
         (self.line_height * self.height_in_lines - HEAD_HEIGHT).max(ROW_HEIGHT)
     }
 
-    fn scroll_wheel(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
+    fn scroll_wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
         let delta = event.delta.pixel_delta(ROW_HEIGHT).y;
         self.set_scroll_top(self.scroll_top - delta, cx);
         cx.stop_propagation();
@@ -942,7 +942,7 @@ impl Render for HierarchyPeek {
                 this.scrollbar.set_hovered(*hovered, cx);
                 cx.notify();
             }))
-            .on_scroll_wheel(cx.listener(|this, event, _, cx| this.scroll_wheel(event, cx)))
+            .on_scroll(cx.listener(|this, event, _, cx| this.scroll_wheel(event, cx)))
             .on_action(cx.listener(|this, _: &PeekSelectNext, _, cx| this.move_in_list(1, cx)))
             .on_action(cx.listener(|this, _: &PeekSelectPrevious, _, cx| this.move_in_list(-1, cx)))
             .on_action(cx.listener(|this, _: &PeekSelectFirst, _, cx| this.focus_edge(false, cx)))

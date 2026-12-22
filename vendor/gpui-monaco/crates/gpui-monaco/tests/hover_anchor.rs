@@ -393,7 +393,7 @@ fn hiding_a_focused_hover_refocuses_the_editor(cx: &mut TestAppContext) {
     rest(cx, 0);
     assert!(hover_focused(&editor, cx));
     let at = char_edge(&editor, cx, 3, 1, false);
-    cx.simulate_event(gpui::ScrollWheelEvent {
+    cx.simulate_event(gpui::ScrollEvent {
         position: at,
         delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-60.))),
         ..Default::default()

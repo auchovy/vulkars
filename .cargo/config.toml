@@ -8,3 +8,9 @@ replace-with = "rsproxy"
 
 [source.rsproxy]
 registry = "sparse+https://rsproxy.cn/index/"
+
+# cc 未设置部署目标时会按 SDK 版本（13.3）编译 C 依赖，与 rustc 在
+# x86_64-apple-darwin 上默认的 10.12 不一致，链接时会产生 deployment target
+# 告警。这里与 rustc 默认值保持一致，外部显式设置时仍可覆盖。
+[env]
+MACOSX_DEPLOYMENT_TARGET = "10.12"

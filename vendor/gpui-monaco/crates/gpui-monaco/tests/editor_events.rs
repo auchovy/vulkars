@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui::{
     AppContext as _, Entity, EntityInputHandler as _, Focusable, Modifiers, MouseButton,
-    ScrollDelta, ScrollWheelEvent, TestAppContext, VisualTestContext, point, px, size,
+    ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px, size,
 };
 use gpui_monaco::cursor::Selection;
 use gpui_monaco::text::PointUtf16;
@@ -413,7 +413,7 @@ fn mouse_wheel_drag_and_drop_events(cx: &mut TestAppContext) {
     };
 
     let start = at(cx, 5);
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: start,
         delta: ScrollDelta::Lines(point(0., 2.)),
         ..Default::default()

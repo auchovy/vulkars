@@ -479,7 +479,7 @@ impl ContextMenu {
             .shadow(crate::widgets::card::widget_shadow(colors.widget_shadow))
             // The wheel over the menu scrolls it, never the text: Monaco's
             // menu is outside the editor, so its wheel doesn't hide it.
-            .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+            .on_scroll(|_, _, cx| cx.stop_propagation())
             .text_size(px(MENU_FONT_SIZE))
             .text_color(colors.menu_foreground)
             .children(entries.iter().enumerate().map(|(ix, entry)| {

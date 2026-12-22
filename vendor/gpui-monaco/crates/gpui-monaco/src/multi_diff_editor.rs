@@ -36,7 +36,7 @@ use gpui::{
     AnyElement, App, AppContext as _, Bounds, BoxShadow, Context, DispatchPhase, Entity, EntityId,
     EventEmitter, FocusHandle, Focusable, FontWeight, Hsla, InteractiveElement as _, IntoElement,
     KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement as _, Pixels, Point,
-    Render, ScrollDelta, ScrollWheelEvent, SharedString, StatefulInteractiveElement as _,
+    Render, ScrollDelta, ScrollEvent, SharedString, StatefulInteractiveElement as _,
     Styled as _, Subscription, Window, canvas, div, point, px, size,
 };
 use text::PointUtf16;
@@ -2303,7 +2303,7 @@ impl MultiDiffEditor {
     /// (`mouseWheelSmoothScroll`), at once for a trackpad's pixel deltas.
     fn on_scroll_wheel(
         &mut self,
-        event: &ScrollWheelEvent,
+        event: &ScrollEvent,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -3768,7 +3768,7 @@ impl Render for MultiDiffEditor {
             .relative()
             .overflow_hidden()
             .bg(colors.multi_diff_background)
-            .on_scroll_wheel(cx.listener(Self::on_scroll_wheel))
+            .on_scroll(cx.listener(Self::on_scroll_wheel))
             .child(
                 canvas(
                     move |b, _, cx| {

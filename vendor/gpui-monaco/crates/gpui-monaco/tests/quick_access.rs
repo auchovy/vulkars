@@ -284,7 +284,7 @@ fn the_list_scrolls_with_the_wheel_and_follows_the_active_row(cx: &mut TestAppCo
     let (_, widgets) = editor.read_with(cx, |e, _| e.widget_bounds_for_tests());
     let quick_input = widgets.last().unwrap().0;
     let over_list = gpui::point(quick_input.center().x, quick_input.bottom() - gpui::px(30.));
-    cx.simulate_event(gpui::ScrollWheelEvent {
+    cx.simulate_event(gpui::ScrollEvent {
         position: over_list,
         delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(-100.))),
         ..Default::default()

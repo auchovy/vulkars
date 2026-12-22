@@ -1189,7 +1189,7 @@ impl SuggestWidget {
     /// scrolls by its pixels. `ListView` doesn't animate it
     /// (`smoothScrolling` is off), so each wheel event moves the list at
     /// once: smoothly with a trackpad, a row or so per notch with a wheel.
-    fn scroll_wheel(&mut self, event: &gpui::ScrollWheelEvent, cx: &mut Context<Self>) {
+    fn scroll_wheel(&mut self, event: &gpui::ScrollEvent, cx: &mut Context<Self>) {
         cx.stop_propagation();
         let delta = event.delta.pixel_delta(self.metrics.item_height).y;
         self.set_list_scroll_top(self.scroll_top - delta, cx);
@@ -2239,7 +2239,7 @@ impl Render for SuggestWidget {
                     .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                         this.set_hover(ScrollbarTarget::List, HOVER_AREA, *hovered, cx)
                     }))
-                    .on_scroll_wheel(cx.listener(|this, event, _, cx| this.scroll_wheel(event, cx)))
+                    .on_scroll(cx.listener(|this, event, _, cx| this.scroll_wheel(event, cx)))
                     .on_drag_move(
                         cx.listener(|this, event: &DragMoveEvent<SliderDrag>, _, cx| {
                             if event.drag(cx).target == ScrollbarTarget::List {
@@ -2488,7 +2488,7 @@ impl SuggestWidget {
                     .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                         this.set_hover(ScrollbarTarget::Details, HOVER_AREA, *hovered, cx)
                     }))
-                    .on_scroll_wheel(cx.listener(|this, _, _, cx| {
+                    .on_scroll(cx.listener(|this, _, _, cx| {
                         if this.details_scroll.max_offset().y > px(0.) {
                             this.reveal_scrollbar(ScrollbarTarget::Details, cx);
                             cx.notify();

@@ -584,7 +584,7 @@ fn a_drag_select_hides_the_hover_and_shows_none(cx: &mut TestAppContext) {
 
 fn wheel(editor: &Entity<CodeEditor>, cx: &mut VisualTestContext, dy: f32) {
     let at = mouse_at(editor, cx, 1, 2);
-    cx.simulate_event(gpui::ScrollWheelEvent {
+    cx.simulate_event(gpui::ScrollEvent {
         position: at,
         delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(dy))),
         ..Default::default()

@@ -7,7 +7,7 @@ use std::time::Duration;
 use web_time::Instant;
 
 use gpui::{
-    App, Context, Global, Modifiers, PinchEvent, Pixels, ScrollDelta, ScrollWheelEvent, px,
+    App, Context, Global, Modifiers, PinchEvent, Pixels, ScrollDelta, ScrollEvent, px,
 };
 
 use crate::editor::CodeEditor;
@@ -95,7 +95,7 @@ impl CodeEditor {
     /// are held. Returns whether it zoomed (and the wheel shouldn't scroll).
     pub(crate) fn mouse_wheel_zoom(
         &mut self,
-        event: &ScrollWheelEvent,
+        event: &ScrollEvent,
         cx: &mut Context<Self>,
     ) -> bool {
         if !self.options.mouse_wheel_zoom {

@@ -2,7 +2,7 @@
 //! last column, cursor surrounding lines, the wheel, cursor blinking.
 
 use gpui::{
-    Entity, Focusable, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext, VisualTestContext,
+    Entity, Focusable, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext,
     point, px,
 };
 use gpui_monaco::CodeEditor;
@@ -111,7 +111,7 @@ fn alt_scrolls_faster_along_the_main_axis(cx: &mut TestAppContext) {
         .join("\n");
     let (editor, cx) = setup(&text, |_| {}, cx);
     let wheel = |cx: &mut VisualTestContext, alt: bool| {
-        cx.simulate_event(ScrollWheelEvent {
+        cx.simulate_event(ScrollEvent {
             position: point(px(100.), px(100.)),
             // Mostly vertical: the horizontal part is dropped.
             delta: ScrollDelta::Pixels(point(px(-3.), px(-10.))),

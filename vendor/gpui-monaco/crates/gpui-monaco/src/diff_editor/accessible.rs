@@ -769,7 +769,7 @@ impl Render for AccessibleDiffViewer {
             // Monaco hides the editors (`visibility: hidden`) while the
             // viewer shows: nothing reaches them through it.
             .occlude()
-            .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+            .on_scroll(|_, _, cx| cx.stop_propagation())
             .bg(colors.background)
             .text_color(colors.foreground)
             .font_family(options.font_family.clone())

@@ -4779,7 +4779,7 @@ impl DiffEditor {
     /// Monaco `gutterFeature.ts`'s `delegateScrollFromMouseWheelEvent`: the
     /// wheel over the gutter (or the moved-lines column) scrolls the
     /// modified editor, which the original follows.
-    fn delegate_wheel(&mut self, event: &gpui::ScrollWheelEvent, cx: &mut Context<Self>) {
+    fn delegate_wheel(&mut self, event: &gpui::ScrollEvent, cx: &mut Context<Self>) {
         cx.stop_propagation();
         self.modified
             .update(cx, |editor, cx| editor.scroll_by_wheel(event, cx));
@@ -5069,7 +5069,7 @@ impl DiffEditor {
                     cx.notify();
                 }
             }))
-            .on_scroll_wheel(cx.listener(|this, event, _, cx| this.delegate_wheel(event, cx)))
+            .on_scroll(cx.listener(|this, event, _, cx| this.delegate_wheel(event, cx)))
             .into_any_element()
     }
 
@@ -6265,7 +6265,7 @@ impl DiffEditor {
                 .on_click(cx.listener(|this, _, window, cx| {
                     window.focus(&this.modified.focus_handle(cx), cx);
                 }))
-                .on_scroll_wheel(cx.listener(|this, event, _, cx| this.delegate_wheel(event, cx)))
+                .on_scroll(cx.listener(|this, event, _, cx| this.delegate_wheel(event, cx)))
                 .children(items)
                 .children(self.render_gutter_overflow(&colors, cx))
                 .into_any_element(),
@@ -7414,7 +7414,7 @@ impl Render for DiffEditor {
                 .h_full()
                 .w(move_lines_width)
                 .flex_none()
-                .on_scroll_wheel(cx.listener(|this, event, _, cx| this.delegate_wheel(event, cx)))
+                .on_scroll(cx.listener(|this, event, _, cx| this.delegate_wheel(event, cx)))
         });
         let overview = self
             .options
