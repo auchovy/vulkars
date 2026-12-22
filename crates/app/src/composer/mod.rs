@@ -121,6 +121,8 @@ pub struct Screen {
     model_picker_serial: usize,
     model_search_focus: FocusHandle,
     model_search_query: String,
+    /// 模型搜索框里输入法组合文本的 UTF-16 范围；无组合时为 `None`。
+    model_search_marked_range: Option<Range<usize>>,
     model_scroll: ScrollHandle,
     model_variant_drag: Option<SliderDrag>,
     providers: Vec<ProviderInfo>,
@@ -158,6 +160,7 @@ impl Screen {
             model_picker_serial: 0,
             model_search_focus: cx.focus_handle(),
             model_search_query: String::new(),
+            model_search_marked_range: None,
             model_scroll: ScrollHandle::default(),
             model_variant_drag: None,
             providers: Vec::new(),
@@ -190,6 +193,7 @@ impl Screen {
         {
             self.model_picker_page = ModelPickerPage::Models;
             self.model_search_query.clear();
+            self.model_search_marked_range = None;
             self.model_variant_drag = None;
             self.scroll_model_list_top();
         }
@@ -687,6 +691,7 @@ impl Screen {
         self.model_picker_page = ModelPickerPage::Main;
         self.model_picker_active = None;
         self.model_search_query.clear();
+        self.model_search_marked_range = None;
         self.model_variant_drag = None;
     }
 
@@ -701,6 +706,7 @@ impl Screen {
         self.model_picker_active = None;
         self.model_picker_serial = self.model_picker_serial.wrapping_add(1);
         self.model_search_query.clear();
+        self.model_search_marked_range = None;
         self.model_variant_drag = None;
         if self.has_model_variants() {
             window.focus(&self.focus_handle, cx);
@@ -719,7 +725,9 @@ impl Screen {
 
     fn open_models_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.model_picker_page = ModelPickerPage::Models;
+        self.marked_range = None;
         self.model_search_query.clear();
+        self.model_search_marked_range = None;
         self.model_variant_drag = None;
         self.sync_model_active_to_selection();
         self.scroll_model_list_top();
@@ -731,6 +739,7 @@ impl Screen {
         self.model_picker_page = ModelPickerPage::Main;
         self.model_picker_active = None;
         self.model_search_query.clear();
+        self.model_search_marked_range = None;
         self.model_variant_drag = None;
         window.focus(&self.focus_handle, cx);
         cx.notify();
@@ -840,8 +849,10 @@ impl Screen {
                     return;
                 }
                 if crate::module::edit_query(&mut self.model_search_query, event) {
+                    self.model_search_marked_range = None;
                     self.reset_model_active();
                     self.scroll_model_list_top();
+                    window.notify_text_input_changed(&self.model_search_focus);
                     cx.notify();
                 }
             }
@@ -850,9 +861,12 @@ impl Screen {
 
     fn clear_model_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.model_search_query.clear();
+        self.model_search_marked_range = None;
         self.reset_model_active();
         self.scroll_model_list_top();
         window.focus(&self.model_search_focus, cx);
+        window.notify_text_input_changed(&self.model_search_focus);
+        window.notify_text_selection_changed(&self.model_search_focus);
         cx.notify();
     }
 
@@ -1237,6 +1251,7 @@ impl Screen {
             self.model_picker_serial,
             &self.model_scroll,
             &self.model_search_focus,
+            cx.entity(),
             handlers,
         )
     }

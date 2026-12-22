@@ -3,23 +3,25 @@
 
 //! 输入区模型选择卡片：推理强度主页与模型列表页。
 //!
-//! 对应 Electron `ComposerModelControl` 与 `model-card.css`，尺寸按 1.5 倍
-//! 缩放：卡片宽 396px、圆角 18px，主页含变体标签、当前模型行与滑块，
-//! 列表页含返回按钮、搜索框与按供应商分组的模型行。视图只接收借用数据与
-//! 回调，状态与滚动句柄由调用方保存。
+//! 对应 Electron `ComposerModelControl` 与 `model-card.css`：卡片宽 264px、
+//! 圆角 12px，主页含变体标签、当前模型行与滑块，列表页含返回按钮、搜索框
+//! 与按供应商分组的模型行。视图只接收借用数据与回调，状态与滚动句柄由
+//! 调用方保存。
 
 use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, ClickEvent, Div, FocusHandle, FontWeight,
-    KeyDownEvent, MouseButton, MouseDownEvent, ScrollHandle, Stateful, Window, div, ease_out_quint,
-    prelude::*, px,
+    Animation, AnimationExt, AnyElement, App, ClickEvent, Div, ElementInputHandler, Entity,
+    FocusHandle, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, ScrollHandle, Stateful,
+    Window, canvas, div, ease_out_quint, prelude::*, px,
 };
 
 use theme::Theme;
 use ui::icons::Icon;
 use ui::widgets::{self, SliderDrag, SliderEvent};
+
+use crate::composer::Screen;
 
 /// 主页当前展示的模型：供应商显示名与模型名。
 pub struct CurrentModelView<'a> {
@@ -84,12 +86,13 @@ pub struct ModelCardHandlers {
     pub on_out: Rc<dyn Fn(&MouseDownEvent, &mut Window, &mut App)>,
 }
 
-/// 面板最大高度：600px 与窗口高度减 270px 中的较小者。
-const MAX_HEIGHT: f32 = 600.;
-const VIEWPORT_RESERVED: f32 = 270.;
-/// 面板宽度与圆角：Electron 264px / 12px 的 1.5 倍。
-const PANEL_WIDTH: f32 = 396.;
-const PANEL_RADIUS: f32 = 18.;
+/// 面板高度上限：与 Electron `model-card.css` 一致，取 400px 与窗口高度减 180px
+/// 的较小者；列表页按此固定高度，内容超出时在内部滚动。
+const MAX_HEIGHT: f32 = 400.;
+const VIEWPORT_RESERVED: f32 = 180.;
+/// 面板宽度与圆角，对齐 Electron `model-card.css`。
+const PANEL_WIDTH: f32 = 264.;
+const PANEL_RADIUS: f32 = 12.;
 /// 弹出动画时长。
 const POPUP_DURATION_MS: u64 = 160;
 
@@ -101,6 +104,7 @@ pub fn render(
     serial: usize,
     scroll: &ScrollHandle,
     search_focus: &FocusHandle,
+    input_view: Entity<Screen>,
     handlers: ModelCardHandlers,
 ) -> AnyElement {
     let max_height =
@@ -114,9 +118,16 @@ pub fn render(
         .max_h(max_height);
     let panel = match content {
         ModelCardContent::Main(view) => panel.child(main_page(theme, &view, &handlers)),
-        ModelCardContent::Models(view) => {
-            panel.child(models_page(theme, &view, scroll, search_focus, &handlers))
-        }
+        ModelCardContent::Models(view) => panel
+            .h(max_height)
+            .child(models_page(
+                theme,
+                &view,
+                scroll,
+                search_focus,
+                input_view,
+                &handlers,
+            )),
     };
     let on_out = handlers.on_out.clone();
 
@@ -158,7 +169,7 @@ fn main_page(theme: &Theme, view: &ModelMainView<'_>, handlers: &ModelCardHandle
             .child(
                 div()
                     .flex_shrink_0()
-                    .mx(px(9.))
+                    .mx(px(6.))
                     .text_color(colors.icon_faint)
                     .child("/"),
             );
@@ -177,19 +188,19 @@ fn main_page(theme: &Theme, view: &ModelMainView<'_>, handlers: &ModelCardHandle
     let current_row = div()
         .id("composer-model-current-row")
         .w_full()
-        .h(px(42.))
-        .px(px(9.))
+        .h(px(28.))
+        .px(px(6.))
         .flex()
         .items_center()
-        .gap(px(12.))
-        .rounded(px(12.))
+        .gap(px(8.))
+        .rounded(px(8.))
         .cursor_pointer()
         .text_size(px(13.))
         .line_height(px(20.))
         .hover(|style| style.bg(colors.overlay_hover))
         .on_click(move |event, window, cx| on_open(event, window, cx))
         // 左侧留出与右侧箭头等宽的占位，让模型名在整行居中。
-        .child(div().w(px(16.)).flex_shrink_0())
+        .child(div().w(px(14.)).flex_shrink_0())
         .child(line)
         .child(
             div()
@@ -212,8 +223,8 @@ fn main_page(theme: &Theme, view: &ModelMainView<'_>, handlers: &ModelCardHandle
         .w_full()
         .flex()
         .flex_col()
-        .gap(px(18.))
-        .p(px(18.))
+        .gap(px(12.))
+        .p(px(12.))
         .child(
             div()
                 .w_full()
@@ -233,6 +244,7 @@ fn models_page(
     view: &ModelListView<'_>,
     scroll: &ScrollHandle,
     search_focus: &FocusHandle,
+    input_view: Entity<Screen>,
     handlers: &ModelCardHandlers,
 ) -> Div {
     div()
@@ -242,27 +254,27 @@ fn models_page(
         .flex_1()
         .min_h(px(0.))
         .child(list_header(theme, view.has_variants, handlers))
-        .child(search_field(theme, view.query, search_focus, handlers))
+        .child(search_field(theme, view.query, search_focus, input_view, handlers))
         .child(model_list(theme, view, scroll, handlers))
 }
 
 fn list_header(theme: &Theme, has_variants: bool, handlers: &ModelCardHandlers) -> Div {
     let colors = theme.colors;
     let mut header = div()
-        .h(px(48.))
+        .h(px(32.))
         .flex_shrink_0()
         .flex()
         .items_center()
-        .gap(px(6.))
-        .px(px(9.));
+        .gap(px(4.))
+        .px(px(6.));
     if has_variants {
         let on_back = handlers.on_back.clone();
         header = header.child(
             div()
                 .id("composer-model-back")
-                .size(px(36.))
+                .size(px(24.))
                 .flex_shrink_0()
-                .rounded(px(12.))
+                .rounded(px(8.))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -290,22 +302,36 @@ fn search_field(
     theme: &Theme,
     query: &str,
     search_focus: &FocusHandle,
+    input_view: Entity<Screen>,
     handlers: &ModelCardHandlers,
 ) -> Div {
     let colors = theme.colors;
     let empty = query.is_empty();
     let text = if empty { "搜索模型" } else { query };
     let focus_for_click = search_focus.clone();
+    let focus_for_input = search_focus.clone();
     let on_key = handlers.on_search_key.clone();
+    let input_layer = super::editor::input_layer(canvas(
+        |_, _, _| {},
+        move |bounds, _, window, cx| {
+            window.handle_input(
+                &focus_for_input,
+                ElementInputHandler::new(bounds, input_view.clone()),
+                cx,
+            );
+        },
+    )
+    .size_full());
     let mut field = div()
         .id("composer-model-search")
-        .h(px(42.))
+        .relative()
+        .h(px(28.))
         .w_full()
         .flex()
         .items_center()
-        .gap(px(12.))
-        .px(px(12.))
-        .rounded(px(18.))
+        .gap(px(8.))
+        .px(px(8.))
+        .rounded(px(12.))
         .bg(colors.main_bg)
         .shadow(theme.input_shadow())
         .text_size(px(14.))
@@ -315,6 +341,7 @@ fn search_field(
         } else {
             colors.text_base
         })
+        .cursor_text()
         .track_focus(search_focus)
         .on_key_down(move |event, window, cx| on_key(event, window, cx))
         .on_click(move |_, window, cx| {
@@ -334,9 +361,9 @@ fn search_field(
         field = field.child(
             div()
                 .id("composer-model-search-clear")
-                .size(px(30.))
+                .size(px(20.))
                 .flex_shrink_0()
-                .rounded(px(12.))
+                .rounded(px(8.))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -346,13 +373,14 @@ fn search_field(
                 .child(Icon::XmarkSmall.view(16., colors.text_muted)),
         );
     }
+    field = field.child(input_layer);
 
     div()
         .w_full()
         .flex_shrink_0()
-        .pt(px(6.))
-        .px(px(12.))
-        .pb(px(12.))
+        .pt(px(4.))
+        .px(px(8.))
+        .pb(px(8.))
         .child(field)
 }
 
@@ -375,15 +403,16 @@ fn model_list(
         .flex_col()
         .flex_1()
         .min_h(px(0.))
+        .gap(px(1.))
         .overflow_y_scroll()
         .track_scroll(scroll)
-        .px(px(12.))
-        .pb(px(12.));
+        .px(px(8.))
+        .pb(px(8.));
     if items.is_empty() {
         list = list.child(
             div()
                 .w_full()
-                .py(px(30.))
+                .py(px(20.))
                 .text_center()
                 .text_size(px(13.))
                 .line_height(px(20.))
@@ -400,12 +429,12 @@ fn group_header(theme: &Theme, group: &ModelGroupView<'_>, spaced: bool) -> Div 
     let colors = theme.colors;
     div()
         .w_full()
-        .min_h(px(42.))
-        .px(px(12.))
+        .min_h(px(28.))
+        .px(px(8.))
         .flex()
         .items_center()
-        .gap(px(9.))
-        .when(spaced, |el| el.mt(px(15.)))
+        .gap(px(6.))
+        .when(spaced, |el| el.mt(px(9.)))
         .child(
             div()
                 .min_w(px(0.))
@@ -436,20 +465,19 @@ fn model_row(theme: &Theme, row: &ModelRowView<'_>, handlers: &ModelCardHandlers
     div()
         .id(("composer-model-row", option_index))
         .w_full()
-        .h(px(42.))
-        .px(px(12.))
-        .py(px(6.))
+        .h(px(28.))
+        .px(px(8.))
         .flex()
         .items_center()
-        .gap(px(12.))
-        .rounded(px(12.))
+        .gap(px(8.))
+        .rounded(px(8.))
         .cursor_pointer()
         .when(highlighted, |el| el.bg(colors.overlay_hover))
         .hover(|style| style.bg(colors.overlay_hover))
         .on_click(move |event, window, cx| on_select(option_index, event, window, cx))
         .child(
             div()
-                .w(px(24.))
+                .w(px(16.))
                 .flex_shrink_0()
                 .flex()
                 .items_center()

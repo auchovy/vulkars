@@ -13,16 +13,17 @@ use theme::Theme;
 
 use super::state::{SliderDrag, SliderEvent};
 
-/// 滑块交互区高度、轨道左右留白、轨道高度与圆形手柄直径。
-const SLIDER_HEIGHT: f32 = 36.;
-const SLIDER_PADDING_X: f32 = 13.5;
-const SLIDER_RAIL_HEIGHT: f32 = 9.;
-const SLIDER_THUMB: f32 = 27.;
+/// 滑块交互区高度、轨道左右留白、轨道高度与圆形手柄直径，对齐 Electron
+/// `variant-slider.tsx`。
+const SLIDER_HEIGHT: f32 = 24.;
+const SLIDER_PADDING_X: f32 = 9.;
+const SLIDER_RAIL_HEIGHT: f32 = 6.;
+const SLIDER_THUMB: f32 = 18.;
 
 /// 离散滑块：细轨道上按档位比例定位填充与圆形手柄，点击或拖动松手后提交最近的档位。
 ///
 /// 轨道底色 `active_bg`、填充 `system_accent`、手柄 `on_accent` 并带描边投影，
-/// 交互区高 36px、左右各留 13.5px 容纳手柄，轨道高 9px、手柄直径 27px。
+/// 交互区高 24px、左右各留 9px 容纳手柄，轨道高 6px、手柄直径 18px。
 /// `drag` 由调用方保存，用于在拖动过程中保留指针比例；交互事件通过
 /// `on_event` 回传。
 pub fn slider(
@@ -41,7 +42,9 @@ pub fn slider(
     } else {
         selected as f32 / last as f32
     };
-    let active_ratio = drag.and_then(|drag| drag.position).unwrap_or(selected_ratio);
+    let active_ratio = drag
+        .and_then(|drag| drag.position)
+        .unwrap_or(selected_ratio);
     let dragging = drag.is_some_and(|drag| drag.position.is_some());
     let cursor = if dragging {
         CursorStyle::ClosedHand
@@ -94,10 +97,7 @@ pub fn slider(
     let paint_event = on_event.clone();
     let input_layer = canvas(
         move |bounds, _, _| {
-            canvas_track.set(Some((
-                bounds.origin.x.as_f32(),
-                bounds.size.width.as_f32(),
-            )));
+            canvas_track.set(Some((bounds.origin.x.as_f32(), bounds.size.width.as_f32())));
         },
         move |_, _, window, _| {
             let Some(drag) = paint_drag else {
