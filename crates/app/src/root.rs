@@ -5,12 +5,12 @@
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{
-    AnimationExt, AnyElement, App, Bounds, ClickEvent, ClipboardItem, Context, Entity, Render,
-    SpringAnimation, SpringConfig, SpringPlayback, Subscription, TitlebarOptions, Window,
-    WindowAppearance, WindowBounds, WindowOptions, div, point, prelude::*, px, size,
+    AnyElement, App, Bounds, ClickEvent, ClipboardItem, Context, Entity, Render, Subscription,
+    TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowOptions, div, point, prelude::*,
+    px, size,
 };
 use protocol::diff::FileDiffInfo;
 use protocol::event::Event;
@@ -23,7 +23,7 @@ use protocol::message::{ContentPart, Message};
 use protocol::model::ModelRef;
 use protocol::permission::PermissionReply;
 use protocol::plugin::PluginLocalEntry;
-use protocol::session::{SessionCompactionRequest, SessionInfo, SessionUpdateRequest};
+use protocol::session::{SessionCompactionRequest, SessionInfo};
 use tokio::sync::mpsc;
 use crate::shell::view::resize::{PanelResize, ResizeEdge, ResizeEvent};
 use crate::shell::view::root::{ShellBanner, ShellView};
@@ -56,28 +56,13 @@ use crate::settings::{self, SettingsCommand};
 use crate::shell::layout::{LayoutState, ResizeTarget};
 use crate::shell::menu_bar::MenuBar;
 use crate::shell::side_panel::{CheckItem, CheckStatus, ContextSummary, SidePanel, SidePanelModel};
-use crate::shell::{sidebar, titlebar};
+use crate::shell::{sidebar, sidebar_motion::SidebarMotion, titlebar};
 use crate::terminal;
 
 enum Connection {
     Connecting,
     Connected,
     Disconnected(String),
-}
-
-/// 侧栏开合的弹簧参数：略高于临界阻尼，宽度单调收敛、不会过冲。
-const SIDEBAR_SPRING: SpringConfig = SpringConfig::new(320., 36., 1.);
-
-/// 侧栏宽度弹簧：拖动宽度时直接吸附，其余情况平滑过渡到目标宽度。
-fn sidebar_spring(target: f32, dragging: bool) -> SpringAnimation<f32> {
-    let spring = SpringAnimation::new(SIDEBAR_SPRING)
-        .to(target)
-        .with_epsilon(0.25);
-    if dragging {
-        spring.playback(SpringPlayback::Completed)
-    } else {
-        spring
-    }
 }
 
 pub struct VulkarsApp {
@@ -101,6 +86,8 @@ pub struct VulkarsApp {
     connect_poll: u64,
     editor: Entity<editor::Screen>,
     layout: LayoutState,
+    /// 侧栏宽度弹簧动画，标题栏左段与侧栏面板共享同一个宽度。
+    sidebar_motion: SidebarMotion,
     terminal: Entity<terminal::Screen>,
     backend: Backend,
     connection: Connection,
@@ -170,6 +157,11 @@ impl VulkarsApp {
         let terminal = cx.new(terminal::Screen::new);
         let editor = cx.new(editor::Screen::new);
         let side_panel = cx.new(|_| SidePanel::new(side_panel_width));
+        let sidebar_motion = SidebarMotion::new(if layout.sidebar.opened {
+            layout.sidebar.width
+        } else {
+            0.
+        });
 
         let mut app = Self {
             menu_bar: cx.new(|_| MenuBar::new()),
@@ -191,6 +183,7 @@ impl VulkarsApp {
             connect_poll: 0,
             editor,
             layout,
+            sidebar_motion,
             terminal,
             backend,
             connection: Connection::Connecting,
@@ -1913,11 +1906,20 @@ impl Render for VulkarsApp {
         let sidebar_width = self.layout.sidebar.width;
         let sidebar_dragging = dragging == Some(ResizeTarget::Sidebar);
         let sidebar_target = if sidebar_visible { sidebar_width } else { 0. };
+        let (sidebar_animated, sidebar_moving) = self.sidebar_motion.step(
+            sidebar_target,
+            sidebar_dragging || cx.reduce_motion(),
+            Instant::now(),
+        );
+        if sidebar_moving {
+            window.request_animation_frame();
+        }
+        let sidebar_animated = sidebar_animated.max(0.);
         let sidebar = crate::shell::view::resize::panel(
             &theme,
             PanelResize {
                 id: "sidebar-resize",
-                width: px(sidebar_width),
+                width: px(sidebar_animated),
                 edge: ResizeEdge::End,
                 dragging: sidebar_dragging,
                 enabled: sidebar_visible && handles_enabled,
@@ -1925,18 +1927,11 @@ impl Render for VulkarsApp {
             on_sidebar_resize,
             self.sidebar.clone(),
         )
-        .with_spring(
-            "sidebar-width",
-            sidebar_spring(sidebar_target, sidebar_dragging),
-            move |el, width| {
-                let width = width.max(0.);
-                // Electron 只在 macOS 的侧栏右缘画发丝分割线，Windows 保持无分割的表面；
-                // 完全收起后不再保留边框，避免主区域左缘多出一条竖线。
-                el.w(px(width)).when(
-                    cfg!(target_os = "macos") && width > 0.5,
-                    |el| el.border_r_1().border_color(theme.colors.hairline),
-                )
-            },
+        // Electron 只在 macOS 的侧栏右缘画发丝分割线，Windows 保持无分割的表面；
+        // 完全收起后不再保留边框，避免主区域左缘多出一条竖线。
+        .when(
+            cfg!(target_os = "macos") && sidebar_animated > 0.5,
+            |el| el.border_r_1().border_color(theme.colors.hairline),
         )
         .into_any_element();
         let side_panel = self.layout.side_panel_visible_on(&route).then(|| {
@@ -1969,7 +1964,7 @@ impl Render for VulkarsApp {
                 busy,
                 window.is_maximized(),
                 self.menu_bar.clone(),
-                px(self.layout.sidebar.width),
+                px(sidebar_animated),
                 sidebar_visible,
                 empty,
                 session,

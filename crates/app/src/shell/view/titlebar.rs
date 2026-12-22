@@ -23,6 +23,9 @@ const WINDOW_CONTROL_ICON: f32 = 10.;
 const SESSION_HEADER_PADDING: f32 = 20.;
 /// macOS 红绿灯占位后侧栏开关的固定横坐标，侧栏开合时位置不变。
 const SIDEBAR_TOGGLE_INSET: f32 = 88.;
+/// 侧栏开关按钮边长与相邻控件间距，与 `widgets::sidebar_toggle` 一致。
+const SIDEBAR_TOGGLE_SIZE: f32 = 28.;
+const SIDEBAR_CONTROL_GAP: f32 = 8.;
 
 /// 主标题栏视图数据。
 pub struct TitlebarView {
@@ -33,6 +36,7 @@ pub struct TitlebarView {
 
 /// 会话页标题栏视图数据。
 pub struct SessionTitlebarView<'a> {
+    /// 侧栏当前动画宽度，标题栏左段跟随它同步收缩与展开。
     pub sidebar_width: Pixels,
     pub sidebar_open: bool,
     pub title: &'a str,
@@ -246,6 +250,10 @@ fn side_segment(theme: &Theme) -> Div {
 ///
 /// 左侧栏折叠后左侧段宽度归零，侧栏开关与自绘菜单栏移到工作区标题行的
 /// 前导位置，保证用户仍能重新展开侧栏。
+///
+/// macOS 上侧栏开关固定在红绿灯右侧的横坐标，标题栏左段只作为侧栏面板的
+/// 顶部背景，随侧栏宽度动画同步收缩；下方侧栏的分割线因此从窗口顶部连续
+/// 延伸到底部。`view.sidebar_width` 是侧栏的当前动画宽度。
 pub fn render_session(
     theme: &Theme,
     view: &SessionTitlebarView<'_>,
@@ -259,44 +267,66 @@ pub fn render_session(
     let macos = cfg!(target_os = "macos");
     // macOS 使用系统菜单栏；空态（首页与草稿）也不显示自绘菜单栏。
     let menu = if macos || view.empty { None } else { menu };
-    let (sidebar_head, leading): (Option<Div>, Option<Div>) = if view.sidebar_open {
-        (
-            Some(sidebar_head(
-                theme,
-                macos,
-                menu,
-                view.sidebar_width,
-                on_toggle_sidebar,
-            )),
-            (!view.empty).then(|| {
+    let (sidebar_head, leading, fixed_toggle): (Option<Div>, Option<Div>, Option<Div>) =
+        if macos {
+            let head = sidebar_backdrop(theme, view.sidebar_width);
+            let leading = (!view.empty).then(|| {
                 div()
                     .flex_shrink_0()
                     .flex()
                     .items_center()
-                    .gap(px(8.))
+                    .gap(px(SIDEBAR_CONTROL_GAP))
                     .when(view.session, |el| el.pb(px(4.)))
+                    .pl(sidebar_leading_inset(view.sidebar_width))
                     .child(nav_controls(theme))
-            }),
-        )
-    } else {
-        (
-            None,
-            Some(
-                div()
-                    .flex_shrink_0()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .when(macos, |el| {
-                        el.pl(px(SIDEBAR_TOGGLE_INSET - SESSION_HEADER_PADDING))
-                    })
-                    .when(view.session, |el| el.pb(px(4.)))
-                    .child(sidebar_toggle_button(theme, on_toggle_sidebar))
-                    .when_some(menu, |el, menu| el.child(menu))
-                    .when(!view.empty, |el| el.child(nav_controls(theme))),
-            ),
-        )
-    };
+            });
+            let toggle = div()
+                .absolute()
+                .top(px(0.))
+                .left(px(SIDEBAR_TOGGLE_INSET))
+                .h(theme.layout.titlebar_base_height)
+                .flex()
+                .items_center()
+                .child(sidebar_toggle_button(theme, on_toggle_sidebar));
+            (Some(head), leading, Some(toggle))
+        } else {
+            let (head, leading) = if view.sidebar_open {
+                (
+                    Some(sidebar_head(
+                        theme,
+                        macos,
+                        menu,
+                        view.sidebar_width,
+                        on_toggle_sidebar,
+                    )),
+                    (!view.empty).then(|| {
+                        div()
+                            .flex_shrink_0()
+                            .flex()
+                            .items_center()
+                            .gap(px(SIDEBAR_CONTROL_GAP))
+                            .when(view.session, |el| el.pb(px(4.)))
+                            .child(nav_controls(theme))
+                    }),
+                )
+            } else {
+                (
+                    None,
+                    Some(
+                        div()
+                            .flex_shrink_0()
+                            .flex()
+                            .items_center()
+                            .gap(px(SIDEBAR_CONTROL_GAP))
+                            .when(view.session, |el| el.pb(px(4.)))
+                            .child(sidebar_toggle_button(theme, on_toggle_sidebar))
+                            .when_some(menu, |el, menu| el.child(menu))
+                            .when(!view.empty, |el| el.child(nav_controls(theme))),
+                    ),
+                )
+            };
+            (head, leading, None)
+        };
     let windows = cfg!(target_os = "windows");
     div()
         .relative()
@@ -318,7 +348,30 @@ pub fn render_session(
                 theme.layout.titlebar_base_height,
             ))
         })
+        .when_some(fixed_toggle, |el, toggle| el.child(toggle))
         .into_any_element()
+}
+
+/// macOS 标题栏左段：侧栏面板的顶部背景，宽度随侧栏开合动画同步变化。
+fn sidebar_backdrop(theme: &Theme, sidebar_width: Pixels) -> Div {
+    div()
+        .w(sidebar_width)
+        .h(theme.layout.titlebar_base_height)
+        .flex_shrink_0()
+        .bg(theme.colors.sidebar_bg)
+        .when(sidebar_width > px(0.5), |el| {
+            el.border_r_1().border_color(theme.colors.hairline)
+        })
+        .on_mouse_down(MouseButton::Left, titlebar_mouse_down)
+}
+
+/// 折叠与展开过程中，导航按钮停在侧栏开关右侧的固定位置。
+fn sidebar_leading_inset(sidebar_width: Pixels) -> Pixels {
+    let toggle_slot = SIDEBAR_TOGGLE_SIZE + SIDEBAR_CONTROL_GAP;
+    let inset = SIDEBAR_TOGGLE_INSET + toggle_slot
+        - SESSION_HEADER_PADDING
+        - sidebar_width.as_f32();
+    px(inset.max(0.))
 }
 
 /// Windows 标题栏：40px caption strip 通栏铺 `sidebar_bg`。

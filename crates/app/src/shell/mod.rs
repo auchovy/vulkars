@@ -11,6 +11,7 @@ pub mod notifications;
 pub mod page;
 pub mod side_panel;
 pub mod sidebar;
+pub(crate) mod sidebar_motion;
 pub mod tabs;
 pub mod titlebar;
 pub(crate) mod view;
