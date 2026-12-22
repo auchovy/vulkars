@@ -13,6 +13,7 @@ use gpui::{
 use serde_json::Value;
 use theme::Colors;
 use timeline::message::{ToolPart, ToolState};
+use timeline::shared::SharedText;
 use timeline::tool::{self, ToolInput};
 use timeline::types::{
     ContextChange, ContextSource, NodePayload, NoticeKind, SettledMemory, TimelineNode,
@@ -56,7 +57,9 @@ pub(crate) fn node_row(
             skills.as_deref(),
             row_open,
         ),
-        NodePayload::Assistant { text, .. } => assistant_row(ctx, node, text),
+        NodePayload::Assistant { text, streaming } => {
+            assistant_row(ctx, node, text, *streaming)
+        }
         NodePayload::Reasoning { text, streaming } => {
             reasoning_row(ctx, node, text, *streaming, live, leading_thought, row_open)
         }
@@ -71,7 +74,7 @@ pub(crate) fn node_row(
             ctx,
             node,
             text,
-            detail.as_deref(),
+            detail.as_ref(),
             *notice,
             memories.as_deref(),
             wake.as_ref(),
@@ -91,16 +94,22 @@ pub(crate) fn node_row(
         .into_any_element()
 }
 
-fn assistant_row(ctx: &Ctx, node: &TimelineNode, text: &str) -> AnyElement {
+fn assistant_row(
+    ctx: &Ctx,
+    node: &TimelineNode,
+    text: &SharedText,
+    streaming: bool,
+) -> AnyElement {
     let mut body = div()
         .flex()
         .flex_col()
         .min_w(px(0.))
-        .child(markdown::render_selectable(
-            ctx.theme,
+        .child(ctx.markdown_selectable(
+            &node.key,
             text,
+            Some(text.origin()),
             MarkdownKind::Answer,
-            ctx.selection,
+            streaming,
             format!("{}:", node.key),
         ));
     if ctx.closing_reply(node.turn) == Some(node.key.as_str()) && !text.trim().is_empty() {
@@ -109,11 +118,49 @@ fn assistant_row(ctx: &Ctx, node: &TimelineNode, text: &str) -> AnyElement {
     body.into_any_element()
 }
 
-fn reply_footer(ctx: &Ctx, node_key: &str, text: &str) -> Div {
+/// 渲染顶层 assistant 正文的单个 Markdown 块，末块附带回复操作区。
+pub(crate) fn assistant_block(
+    ctx: &Ctx,
+    node: &TimelineNode,
+    text: &SharedText,
+    streaming: bool,
+    block: usize,
+) -> AnyElement {
+    let doc = ctx
+        .docs
+        .doc(&node.key, text, Some(text.origin()), streaming);
+    let total = doc.block_count();
+    if block >= total {
+        return div().into_any_element();
+    }
+    let prefix = SharedString::from(format!("{}:", node.key));
+    let rendered = markdown::render_doc_block(
+        ctx.theme,
+        &doc,
+        text,
+        block,
+        MarkdownKind::Answer,
+        Some((ctx.selection, prefix)),
+    );
+    let mut body = div()
+        .flex()
+        .flex_col()
+        .min_w(px(0.))
+        .child(rendered);
+    if block + 1 == total
+        && ctx.closing_reply(node.turn) == Some(node.key.as_str())
+        && !text.trim().is_empty()
+    {
+        body = body.child(reply_footer(ctx, &node.key, text));
+    }
+    body.into_any_element()
+}
+
+fn reply_footer(ctx: &Ctx, node_key: &str, text: &SharedText) -> Div {
     let colors = ctx.theme.colors;
-    let copy = ctx.copy(text);
+    let copy = ctx.copy_shared(text.clone());
     let selection = ctx.selection.clone();
-    let full_text = text.to_string();
+    let full_text = text.clone();
     let pending = Rc::new(RefCell::new(None::<String>));
     let on_down = {
         let selection = selection.clone();
@@ -125,7 +172,7 @@ fn reply_footer(ctx: &Ctx, node_key: &str, text: &str) -> Div {
             }
             let quoted = selection
                 .selected_text()
-                .unwrap_or_else(|| full_text.clone());
+                .unwrap_or_else(|| full_text.to_string());
             *pending.borrow_mut() = Some(quoted);
             // 按钮位于选择层覆盖区内，阻止选择层在按下阶段清空选区。
             cx.stop_propagation();
@@ -135,7 +182,7 @@ fn reply_footer(ctx: &Ctx, node_key: &str, text: &str) -> Div {
         let captured = pending.borrow_mut().take();
         let quoted = captured
             .or_else(|| selection.selected_text())
-            .unwrap_or_else(|| full_text.clone());
+            .unwrap_or_else(|| full_text.to_string());
         window.dispatch_action(Box::new(QuoteSelection { text: quoted.into() }), cx);
     };
     div()
@@ -178,7 +225,7 @@ fn field<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
 fn input_bubble(
     ctx: &Ctx,
     key: &str,
-    text: &str,
+    text: &SharedText,
     files: Option<&[Value]>,
     skills: Option<&[Value]>,
     expanded: bool,
@@ -247,11 +294,13 @@ fn input_bubble(
         let mut content = div().flex().flex_col().gap(px(4.)).min_w(px(0.));
         if !text.is_empty() {
             if labels::has_markdown_syntax(text) {
-                content = content.child(markdown::render_selectable(
-                    ctx.theme,
+                let doc_key = format!("{key}:input");
+                content = content.child(ctx.markdown_selectable(
+                    &doc_key,
                     text,
+                    Some(text.origin()),
                     MarkdownKind::Input,
-                    ctx.selection,
+                    false,
                     format!("{key}:input"),
                 ));
             } else {
@@ -328,7 +377,7 @@ fn input_bubble(
 fn reasoning_row(
     ctx: &Ctx,
     node: &TimelineNode,
-    text: &str,
+    text: &SharedText,
     streaming: bool,
     live: bool,
     leading_thought: bool,
@@ -371,11 +420,12 @@ fn reasoning_row(
                 .pl(px(30.))
                 .py(px(4.))
                 .min_w(px(0.))
-                .child(markdown::render_selectable(
-                    ctx.theme,
+                .child(ctx.markdown_selectable(
+                    &format!("{}:reasoning", node.key),
                     text,
+                    Some(text.origin()),
                     MarkdownKind::Answer,
-                    ctx.selection,
+                    streaming,
                     format!("{}:", node.key),
                 )),
         )
@@ -505,7 +555,10 @@ fn tool_body(
     }
     if !failed && memory_row {
         let memory_items = memory::memory_items(tool);
-        body_children.push(memory::memory_card(ctx, &memory_items, &node.key).into_any_element());
+        body_children.push(
+            memory::memory_card(ctx, &memory_items, &node.key, Some(tool.version))
+                .into_any_element(),
+        );
     }
     if failed || (images.is_empty() && !memory_row) {
         body_children.push(io_card(ctx, &node.key, &input_text, &output_text, failed));
@@ -734,7 +787,7 @@ fn notice_row(
     ctx: &Ctx,
     node: &TimelineNode,
     text: &str,
-    detail: Option<&str>,
+    detail: Option<&SharedText>,
     notice: Option<NoticeKind>,
     memories: Option<&[SettledMemory]>,
     wake: Option<&WakeReport>,
@@ -774,8 +827,9 @@ fn notice_row(
                 expanded,
                 leading: flow_icon(icon, colors.answer_ink_secondary),
                 on_toggle: ctx.toggle_row(&node.key),
-                children: expanded
-                    .then(|| memory::memory_card(ctx, &settled, &node.key).into_any_element()),
+                children: expanded.then(|| {
+                    memory::memory_card(ctx, &settled, &node.key, None).into_any_element()
+                }),
             },
         )
         .into_any_element();
@@ -793,16 +847,19 @@ fn notice_row(
             .child(div().min_w(px(0.)).truncate().child(title))
             .into_any_element();
     }
-    let detail = detail.unwrap_or_default();
+    let Some(detail) = detail else {
+        return div().into_any_element();
+    };
     let children = expanded.then(|| {
         div()
             .pl(px(30.))
             .py(px(4.))
-            .child(markdown::render_selectable(
-                ctx.theme,
+            .child(ctx.markdown_selectable(
+                &format!("{}:detail", node.key),
                 detail,
+                Some(detail.origin()),
                 MarkdownKind::Answer,
-                ctx.selection,
+                false,
                 format!("{}:detail", node.key),
             ))
             .into_any_element()
@@ -973,7 +1030,7 @@ fn context_row(
                         &item.name,
                         icon,
                         item.chars,
-                        item.text.as_deref(),
+                        item.text.as_ref(),
                     ));
                 }
             } else {
@@ -984,7 +1041,7 @@ fn context_row(
                     &label,
                     icon,
                     source.chars,
-                    source.text.as_deref(),
+                    source.text.as_ref(),
                 ));
             }
         }
@@ -1023,7 +1080,7 @@ fn context_entry(
     title: &str,
     icon: &str,
     chars: f64,
-    text: Option<&str>,
+    text: Option<&SharedText>,
 ) -> AnyElement {
     let colors = ctx.theme.colors;
     let chars_text = format_chars(chars);
@@ -1035,11 +1092,12 @@ fn context_entry(
                     div()
                         .pl(px(30.))
                         .py(px(4.))
-                        .child(markdown::render_selectable(
-                            ctx.theme,
+                        .child(ctx.markdown_selectable(
+                            &format!("{key}:text"),
                             text,
+                            Some(text.origin()),
                             MarkdownKind::Answer,
-                            ctx.selection,
+                            false,
                             format!("{key}:text"),
                         ))
                         .into_any_element()

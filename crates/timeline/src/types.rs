@@ -11,6 +11,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 
 use crate::message::ToolPart;
+use crate::shared::{Shared, SharedText};
 
 /// 节点在分组树中的位置，外层在前。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,7 +29,7 @@ pub struct ContextItem {
     pub name: String,
     pub chars: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
+    pub text: Option<SharedText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hash: Option<String>,
 }
@@ -41,7 +42,7 @@ pub struct ContextSource {
     pub layer: Option<String>,
     pub chars: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
+    pub text: Option<SharedText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hash: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -52,7 +53,7 @@ pub struct ContextSource {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SettledMemory {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
+    pub text: Option<SharedText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -116,7 +117,7 @@ pub enum ContextChange {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum NodePayload {
     Input {
-        text: String,
+        text: SharedText,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         files: Option<Vec<Value>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -126,20 +127,20 @@ pub enum NodePayload {
         created: i64,
     },
     Assistant {
-        text: String,
+        text: SharedText,
         streaming: bool,
     },
     Reasoning {
-        text: String,
+        text: SharedText,
         streaming: bool,
     },
     Tool {
-        tool: ToolPart,
+        tool: Shared<ToolPart>,
     },
     Notice {
-        text: String,
+        text: SharedText,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        detail: Option<String>,
+        detail: Option<SharedText>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         notice: Option<NoticeKind>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -152,11 +153,11 @@ pub enum NodePayload {
         change: ContextChange,
     },
     Error {
-        text: String,
+        text: SharedText,
     },
     Retry {
         attempt: u32,
-        text: String,
+        text: SharedText,
     },
 }
 
@@ -274,7 +275,7 @@ pub struct TimelineGroup {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lead: Option<ToolPart>,
+    pub lead: Option<Shared<ToolPart>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub single: Option<String>,
     pub running_detail: String,
@@ -343,9 +344,9 @@ pub struct ChangedFile {
 /// 回答时间线的完整快照。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Snapshot {
-    pub entries: Vec<TimelineEntry>,
-    pub nodes: HashMap<String, TimelineNode>,
-    pub groups: HashMap<String, TimelineGroup>,
+    pub entries: Shared<Vec<TimelineEntry>>,
+    pub nodes: HashMap<String, Shared<TimelineNode>>,
+    pub groups: HashMap<String, Shared<TimelineGroup>>,
     pub turns: HashMap<usize, TimelineTurn>,
     pub changes: HashMap<usize, Vec<ChangedFile>>,
 }

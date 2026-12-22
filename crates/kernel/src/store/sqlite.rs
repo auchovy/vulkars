@@ -16,10 +16,12 @@ use std::sync::{Mutex, MutexGuard};
 use protocol::account::{AccountInfo, AccountState};
 use protocol::credential::CredentialValue;
 use protocol::id::{CredentialId, MessageId, SessionId};
-use protocol::message::{ContentPart, Message, Role};
+use protocol::message::{
+    ContentPart, Message, MessageOrder, Role, SessionMessagesQuery, SessionMessagesResponse,
+};
 use protocol::model::TokenUsage;
 use protocol::session::{SessionInfo, SessionStats};
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Statement, Transaction, params};
 
 use super::schema::{MIGRATION_IDS, MIGRATION_TABLE, SCHEMA_SQL};
 use super::{
@@ -29,7 +31,7 @@ use super::{
 use crate::clock::now_millis;
 use crate::error::KernelError;
 use crate::ids;
-use crate::session::Session;
+use crate::session::{MessagePagePlan, Session};
 
 const BASELINE_PROJECT_WORKTREE: &str = "/";
 const SESSION_DIRECTORY: &str = "/";
@@ -389,12 +391,12 @@ impl SessionStore for SqliteStore {
         let mut session = connection
             .query_row(
                 "SELECT id, title, time_created, time_updated,
+                 tokens_input, tokens_output, tokens_reasoning,
+                 tokens_cache_read, tokens_cache_write,
+                 stat_turns, stat_steps, stat_model_time, stat_tool_time,
+                 stat_output_tokens, stat_context_tokens,
                         agent, model, prompt, metadata, permission,
-                        time_pinned, time_archived,
-                        tokens_input, tokens_output, tokens_reasoning,
-                        tokens_cache_read, tokens_cache_write,
-                        stat_turns, stat_steps, stat_model_time, stat_tool_time,
-                        stat_output_tokens, stat_context_tokens
+                        time_pinned, time_archived
                  FROM session
                  WHERE id = ?1",
                 params![id.as_str()],
@@ -407,6 +409,71 @@ impl SessionStore for SqliteStore {
         };
         session.messages = read_messages(&connection, id)?;
         Ok(Some(session.clone()))
+    }
+
+    fn load_info(&self, id: &SessionId) -> Result<Option<SessionInfo>, KernelError> {
+        self.lock()
+            .query_row(
+                "SELECT id, title, time_created, time_updated,
+                 tokens_input, tokens_output, tokens_reasoning,
+                 tokens_cache_read, tokens_cache_write,
+                 stat_turns, stat_steps, stat_model_time, stat_tool_time,
+                 stat_output_tokens, stat_context_tokens
+                 FROM session
+                 WHERE id = ?1",
+                params![id.as_str()],
+                read_session_row,
+            )
+            .optional()
+            .map_err(storage)
+    }
+
+    fn message_page(
+        &self,
+        session_id: &SessionId,
+        query: &SessionMessagesQuery,
+    ) -> Result<Option<SessionMessagesResponse>, KernelError> {
+        let plan = MessagePagePlan::new(query)?;
+        let connection = self.lock();
+        let exists: bool = connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM session WHERE id = ?1)",
+                params![session_id.as_str()],
+                |row| row.get(0),
+            )
+            .map_err(storage)?;
+        if !exists {
+            return Ok(None);
+        }
+        let anchor_seq = match &plan.anchor_id {
+            Some(id) => connection
+                .query_row(
+                    "SELECT seq FROM session_message
+                     WHERE session_id = ?1 AND id = ?2",
+                    params![session_id.as_str(), id],
+                    |row| row.get::<_, i64>(0),
+                )
+                .optional()
+                .map_err(storage)?,
+            None => None,
+        };
+        if plan.anchor_id.is_some() && anchor_seq.is_none() {
+            return Ok(Some(SessionMessagesResponse::default()));
+        }
+        let (rows, mut parts_statement) =
+            query_message_page(&connection, session_id, &plan, anchor_seq)?;
+        let mut messages = Vec::with_capacity(rows.len());
+        for (id, role, created_at, data) in rows {
+            let parts = read_message_parts(&mut parts_statement, &id)?;
+            messages.push(Message {
+                id: MessageId::new(id),
+                role: decode_role(&role)?,
+                parts,
+                created_at,
+                metadata: read_message_metadata(&data)?,
+            });
+        }
+        Ok(Some(plan.finish(messages)))
     }
 
     fn save(&self, session: &Session) -> Result<(), KernelError> {
@@ -1355,78 +1422,65 @@ fn is_unique_violation(error: &rusqlite::Error) -> bool {
 
 fn read_session_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SessionInfo> {
     Ok(SessionInfo {
-        id: SessionId::new(row.get::<_, String>(0)?),
-        title: row.get(1)?,
-        created_at: row.get(2)?,
-        updated_at: row.get(3)?,
-        tokens: Some(read_tokens(row, 4)?),
-        stats: read_stats(row, 9)?,
+        id: SessionId::new(row.get::<_, String>("id")?),
+        title: row.get("title")?,
+        created_at: row.get("time_created")?,
+        updated_at: row.get("time_updated")?,
+        tokens: Some(read_tokens(row)?),
+        stats: read_stats(row)?,
     })
 }
 
-fn read_tokens(row: &rusqlite::Row<'_>, offset: usize) -> rusqlite::Result<TokenUsage> {
-    let value = |index: usize| -> rusqlite::Result<u64> {
-        Ok(row
-            .get::<_, Option<i64>>(offset + index)?
-            .unwrap_or(0)
-            .max(0) as u64)
+fn read_tokens(row: &rusqlite::Row<'_>) -> rusqlite::Result<TokenUsage> {
+    let value = |name: &str| -> rusqlite::Result<u64> {
+        Ok(row.get::<_, Option<i64>>(name)?.unwrap_or(0).max(0) as u64)
     };
     Ok(TokenUsage {
-        input_tokens: value(0)?,
-        output_tokens: value(1)?,
-        reasoning_tokens: value(2)?,
-        cache_read_tokens: value(3)?,
-        cache_write_tokens: value(4)?,
+        input_tokens: value("tokens_input")?,
+        output_tokens: value("tokens_output")?,
+        reasoning_tokens: value("tokens_reasoning")?,
+        cache_read_tokens: value("tokens_cache_read")?,
+        cache_write_tokens: value("tokens_cache_write")?,
     })
 }
 
-fn read_stats(row: &rusqlite::Row<'_>, offset: usize) -> rusqlite::Result<Option<SessionStats>> {
-    let Some(turns) = row.get::<_, Option<i64>>(offset)? else {
+fn read_stats(row: &rusqlite::Row<'_>) -> rusqlite::Result<Option<SessionStats>> {
+    let Some(turns) = row.get::<_, Option<i64>>("stat_turns")? else {
         return Ok(None);
     };
-    let value = |index: usize| -> rusqlite::Result<u64> {
-        Ok(row
-            .get::<_, Option<i64>>(offset + index)?
-            .unwrap_or(0)
-            .max(0) as u64)
+    let value = |name: &str| -> rusqlite::Result<u64> {
+        Ok(row.get::<_, Option<i64>>(name)?.unwrap_or(0).max(0) as u64)
     };
     Ok(Some(SessionStats {
         turns: turns.max(0) as u64,
-        steps: value(1)?,
-        model_time: value(2)?,
-        tool_time: value(3)?,
-        output_tokens: value(4)?,
-        context_tokens: value(5)?,
+        steps: value("stat_steps")?,
+        model_time: value("stat_model_time")?,
+        tool_time: value("stat_tool_time")?,
+        output_tokens: value("stat_output_tokens")?,
+        context_tokens: value("stat_context_tokens")?,
     }))
 }
 
 fn read_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<Session> {
     let model = row
-        .get::<_, Option<String>>(5)?
+        .get::<_, Option<String>>("model")?
         .and_then(|raw| serde_json::from_str(&raw).ok());
     let metadata = row
-        .get::<_, Option<String>>(7)?
+        .get::<_, Option<String>>("metadata")?
         .and_then(|raw| serde_json::from_str(&raw).ok());
     let permissions = row
-        .get::<_, Option<String>>(8)?
+        .get::<_, Option<String>>("permission")?
         .and_then(|raw| serde_json::from_str(&raw).ok());
     Ok(Session {
-        info: SessionInfo {
-            id: SessionId::new(row.get::<_, String>(0)?),
-            title: row.get(1)?,
-            created_at: row.get(2)?,
-            updated_at: row.get(3)?,
-            tokens: Some(read_tokens(row, 11)?),
-            stats: read_stats(row, 16)?,
-        },
+        info: read_session_row(row)?,
         messages: Vec::new(),
-        agent: row.get(4)?,
+        agent: row.get("agent")?,
         model,
-        prompt: row.get(6)?,
+        prompt: row.get("prompt")?,
         metadata,
         permissions,
-        pinned: row.get::<_, Option<i64>>(9)?.is_some(),
-        archived: row.get::<_, Option<i64>>(10)?.is_some(),
+        pinned: row.get::<_, Option<i64>>("time_pinned")?.is_some(),
+        archived: row.get::<_, Option<i64>>("time_archived")?.is_some(),
     })
 }
 
@@ -1452,6 +1506,10 @@ fn read_messages(
             ))
         })
         .map_err(storage)?;
+    let mut raw = Vec::new();
+    for row in rows {
+        raw.push(row.map_err(storage)?);
+    }
     let mut parts_statement = connection
         .prepare(
             "SELECT data FROM session_part
@@ -1459,17 +1517,9 @@ fn read_messages(
              ORDER BY ordinal ASC",
         )
         .map_err(storage)?;
-    let mut messages = Vec::new();
-    for row in rows {
-        let (id, role, created_at, data) = row.map_err(storage)?;
-        let part_rows = parts_statement
-            .query_map(params![id.as_str()], |row| row.get::<_, String>(0))
-            .map_err(storage)?;
-        let mut parts = Vec::new();
-        for part in part_rows {
-            let part = part.map_err(storage)?;
-            parts.push(serde_json::from_str(&part).map_err(storage)?);
-        }
+    let mut messages = Vec::with_capacity(raw.len());
+    for (id, role, created_at, data) in raw {
+        let parts = read_message_parts(&mut parts_statement, &id)?;
         messages.push(Message {
             id: MessageId::new(id),
             role: decode_role(&role)?,
@@ -1479,6 +1529,88 @@ fn read_messages(
         });
     }
     Ok(messages)
+}
+
+fn read_message_parts(
+    statement: &mut Statement<'_>,
+    id: &str,
+) -> Result<Vec<ContentPart>, KernelError> {
+    let rows = statement
+        .query_map(params![id], |row| row.get::<_, String>(0))
+        .map_err(storage)?;
+    let mut parts = Vec::new();
+    for part in rows {
+        let part = part.map_err(storage)?;
+        parts.push(serde_json::from_str(&part).map_err(storage)?);
+    }
+    Ok(parts)
+}
+
+/// 按分页计划在 SQL 层直接取一页消息行，不加载会话的其余消息。
+fn query_message_page<'c>(
+    connection: &'c Connection,
+    session_id: &SessionId,
+    plan: &MessagePagePlan,
+    anchor_seq: Option<i64>,
+) -> Result<(Vec<(String, String, i64, String)>, Statement<'c>), KernelError> {
+    let mut conditions = vec!["session_id = ?1".to_owned()];
+    let mut args = vec![rusqlite::types::Value::Text(
+        session_id.as_str().to_owned(),
+    )];
+    let mut next = 2;
+    if let Some(seq) = anchor_seq {
+        let operator = match plan.effective {
+            MessageOrder::Asc => ">",
+            MessageOrder::Desc => "<",
+        };
+        conditions.push(format!("seq {operator} ?{next}"));
+        args.push(rusqlite::types::Value::Integer(seq));
+        next += 1;
+    }
+    if let Some(role) = plan.role {
+        conditions.push(format!("type = ?{next}"));
+        args.push(rusqlite::types::Value::Text(encode_role(role)?));
+        next += 1;
+    }
+    let direction = match plan.effective {
+        MessageOrder::Asc => "ASC",
+        MessageOrder::Desc => "DESC",
+    };
+    let sql = format!(
+        "SELECT id, type, time_created, data
+         FROM session_message
+         WHERE {}
+         ORDER BY seq {direction}
+         LIMIT ?{next}",
+        conditions.join(" AND ")
+    );
+    args.push(rusqlite::types::Value::Integer(i64::from(plan.limit)));
+    let rows = {
+        let mut statement = connection.prepare(&sql).map_err(storage)?;
+        let rows = statement
+            .query_map(rusqlite::params_from_iter(args), |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, String>(3)?,
+                ))
+            })
+            .map_err(storage)?;
+        let mut rows_out = Vec::new();
+        for row in rows {
+            rows_out.push(row.map_err(storage)?);
+        }
+        rows_out
+    };
+    let parts_statement = connection
+        .prepare(
+            "SELECT data FROM session_part
+             WHERE message_id = ?1
+             ORDER BY ordinal ASC",
+        )
+        .map_err(storage)?;
+    Ok((rows, parts_statement))
 }
 
 fn read_message_metadata(

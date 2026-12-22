@@ -48,6 +48,8 @@ struct OrderedSelection {
 struct SelectionState {
     anchor: Option<TextPosition>,
     focus: Option<TextPosition>,
+    /// 全选模式：选区覆盖所有当前及随后注册的块，不依赖首尾块 id。
+    all: bool,
     dragging: bool,
     viewport: Option<Bounds<Pixels>>,
     /// 上一帧 `prepaint` 完成的块快照，供本帧 `render` 读取选区范围与浮层位置。
@@ -59,6 +61,8 @@ struct SelectionState {
     /// 缓存选区解析结果，块在 `paint` 时无需重复线性查找端点。
     resolved: Option<OrderedSelection>,
     resolved_dirty: bool,
+    /// 最近一次成功解析出的选区文本；端点滚出虚拟列表后复制仍可用。
+    cached_text: Option<String>,
 }
 
 impl SelectionState {
@@ -71,6 +75,15 @@ impl SelectionState {
     }
 
     fn resolve_in(&self, blocks: &[RegisteredBlock]) -> Option<OrderedSelection> {
+        if self.all {
+            let last = blocks.len().checked_sub(1)?;
+            return Some(OrderedSelection {
+                start_ix: 0,
+                start_offset: 0,
+                end_ix: last,
+                end_offset: blocks[last].text.len(),
+            });
+        }
         let anchor = self.anchor.as_ref()?;
         let focus = self.focus.as_ref()?;
         let anchor_ix = blocks.iter().position(|block| block.id == anchor.block)?;
@@ -94,8 +107,24 @@ impl SelectionState {
         self.resolve_in(self.active_blocks())
     }
 
+    /// 用当前注册块刷新选区文本缓存；解析失败时保留旧缓存。
+    fn refresh_cached_text(&mut self) {
+        let text = {
+            let blocks = if self.pending.is_empty() {
+                &self.blocks
+            } else {
+                &self.pending
+            };
+            self.resolve_in(blocks)
+                .and_then(|selection| selection_text(blocks, &selection))
+        };
+        if let Some(text) = text {
+            self.cached_text = Some(text);
+        }
+    }
+
     fn resolve_cached(&mut self) -> Option<OrderedSelection> {
-        if self.anchor.is_none() || self.focus.is_none() {
+        if !self.all && (self.anchor.is_none() || self.focus.is_none()) {
             return None;
         }
         if self.resolved_dirty {
@@ -202,6 +231,7 @@ impl SelectionHandle {
         // 滚动重绘只重复 prepaint 而不重建根视图，同块按 id 覆盖而不是追加。
         if let Some(&index) = state.pending_index.get(&id) {
             state.pending[index] = block;
+            state.resolved_dirty = true;
             return index;
         }
         let index = state.pending.len();
@@ -217,11 +247,13 @@ impl SelectionHandle {
 
     pub fn clear(&self) -> bool {
         let mut state = self.0.borrow_mut();
-        let changed = state.anchor.is_some() || state.focus.is_some() || state.dragging;
+        let changed = state.anchor.is_some() || state.focus.is_some() || state.all || state.dragging;
         state.anchor = None;
         state.focus = None;
+        state.all = false;
         state.dragging = false;
         state.resolved_dirty = true;
+        state.cached_text = None;
         changed
     }
 
@@ -254,53 +286,45 @@ impl SelectionHandle {
 
     pub fn select_all(&self) -> bool {
         let mut state = self.0.borrow_mut();
-        let (start, end) = {
-            let blocks = state.active_blocks();
-            let Some(first) = blocks.first() else {
-                return false;
-            };
-            let Some(last) = blocks.last() else {
-                return false;
-            };
-            (
-                TextPosition {
-                    block: first.id.clone(),
-                    offset: 0,
-                },
-                TextPosition {
-                    block: last.id.clone(),
-                    offset: last.text.len(),
-                },
-            )
-        };
-        state.anchor = Some(start);
-        state.focus = Some(end);
+        if state.active_blocks().is_empty() {
+            return false;
+        }
+        state.all = true;
+        state.anchor = None;
+        state.focus = None;
         state.dragging = false;
         state.resolved_dirty = true;
+        state.cached_text = None;
         true
     }
 
+    /// 当前是否处于整页全选模式。
+    pub fn is_select_all(&self) -> bool {
+        self.0.borrow().all
+    }
+
     /// 当前选区的纯文本；跨块时以空行分隔。
+    ///
+    /// 选区端点滚出虚拟列表后无法从当前注册块解析，此时返回最近一次
+    /// 成功解析并缓存的文本。
     pub fn selected_text(&self) -> Option<String> {
-        let state = self.0.borrow();
-        let blocks = state.active_blocks();
-        let selection = state.resolve()?;
-        let mut output = String::new();
-        for index in selection.start_ix..=selection.end_ix {
-            let Some(range) = block_range(blocks, &selection, index) else {
-                continue;
+        let mut state = self.0.borrow_mut();
+        let resolved = {
+            let blocks = if state.pending.is_empty() {
+                &state.blocks
+            } else {
+                &state.pending
             };
-            let slice = &blocks[index].text[range];
-            if slice.is_empty() {
-                continue;
-            }
-            if !output.is_empty() && !output.ends_with('\n') {
-                output.push_str("\n\n");
-            }
-            output.push_str(slice);
+            state
+                .resolve_in(blocks)
+                .and_then(|selection| selection_text(blocks, &selection))
+        };
+        if let Some(text) = resolved {
+            state.cached_text = Some(text.clone());
+            Some(text)
+        } else {
+            state.cached_text.clone()
         }
-        let trimmed = output.trim();
-        (!trimmed.is_empty()).then(|| trimmed.to_owned())
     }
 
     /// 计算本块内的选区高亮矩形；无选区或不落在本块时返回空列表。
@@ -342,6 +366,7 @@ impl SelectionHandle {
                 (blocks[index].id.clone(), blocks[index].text.clone())
             };
             let position = TextPosition { block, offset };
+            state.all = false;
             if event.click_count >= 3 {
                 let range = line_range(&text, offset);
                 state.anchor = Some(TextPosition {
@@ -373,13 +398,16 @@ impl SelectionHandle {
                 state.dragging = true;
             }
             state.resolved_dirty = true;
+            state.cached_text = None;
             return vec![SelectionEvent::Focus, SelectionEvent::Changed];
         }
-        let had_selection = state.anchor.is_some() || state.focus.is_some();
+        let had_selection = state.anchor.is_some() || state.focus.is_some() || state.all;
         state.anchor = None;
         state.focus = None;
+        state.all = false;
         state.dragging = false;
         state.resolved_dirty = true;
+        state.cached_text = None;
         if had_selection {
             vec![SelectionEvent::Changed]
         } else {
@@ -404,6 +432,7 @@ impl SelectionHandle {
         }
         state.focus = Some(position);
         state.resolved_dirty = true;
+        state.cached_text = None;
         true
     }
 
@@ -414,8 +443,31 @@ impl SelectionHandle {
         let mut state = self.0.borrow_mut();
         let was_dragging = state.dragging;
         state.dragging = false;
+        state.refresh_cached_text();
         was_dragging
     }
+}
+
+fn selection_text(
+    blocks: &[RegisteredBlock],
+    selection: &OrderedSelection,
+) -> Option<String> {
+    let mut output = String::new();
+    for index in selection.start_ix..=selection.end_ix {
+        let Some(range) = block_range(blocks, selection, index) else {
+            continue;
+        };
+        let slice = &blocks[index].text[range];
+        if slice.is_empty() {
+            continue;
+        }
+        if !output.is_empty() && !output.ends_with('\n') {
+            output.push_str("\n\n");
+        }
+        output.push_str(slice);
+    }
+    let trimmed = output.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
 fn resolve_block_index(blocks: &[RegisteredBlock], block_id: &str, index: usize) -> Option<usize> {

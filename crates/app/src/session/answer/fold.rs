@@ -290,7 +290,7 @@ fn stretch_reply<'a>(
             }
         }
     }
-    reply
+    reply.map(|node| &**node)
 }
 
 /// 这一段过程里是否已经出现模型输出（思考、工具或正文）。
@@ -610,7 +610,7 @@ fn repeat_row(
         _ => flow_icon(labels::activity_icon(activity), colors.answer_ink_secondary),
     };
     let count = format!("×{}", members.len());
-    let summary = match labels::repeat_summary(first) {
+    let summary = match labels::repeat_summary(first.map(|node| &**node)) {
         Some(detail) => format!("{detail} {count}"),
         None => count,
     };
@@ -627,7 +627,7 @@ fn repeat_row(
         ctx,
         Disclosure {
             id: key.to_string(),
-            title: labels::repeat_label(first),
+            title: labels::repeat_label(first.map(|node| &**node)),
             title_color: None,
             summary: Some(summary),
             summary_danger: state == "error",

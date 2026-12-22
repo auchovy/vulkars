@@ -9,7 +9,7 @@ use std::sync::{Mutex, MutexGuard};
 use protocol::account::{AccountInfo, AccountState};
 use protocol::credential::CredentialValue;
 use protocol::id::{CredentialId, MessageId, SessionId};
-use protocol::message::Message;
+use protocol::message::{Message, SessionMessagesQuery, SessionMessagesResponse};
 use protocol::session::SessionInfo;
 
 use crate::error::KernelError;
@@ -82,6 +82,14 @@ pub(crate) struct CredentialRecord {
 pub(crate) trait SessionStore: Send + Sync {
     fn list(&self) -> Result<Vec<SessionInfo>, KernelError>;
     fn load(&self, id: &SessionId) -> Result<Option<Session>, KernelError>;
+    /// 只读会话元信息，不触碰消息表。
+    fn load_info(&self, id: &SessionId) -> Result<Option<SessionInfo>, KernelError>;
+    /// 按游标分页读取消息；会话不存在返回 `None`，锚点不存在返回空页。
+    fn message_page(
+        &self,
+        session_id: &SessionId,
+        query: &SessionMessagesQuery,
+    ) -> Result<Option<SessionMessagesResponse>, KernelError>;
     fn save(&self, session: &Session) -> Result<(), KernelError>;
     /// 只更新会话自身与元数据列，不触碰已存消息。
     fn save_meta(&self, session: &Session) -> Result<(), KernelError>;
@@ -267,6 +275,25 @@ impl SessionStore for MemoryStore {
 
     fn load(&self, id: &SessionId) -> Result<Option<Session>, KernelError> {
         Ok(self.sessions_guard().get(id).cloned())
+    }
+
+    fn load_info(&self, id: &SessionId) -> Result<Option<SessionInfo>, KernelError> {
+        Ok(self
+            .sessions_guard()
+            .get(id)
+            .map(|session| session.info.clone()))
+    }
+
+    fn message_page(
+        &self,
+        session_id: &SessionId,
+        query: &SessionMessagesQuery,
+    ) -> Result<Option<SessionMessagesResponse>, KernelError> {
+        let sessions = self.sessions_guard();
+        let Some(session) = sessions.get(session_id) else {
+            return Ok(None);
+        };
+        session.message_page(query).map(Some)
     }
 
     fn save(&self, session: &Session) -> Result<(), KernelError> {

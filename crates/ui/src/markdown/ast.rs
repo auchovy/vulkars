@@ -5,6 +5,18 @@
 
 use std::borrow::Cow;
 
+/// 顶层块的类别；块间距只依赖类别，不需要为此解析相邻块的正文。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum BlockKind {
+    Paragraph,
+    Heading(u8),
+    CodeBlock,
+    List,
+    Quote,
+    Rule,
+    Table,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Block<'a> {
     Paragraph(Vec<Inline<'a>>),
@@ -50,6 +62,18 @@ pub(super) enum Inline<'a> {
 }
 
 impl<'a> Block<'a> {
+    pub(super) fn kind(&self) -> BlockKind {
+        match self {
+            Block::Paragraph(_) => BlockKind::Paragraph,
+            Block::Heading { level, .. } => BlockKind::Heading(*level),
+            Block::CodeBlock { .. } => BlockKind::CodeBlock,
+            Block::List { .. } => BlockKind::List,
+            Block::Quote(_) => BlockKind::Quote,
+            Block::Rule => BlockKind::Rule,
+            Block::Table { .. } => BlockKind::Table,
+        }
+    }
+
     /// 把借用自源文本的语法树整体转成拥有所有权的版本，便于跨帧缓存。
     pub(super) fn into_owned(self) -> Block<'static> {
         match self {

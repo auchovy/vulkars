@@ -12,7 +12,7 @@ use protocol::message::{
 };
 use protocol::model::{ModelRef, TokenUsage};
 use protocol::permission::PermissionRuleset;
-use protocol::session::{SessionInfo, SessionSnapshot, SessionStats};
+use protocol::session::{SessionInfo, SessionStats};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -69,13 +69,6 @@ impl Session {
         self.info.updated_at = now_millis();
     }
 
-    pub(crate) fn snapshot(&self) -> SessionSnapshot {
-        SessionSnapshot {
-            session: self.info.clone(),
-            messages: self.messages.clone(),
-        }
-    }
-
     /// 会话累计 token 用量的可变引用；按需初始化以兼容旧数据。
     pub(crate) fn tokens_mut(&mut self) -> &mut TokenUsage {
         self.info.tokens.get_or_insert_default()
@@ -92,64 +85,29 @@ impl Session {
         &self,
         query: &SessionMessagesQuery,
     ) -> Result<SessionMessagesResponse, KernelError> {
-        let limit = query.limit.unwrap_or(DEFAULT_PAGE_LIMIT);
-        if !(1..=MAX_PAGE_LIMIT).contains(&limit) {
-            return Err(KernelError::InvalidRequest(format!(
-                "limit must be between 1 and {MAX_PAGE_LIMIT}"
-            )));
-        }
-        if query.cursor.is_some() && query.order.is_some() {
-            return Err(KernelError::InvalidRequest(
-                "Cursor cannot be combined with order".to_owned(),
-            ));
-        }
-        let decoded = match &query.cursor {
-            Some(cursor) => Some(decode_cursor(cursor)?),
-            None => None,
-        };
-        let direction = decoded
-            .as_ref()
-            .map_or(PageDirection::Next, |cursor| cursor.direction);
-        let order = decoded
-            .as_ref()
-            .map_or(query.order.unwrap_or(MessageOrder::Desc), |cursor| {
-                cursor.order
-            });
-        let effective = if matches!(direction, PageDirection::Previous) {
-            flip_order(order)
-        } else {
-            order
-        };
-        let Some((start, end)) = page_bounds(&self.messages, &decoded, effective) else {
+        let plan = MessagePagePlan::new(query)?;
+        let Some((start, end)) = page_bounds(&self.messages, &plan.anchor_id, plan.effective)
+        else {
             return Ok(SessionMessagesResponse::default());
         };
-        let mut messages: Vec<Message> = self.messages[start..end]
-            .iter()
-            .filter(|message| query.role.map_or(true, |role| message.role == role))
-            .cloned()
-            .collect();
-        if matches!(effective, MessageOrder::Desc) {
-            messages.reverse();
-        }
-        messages.truncate(limit as usize);
-        if matches!(direction, PageDirection::Previous) {
-            messages.reverse();
-        }
-        if query.summary.unwrap_or(false) {
-            messages = messages.iter().map(summarize_message).collect();
-        }
-        let cursor = MessageCursor {
-            previous: messages
-                .first()
-                .map(|message| encode_cursor(&message.id, order, PageDirection::Previous)),
-            next: messages
-                .last()
-                .map(|message| encode_cursor(&message.id, order, PageDirection::Next)),
+        let limit = plan.limit as usize;
+        let slice = &self.messages[start..end];
+        let messages: Vec<Message> = match plan.effective {
+            MessageOrder::Asc => slice
+                .iter()
+                .filter(|message| plan.role.map_or(true, |role| message.role == role))
+                .take(limit)
+                .cloned()
+                .collect(),
+            MessageOrder::Desc => slice
+                .iter()
+                .rev()
+                .filter(|message| plan.role.map_or(true, |role| message.role == role))
+                .take(limit)
+                .cloned()
+                .collect(),
         };
-        Ok(SessionMessagesResponse {
-            data: messages,
-            cursor,
-        })
+        Ok(plan.finish(messages))
     }
 
     /// 最近一次压缩摘要的起点；没有压缩时返回 0。
@@ -192,7 +150,7 @@ impl Session {
 /// 游标里记录的翻页方向。
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum PageDirection {
+pub(crate) enum PageDirection {
     Previous,
     Next,
 }
@@ -233,18 +191,95 @@ fn flip_order(order: MessageOrder) -> MessageOrder {
     }
 }
 
+/// 解析后的分页请求；内存与 SQLite 实现共用同一套游标规则。
+pub(crate) struct MessagePagePlan {
+    pub(crate) limit: u32,
+    pub(crate) role: Option<Role>,
+    pub(crate) summary: bool,
+    pub(crate) anchor_id: Option<String>,
+    pub(crate) order: MessageOrder,
+    /// 首次查询的存储顺序，游标里携带的是展示顺序。
+    pub(crate) effective: MessageOrder,
+    /// 反向页需要把结果翻回请求顺序。
+    pub(crate) reverse: bool,
+}
+
+impl MessagePagePlan {
+    pub(crate) fn new(query: &SessionMessagesQuery) -> Result<Self, KernelError> {
+        let limit = query.limit.unwrap_or(DEFAULT_PAGE_LIMIT);
+        if !(1..=MAX_PAGE_LIMIT).contains(&limit) {
+            return Err(KernelError::InvalidRequest(format!(
+                "limit must be between 1 and {MAX_PAGE_LIMIT}"
+            )));
+        }
+        if query.cursor.is_some() && query.order.is_some() {
+            return Err(KernelError::InvalidRequest(
+                "Cursor cannot be combined with order".to_owned(),
+            ));
+        }
+        let decoded = match &query.cursor {
+            Some(cursor) => Some(decode_cursor(cursor)?),
+            None => None,
+        };
+        let direction = decoded
+            .as_ref()
+            .map_or(PageDirection::Next, |cursor| cursor.direction);
+        let order = decoded
+            .as_ref()
+            .map_or(query.order.unwrap_or(MessageOrder::Desc), |cursor| {
+                cursor.order
+            });
+        let effective = if matches!(direction, PageDirection::Previous) {
+            flip_order(order)
+        } else {
+            order
+        };
+        Ok(Self {
+            limit,
+            role: query.role,
+            summary: query.summary.unwrap_or(false),
+            anchor_id: decoded.map(|cursor| cursor.id),
+            order,
+            effective,
+            reverse: matches!(direction, PageDirection::Previous),
+        })
+    }
+
+    /// 按请求顺序整理结果、按需裁剪重字段并生成相邻页游标。
+    pub(crate) fn finish(&self, mut messages: Vec<Message>) -> SessionMessagesResponse {
+        if self.reverse {
+            messages.reverse();
+        }
+        if self.summary {
+            messages = messages.iter().map(summarize_message).collect();
+        }
+        let cursor = MessageCursor {
+            previous: messages
+                .first()
+                .map(|message| encode_cursor(&message.id, self.order, PageDirection::Previous)),
+            next: messages
+                .last()
+                .map(|message| encode_cursor(&message.id, self.order, PageDirection::Next)),
+        };
+        SessionMessagesResponse {
+            data: messages,
+            cursor,
+        }
+    }
+}
+
 /// 计算候选消息区间；游标锚点不在会话里时返回 `None`（空页）。
 fn page_bounds(
     messages: &[Message],
-    cursor: &Option<PageCursor>,
+    anchor_id: &Option<String>,
     order: MessageOrder,
 ) -> Option<(usize, usize)> {
-    let Some(cursor) = cursor else {
+    let Some(anchor_id) = anchor_id else {
         return Some((0, messages.len()));
     };
     let anchor = messages
         .iter()
-        .position(|message| message.id.as_str() == cursor.id)?;
+        .position(|message| message.id.as_str() == anchor_id)?;
     match order {
         MessageOrder::Asc => Some((anchor + 1, messages.len())),
         MessageOrder::Desc => Some((0, anchor)),
@@ -252,7 +287,7 @@ fn page_bounds(
 }
 
 /// 裁掉推理正文与工具正文等重字段，对应 TS `summarizeMessages` 的轻量视图。
-fn summarize_message(message: &Message) -> Message {
+pub(crate) fn summarize_message(message: &Message) -> Message {
     let parts = message
         .parts
         .iter()

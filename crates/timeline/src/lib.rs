@@ -12,6 +12,7 @@ pub mod detail;
 pub mod message;
 pub mod projection;
 pub mod row;
+pub mod shared;
 pub mod tool;
 pub mod turn_phase;
 pub mod types;

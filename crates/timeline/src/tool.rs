@@ -408,5 +408,6 @@ pub fn memory_call_part(source: &ToolPart, call: &ExecuteToolCall, index: usize)
         native: None,
         state,
         time,
+        version: source.version,
     }
 }

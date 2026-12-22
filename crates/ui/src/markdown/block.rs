@@ -80,14 +80,14 @@ fn parse_lines<'a>(lines: &[&'a str], depth: usize) -> Vec<Block<'a>> {
     blocks
 }
 
-struct FenceOpen<'a> {
-    ch: char,
-    len: usize,
-    indent: usize,
-    language: Option<&'a str>,
+pub(super) struct FenceOpen<'a> {
+    pub(super) ch: char,
+    pub(super) len: usize,
+    pub(super) indent: usize,
+    pub(super) language: Option<&'a str>,
 }
 
-fn fence_open<'a>(line: &'a str) -> Option<FenceOpen<'a>> {
+pub(super) fn fence_open<'a>(line: &'a str) -> Option<FenceOpen<'a>> {
     let indent = leading_spaces(line);
     if indent > 3 {
         return None;
@@ -134,7 +134,7 @@ fn collect_fence<'a>(lines: &[&'a str], start: usize, open: &FenceOpen) -> (Cow<
     (code, i)
 }
 
-fn is_fence_close(line: &str, ch: char, len: usize) -> bool {
+pub(super) fn is_fence_close(line: &str, ch: char, len: usize) -> bool {
     let indent = leading_spaces(line);
     if indent > 3 {
         return false;
@@ -144,7 +144,7 @@ fn is_fence_close(line: &str, ch: char, len: usize) -> bool {
     count >= len && rest[count..].trim().is_empty()
 }
 
-fn heading<'a>(line: &'a str) -> Option<(u8, &'a str)> {
+pub(super) fn heading<'a>(line: &'a str) -> Option<(u8, &'a str)> {
     let indent = leading_spaces(line);
     if indent > 3 {
         return None;
@@ -170,7 +170,7 @@ fn heading<'a>(line: &'a str) -> Option<(u8, &'a str)> {
     Some((level as u8, content))
 }
 
-fn is_rule(line: &str) -> bool {
+pub(super) fn is_rule(line: &str) -> bool {
     if leading_spaces(line) > 3 {
         return false;
     }
@@ -192,12 +192,12 @@ fn is_rule(line: &str) -> bool {
     marker.is_some() && count >= 3
 }
 
-fn is_quote(line: &str) -> bool {
+pub(super) fn is_quote(line: &str) -> bool {
     let indent = leading_spaces(line);
     indent <= 3 && line[indent..].starts_with('>')
 }
 
-fn strip_quote<'a>(line: &'a str) -> Option<&'a str> {
+pub(super) fn strip_quote<'a>(line: &'a str) -> Option<&'a str> {
     let indent = leading_spaces(line);
     if indent > 3 {
         return None;
@@ -228,7 +228,7 @@ fn collect_quote<'a>(lines: &[&'a str], start: usize) -> (Vec<&'a str>, usize) {
     (out, i)
 }
 
-fn starts_block(line: &str) -> bool {
+pub(super) fn starts_block(line: &str) -> bool {
     fence_open(line).is_some()
         || heading(line).is_some()
         || is_rule(line)
@@ -237,15 +237,15 @@ fn starts_block(line: &str) -> bool {
 }
 
 #[derive(Clone, Copy)]
-struct ListMarker {
-    indent: usize,
-    ordered: bool,
-    number: u64,
-    content_start: usize,
-    content_indent: usize,
+pub(super) struct ListMarker {
+    pub(super) indent: usize,
+    pub(super) ordered: bool,
+    pub(super) number: u64,
+    pub(super) content_start: usize,
+    pub(super) content_indent: usize,
 }
 
-fn list_marker(line: &str) -> Option<ListMarker> {
+pub(super) fn list_marker(line: &str) -> Option<ListMarker> {
     let indent = leading_spaces(line);
     if indent > 3 {
         return None;
@@ -442,7 +442,7 @@ fn table_start(lines: &[&str], index: usize) -> bool {
     columns > 0 && columns == alignments.len()
 }
 
-fn parse_table<'a>(lines: &[&'a str], start: usize) -> Option<(Block<'a>, usize)> {
+pub(super) fn parse_table<'a>(lines: &[&'a str], start: usize) -> Option<(Block<'a>, usize)> {
     if !table_start(lines, start) {
         return None;
     }
@@ -480,7 +480,7 @@ fn parse_table<'a>(lines: &[&'a str], start: usize) -> Option<(Block<'a>, usize)
     ))
 }
 
-fn delimiter_alignments(line: &str) -> Option<Vec<Alignment>> {
+pub(super) fn delimiter_alignments(line: &str) -> Option<Vec<Alignment>> {
     if leading_spaces(line) > 3 {
         return None;
     }
@@ -515,7 +515,7 @@ fn delimiter_alignments(line: &str) -> Option<Vec<Alignment>> {
     Some(alignments)
 }
 
-fn split_table_row<'a>(line: &'a str) -> Vec<&'a str> {
+pub(super) fn split_table_row<'a>(line: &'a str) -> Vec<&'a str> {
     let trimmed = line.trim();
     let bytes = trimmed.as_bytes();
     let mut cells = Vec::new();

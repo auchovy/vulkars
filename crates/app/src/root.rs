@@ -667,20 +667,21 @@ impl VulkarsApp {
             BackendEvent::SessionDiffLoaded { .. } => {}
             BackendEvent::SessionMessagesLoaded {
                 session_id,
+                cursor,
                 response,
             } => {
                 if self.current_session.as_ref() == Some(&session_id) {
                     self.session.update(cx, |screen, cx| {
-                        screen.apply_messages_page(response);
+                        screen.apply_messages_page(cursor, response);
                         cx.notify();
                     });
                     self.sync_composer_status(cx);
                 }
             }
-            BackendEvent::SessionMessagesFailed { session_id } => {
+            BackendEvent::SessionMessagesFailed { session_id, cursor } => {
                 if self.current_session.as_ref() == Some(&session_id) {
                     self.session.update(cx, |screen, _| {
-                        screen.fail_messages_page();
+                        screen.fail_messages_page(cursor);
                     });
                 }
             }
@@ -1224,8 +1225,8 @@ impl VulkarsApp {
                 Outgoing::CopyText(text) => {
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
                 }
-                Outgoing::LoadOlder(cursor) => {
-                    if let Some(session_id) = self.current_session.clone() {
+                Outgoing::LoadOlder { session_id, cursor } => {
+                    if self.current_session.as_ref() == Some(&session_id) {
                         self.backend.send(BackendCommand::SessionMessages {
                             session_id,
                             query: SessionMessagesQuery {
@@ -1233,6 +1234,10 @@ impl VulkarsApp {
                                 cursor: Some(cursor),
                                 ..Default::default()
                             },
+                        });
+                    } else {
+                        self.session.update(cx, |screen, _| {
+                            screen.fail_messages_page(Some(cursor));
                         });
                     }
                 }

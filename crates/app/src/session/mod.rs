@@ -26,29 +26,38 @@ pub(crate) mod view;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use gpui::{
-    ClickEvent, ClipboardItem, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, Render,
-    ScrollHandle, Window, prelude::*,
+    App, ClickEvent, ClipboardItem, Context, Entity, FollowMode, FocusHandle, IntoElement,
+    KeyDownEvent, ListAlignment, ListScrollEvent, ListState, Render, ScrollHandle, Window, div,
+    px, prelude::*,
 };
 use protocol::event::Event;
-use protocol::id::PermissionId;
+use protocol::id::{PermissionId, SessionId};
+use protocol::message::SessionMessagesResponse;
 use protocol::permission::PermissionReply;
 use protocol::session::SessionSnapshot;
 use theme::Theme;
+use ui::markdown::MarkdownDocs;
 use ui::widgets::{self, SelectionEvent, SelectionHandle};
 
 use crate::navigation::{Navigation, Route};
 use crate::session::view::requests::{DockAction, PermissionReplyView};
 use crate::shell::layout::MainView;
 
-use self::answer::{AnswerAction, AnswerView};
+use self::answer::{AnswerAction, AnswerIndex, AnswerRows, AnswerView, RowPatch, RowSplice};
 use self::commands::{CommandAction, CommandContext, CommandId};
 use self::model::{MessagePart, SessionModel};
 use self::requests::{
     AutoApproveEffect, AutoApproveEvent, FormReply, PermissionDecision, RequestDock,
 };
-use self::timeline::{FollowEvent, FollowState};
+
+/// 每次向前翻页加载的历史消息条数。
+pub const OLDER_PAGE_LIMIT: u32 = 100;
+
+/// 列表预渲染视口上下额外的测量范围，避免快速滚动时闪白。
+const LIST_OVERDRAW: f32 = 480.0;
 
 /// 需要交给 runtime、导航或剪贴板层处理的输出。
 ///
@@ -69,6 +78,11 @@ pub enum Outgoing {
     Command(CommandId),
     /// 需要壳层执行的文本复制。
     CopyText(String),
+    /// 请求加载更早的一页消息，携带所属会话与分页游标。
+    LoadOlder {
+        session_id: SessionId,
+        cursor: String,
+    },
 }
 
 /// 会话屏幕实体，挂载在 `root.rs` 的路由分支中。
@@ -76,25 +90,30 @@ pub struct Screen {
     navigation: Entity<Navigation>,
     model: SessionModel,
     dock: RequestDock,
-    follow: FollowState,
-    scroll: ScrollHandle,
+    list_state: ListState,
+    /// 与当前投影配对的虚拟列表行计划。
+    rows: Rc<RefCell<AnswerRows>>,
     selection: SelectionHandle,
     focus_handle: FocusHandle,
-    /// 缓存的时间线投影结果，模型未变化时跨帧复用。
-    projected: Option<timeline::ProjectedTimeline>,
+    /// 缓存的时间线投影结果；共享给列表项渲染闭包避免复制。
+    projected: Option<Rc<timeline::ProjectedTimeline>>,
+    /// 与投影配对构建的折叠与条目索引。
+    projected_index: Option<Rc<AnswerIndex>>,
     /// 投影结果对应的模型修订号。
     projected_revision: Option<u64>,
-    fold_overrides: HashMap<String, bool>,
-    open_groups: HashMap<String, bool>,
-    open_rows: HashSet<String>,
+    fold_overrides: Rc<HashMap<String, bool>>,
+    open_groups: Rc<HashMap<String, bool>>,
+    open_rows: Rc<HashSet<String>>,
     /// 回答页内部固定滚动框的句柄，按稳定键跨帧复用滚动位置。
-    answer_scrolls: RefCell<HashMap<String, ScrollHandle>>,
+    answer_scrolls: Rc<RefCell<HashMap<String, ScrollHandle>>>,
+    /// 按稳定键跨帧复用的 Markdown 文档状态。
+    docs: Rc<MarkdownDocs>,
+    /// 按消息修订号复用的消息投影缓存。
+    message_cache: timeline::MessageCache,
     pinned: bool,
     auto_approve: bool,
     outgoing: Vec<Outgoing>,
     auto_run: u64,
-    last_scroll_top: f32,
-    last_max_scroll: f32,
     main_view: MainView,
 }
 
@@ -104,27 +123,36 @@ impl Screen {
         cx: &mut gpui::Context<Self>,
         navigation: gpui::Entity<crate::navigation::Navigation>,
     ) -> Self {
-        let _ = cx;
+        let list_state = ListState::new(0, ListAlignment::Top, px(LIST_OVERDRAW));
+        list_state.set_follow_mode(FollowMode::Tail);
+        let weak = cx.weak_entity();
+        list_state.set_scroll_handler(move |event, _window, cx| {
+            let _ = weak.update(cx, |screen, cx| {
+                screen.on_list_scroll(event);
+                cx.notify();
+            });
+        });
         Self {
             navigation,
             model: SessionModel::new(),
             dock: RequestDock::new(),
-            follow: timeline::create_follow_state(),
-            scroll: ScrollHandle::new(),
+            list_state,
+            rows: Rc::new(RefCell::new(AnswerRows::default())),
             selection: SelectionHandle::new(),
             focus_handle: cx.focus_handle(),
             projected: None,
+            projected_index: None,
             projected_revision: None,
-            fold_overrides: HashMap::new(),
-            open_groups: HashMap::new(),
-            open_rows: HashSet::new(),
-            answer_scrolls: RefCell::new(HashMap::new()),
+            fold_overrides: Rc::new(HashMap::new()),
+            open_groups: Rc::new(HashMap::new()),
+            open_rows: Rc::new(HashSet::new()),
+            answer_scrolls: Rc::new(RefCell::new(HashMap::new())),
+            docs: Rc::new(MarkdownDocs::new()),
+            message_cache: timeline::MessageCache::default(),
             pinned: false,
             auto_approve: false,
             outgoing: Vec::new(),
             auto_run: 0,
-            last_scroll_top: 0.,
-            last_max_scroll: 0.,
             main_view: MainView::Chat,
         }
     }
@@ -231,12 +259,9 @@ impl Screen {
             | Event::PluginUpdated {}
             | Event::IntegrationUpdated {} => {}
         }
-        if timeline::is_following(&self.follow) {
-            self.scroll.scroll_to_bottom();
-        }
     }
 
-    /// 载入会话快照（历史消息与元信息）；会重置本地时间线视图。
+    /// 载入会话快照（尾部消息窗口与元信息）；会重置本地时间线视图。
     pub fn load_snapshot(&mut self, snapshot: &SessionSnapshot) {
         self.model = SessionModel::from_snapshot(snapshot);
         let auto_approve = self.auto_approve;
@@ -244,10 +269,62 @@ impl Screen {
         self.dock.set_auto_approve(auto_approve);
         self.reset_answer_state();
         self.outgoing.clear();
-        self.follow = timeline::create_follow_state();
-        self.last_scroll_top = 0.;
-        self.last_max_scroll = 0.;
-        self.scroll.scroll_to_bottom();
+        self.list_state.reset(0);
+        self.list_state.set_follow_mode(FollowMode::Tail);
+    }
+
+    /// 把一页更早的历史拼到时间线顶部；幂等丢弃不属于当前窗口的旧页。
+    pub fn apply_messages_page(
+        &mut self,
+        cursor: Option<String>,
+        response: SessionMessagesResponse,
+    ) {
+        let Some(cursor) = cursor else {
+            return;
+        };
+        if !self.model.accepts_older_cursor(&cursor) {
+            return;
+        }
+        let exhausted =
+            response.data.len() < OLDER_PAGE_LIMIT as usize || response.cursor.next.is_none();
+        let next_cursor = response.cursor.next;
+        let mut messages = response.data;
+        // 服务端按展示顺序返回（最新在前），窗口模型统一按时间正序持有。
+        messages.reverse();
+        self.model.prepend_messages(&messages, next_cursor, exhausted);
+    }
+
+    /// 加载更早历史失败后释放占位，允许再次触发；过期失败事件直接忽略。
+    pub fn fail_messages_page(&mut self, cursor: Option<String>) {
+        let Some(cursor) = cursor else {
+            return;
+        };
+        if self.model.accepts_older_cursor(&cursor) {
+            self.model.cancel_load_older();
+        }
+    }
+
+    /// 用户滚动到顶部附近时按游标请求更早的一页；跟随尾部时不自动翻页。
+    fn on_list_scroll(&mut self, event: &ListScrollEvent) {
+        if event.count == 0
+            || event.is_following_tail
+            || !event.is_scrolled
+            || event.visible_range.start > 2
+        {
+            return;
+        }
+        self.request_older();
+    }
+
+    fn request_older(&mut self) -> bool {
+        let Some(session_id) = self.model.session_id().cloned() else {
+            return false;
+        };
+        let Some(cursor) = self.model.begin_load_older() else {
+            return false;
+        };
+        self.outgoing.push(Outgoing::LoadOlder { session_id, cursor });
+        true
     }
 
     /// 取走所有待外部处理的输出。
@@ -354,8 +431,8 @@ impl Screen {
             CommandAction::ClearScreen => {
                 self.model.clear_screen();
                 self.reset_answer_state();
-                self.follow = timeline::create_follow_state();
-                self.scroll.scroll_to_bottom();
+                self.list_state.reset(0);
+                self.list_state.set_follow_mode(FollowMode::Tail);
             }
             CommandAction::ToggleAutoApprove => {
                 let enabled = !self.auto_approve;
@@ -390,70 +467,108 @@ impl Screen {
         }
     }
 
-    fn sync_scroll_follow(&mut self) {
-        let max = f32::from(self.scroll.max_offset().y).max(0.);
-        // 滚动监听可能把 offset 推过底部边界，先收拢到合法范围再比较，
-        // 否则下一帧回落会被误判成用户向上滚动而脱离跟随。
-        let top = (-f32::from(self.scroll.offset().y)).max(0.).min(max);
-        let moved_up = top < self.last_scroll_top - timeline::END_EPSILON;
-        let shrank = max < self.last_max_scroll - timeline::END_EPSILON;
-        if moved_up && !shrank {
-            self.follow = timeline::transition_follow(
-                &self.follow,
-                &FollowEvent::ScrollIntent {
-                    upward: true,
-                    overflow: max > timeline::MIN_OVERFLOW,
-                },
-            );
-        }
-        if (top - self.last_scroll_top).abs() > f32::EPSILON
-            || (max - self.last_max_scroll).abs() > f32::EPSILON
-        {
-            self.follow = timeline::transition_follow(
-                &self.follow,
-                &FollowEvent::Scroll {
-                    scroll_top: top,
-                    previous_top: self.last_scroll_top,
-                    max_scroll: max,
-                    previous_max_scroll: self.last_max_scroll,
-                },
-            );
-            self.last_scroll_top = top;
-            self.last_max_scroll = max;
-        }
-        if timeline::is_following(&self.follow) {
-            self.scroll.scroll_to_bottom();
-        }
-    }
-
     /// 清空回答页的折叠与展开状态，并丢弃缓存的投影结果。
     fn reset_answer_state(&mut self) {
         self.projected = None;
+        self.projected_index = None;
         self.projected_revision = None;
-        self.fold_overrides.clear();
-        self.open_groups.clear();
-        self.open_rows.clear();
-        self.answer_scrolls.get_mut().clear();
+        self.fold_overrides = Rc::new(HashMap::new());
+        self.open_groups = Rc::new(HashMap::new());
+        self.open_rows = Rc::new(HashSet::new());
+        self.answer_scrolls.borrow_mut().clear();
+        self.docs.clear();
+        self.message_cache.clear();
+        self.rows.borrow_mut().clear();
     }
 
-    /// 处理回答页上抛的动作。
+    /// 处理回答页上抛的动作；会改变条目高度的动作随后重测对应列表项。
     fn handle_answer_action(&mut self, action: AnswerAction) {
-        match action {
+        match &action {
             AnswerAction::ToggleFold(key) => {
-                let folded = self.fold_overrides.get(&key).copied().unwrap_or(true);
-                self.fold_overrides.insert(key, !folded);
+                let folded = self.fold_overrides.get(key).copied().unwrap_or(true);
+                Rc::make_mut(&mut self.fold_overrides).insert(key.clone(), !folded);
             }
             AnswerAction::ToggleGroup { key, open } => {
-                self.open_groups.insert(key, open);
+                Rc::make_mut(&mut self.open_groups).insert(key.clone(), *open);
             }
             AnswerAction::ToggleRow(key) => {
-                if !self.open_rows.remove(&key) {
-                    self.open_rows.insert(key);
+                let rows = Rc::make_mut(&mut self.open_rows);
+                if !rows.remove(key) {
+                    rows.insert(key.clone());
                 }
             }
-            AnswerAction::Copy(text) => self.outgoing.push(Outgoing::CopyText(text)),
+            AnswerAction::Copy(text) => self.outgoing.push(Outgoing::CopyText(text.clone())),
             // 分叉会话尚无后端协议，不产生会落入根视图报错分支的命令输出。
             AnswerAction::Fork(_) => {}
+        }
+        if matches!(
+            action,
+            AnswerAction::ToggleFold(_)
+                | AnswerAction::ToggleGroup { .. }
+                | AnswerAction::ToggleRow(_)
+        ) {
+            self.rebuild_list_rows();
+            self.remeasure_for_action(&action);
+        }
+    }
+
+    /// 折叠或展开后按新状态重新生成行计划，并同步虚拟列表行数。
+    fn rebuild_list_rows(&mut self) {
+        let (Some(projected), Some(index)) =
+            (self.projected.clone(), self.projected_index.clone())
+        else {
+            return;
+        };
+        let view = AnswerView {
+            snapshot: &projected.snapshot,
+            index: &index,
+            fold_overrides: self.fold_overrides.as_ref(),
+            open_groups: self.open_groups.as_ref(),
+            open_rows: self.open_rows.as_ref(),
+            now_ms: 0,
+            viewport_height: 0.,
+            scrolls: &self.answer_scrolls,
+            docs: self.docs.as_ref(),
+        };
+        let patch = self
+            .rows
+            .borrow_mut()
+            .update(&view, Some(&projected.snapshot), true);
+        self.apply_row_patch(patch);
+    }
+
+    fn apply_row_patch(&self, patch: RowPatch) {
+        let reset = matches!(patch.structural, Some(RowSplice::Reset(_)));
+        match patch.structural {
+            Some(RowSplice::Reset(count)) => self.list_state.reset(count),
+            Some(RowSplice::Splice { range, count }) => self.list_state.splice(range, count),
+            None => {}
+        }
+        if let Some(range) = patch.remeasure
+            && !reset
+            && !range.is_empty()
+        {
+            self.list_state.remeasure_items(range);
+        }
+    }
+
+    /// 根据动作键找到受影响的顶层条目并标记重测，使展开/收起的高度变化生效。
+    fn remeasure_for_action(&self, action: &AnswerAction) {
+        let key = match action {
+            AnswerAction::ToggleFold(key)
+            | AnswerAction::ToggleGroup { key, .. }
+            | AnswerAction::ToggleRow(key) => key,
+            AnswerAction::Copy(_) | AnswerAction::Fork(_) => return,
+        };
+        let Some(index) = self.projected_index.as_ref() else {
+            return;
+        };
+        let Some(position) = index.entry_index(key) else {
+            return;
+        };
+        let range = self.rows.borrow().entry_range(position);
+        if let Some(range) = range {
+            self.list_state.remeasure_items(range);
         }
     }
 
@@ -465,7 +580,14 @@ impl Screen {
         }
         match event.keystroke.key.as_str() {
             "c" => {
-                if let Some(text) = self.selection.selected_text() {
+                let text = if self.selection.is_select_all() {
+                    self.projected
+                        .as_ref()
+                        .and_then(|projected| answer::collect_all_text(&projected.snapshot))
+                } else {
+                    self.selection.selected_text()
+                };
+                if let Some(text) = text {
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
                     cx.stop_propagation();
                 }
@@ -545,41 +667,103 @@ impl Render for Screen {
             };
             return crate::session::view::context::render(&theme, &view);
         }
-        self.sync_scroll_follow();
         self.selection.begin_frame();
 
-        let revision = self.model.revision();
-        if self.projected_revision != Some(revision) {
-            let projected = {
-                let previous = self.projected.as_ref().map(|item| &item.snapshot);
-                self::timeline::project_answer(&self.model, previous)
-            };
-            self.projected = Some(projected);
-            self.projected_revision = Some(revision);
-        }
-        let projected = self.projected.as_ref().expect("projected answer timeline");
         let now_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|elapsed| elapsed.as_millis() as i64)
             .unwrap_or(0);
-        let answer_view = AnswerView {
-            snapshot: &projected.snapshot,
-            fold_overrides: &self.fold_overrides,
-            open_groups: &self.open_groups,
-            open_rows: &self.open_rows,
-            now_ms,
-            viewport_height: window.viewport_size().height.as_f32(),
-            scrolls: &self.answer_scrolls,
-        };
+        let viewport_height = window.viewport_size().height.as_f32();
+        let revision = self.model.revision();
+        if self.projected_revision != Some(revision) {
+            let previous = self.projected.clone();
+            let projected = {
+                let previous_snapshot = previous.as_ref().map(|item| &item.snapshot);
+                self::timeline::project_answer(
+                    &self.model,
+                    previous_snapshot,
+                    &mut self.message_cache,
+                )
+            };
+            let index = AnswerIndex::new(&projected.snapshot);
+            let view = AnswerView {
+                snapshot: &projected.snapshot,
+                index: &index,
+                fold_overrides: self.fold_overrides.as_ref(),
+                open_groups: self.open_groups.as_ref(),
+                open_rows: self.open_rows.as_ref(),
+                now_ms,
+                viewport_height,
+                scrolls: &self.answer_scrolls,
+                docs: self.docs.as_ref(),
+            };
+            let patch = self
+                .rows
+                .borrow_mut()
+                .update(&view, previous.as_ref().map(|item| &item.snapshot), false);
+            self.projected = Some(Rc::new(projected));
+            self.projected_index = Some(Rc::new(index));
+            self.projected_revision = Some(revision);
+            self.apply_row_patch(patch);
+        }
+        let projected = self.projected.as_ref().expect("projected answer timeline");
+        let index = self
+            .projected_index
+            .as_ref()
+            .expect("projected answer index");
+        let rows = self.rows.clone();
+        let total_rows = self.rows.borrow().total();
         let timeline_entity = cx.weak_entity();
-        let timeline_content = answer_view
-            .render(&theme, &self.selection, move |action, _window, cx| {
+        let handler: Rc<dyn Fn(AnswerAction, &mut Window, &mut App)> =
+            Rc::new(move |action, _window, cx| {
                 let _ = timeline_entity.update(cx, |this, cx| {
                     this.handle_answer_action(action);
                     cx.notify();
                 });
-            })
-            .into_any_element();
+            });
+        let snapshot_rc = projected.clone();
+        let index_rc = index.clone();
+        let docs_rc = self.docs.clone();
+        let fold_overrides = self.fold_overrides.clone();
+        let open_groups = self.open_groups.clone();
+        let open_rows = self.open_rows.clone();
+        let scrolls = self.answer_scrolls.clone();
+        let selection = self.selection.clone();
+        let timeline_content = gpui::list(self.list_state.clone(), move |position, _, _| {
+            let Some(row) = rows.borrow().row_at(position) else {
+                return div().into_any_element();
+            };
+            let answer_view = AnswerView {
+                snapshot: &snapshot_rc.snapshot,
+                index: &index_rc,
+                fold_overrides: fold_overrides.as_ref(),
+                open_groups: open_groups.as_ref(),
+                open_rows: open_rows.as_ref(),
+                now_ms,
+                viewport_height,
+                scrolls: scrolls.as_ref(),
+                docs: docs_rc.as_ref(),
+            };
+            let entry = answer_view.render_row(&theme, &selection, row, handler.clone());
+            div()
+                .w_full()
+                .flex()
+                .justify_center()
+                .child(
+                    div()
+                        .w_full()
+                        .max_w(theme.layout.session_max_width)
+                        .px(px(16.))
+                        .when(position == 0, |el| el.pt(px(16.)))
+                        .when(position + 1 == total_rows, |el| el.pb(px(40.)))
+                        .child(entry),
+                )
+                .into_any_element()
+        })
+        .flex_1()
+        .min_h(px(0.))
+        .w_full()
+        .into_any_element();
 
         let dock_view = requests::project(&self.dock);
         let dock_entity = cx.weak_entity();
@@ -602,21 +786,18 @@ impl Render for Screen {
                 });
             })
             .into_any_element();
-        let following = timeline::is_following(&self.follow);
+        let following = self.list_state.is_following_tail();
         let screen_entity = cx.weak_entity();
         crate::session::view::screen::render(
             &theme,
-            &crate::session::view::screen::ScreenView {
-                scroll: &self.scroll,
-                following,
-            },
+            &crate::session::view::screen::ScreenView { following },
             timeline_content,
             selection_layer,
             dock,
             move |_: &ClickEvent, _window, cx| {
                 let _ = screen_entity.update(cx, |this, cx| {
-                    this.follow = timeline::transition_follow(&this.follow, &FollowEvent::Follow);
-                    this.scroll.scroll_to_bottom();
+                    this.list_state.set_follow_mode(FollowMode::Tail);
+                    this.list_state.scroll_to_end();
                     cx.notify();
                 });
             },

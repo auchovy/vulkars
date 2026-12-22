@@ -8,9 +8,10 @@
 use gpui::{AnyElement, Div, FontWeight, div, prelude::*, px};
 use serde_json::Value;
 use timeline::message::ToolPart;
+use timeline::shared::SharedText;
 use timeline::tool::ToolInput;
 use timeline::types::SettledMemory;
-use ui::markdown::{self, MarkdownKind};
+use ui::markdown::MarkdownKind;
 
 use super::Ctx;
 use super::labels;
@@ -18,7 +19,7 @@ use super::labels;
 /// 一行工具或通知里展示的单条记忆。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct MemoryItem {
-    pub text: String,
+    pub text: SharedText,
     pub tags: Vec<String>,
     pub scope: Option<String>,
     pub triggers: Vec<String>,
@@ -57,7 +58,7 @@ fn memory_item(value: &Value) -> Option<MemoryItem> {
     triggers.extend(strings(fields.get("triggers")));
     triggers.extend(strings(fields.get("topic")));
     Some(MemoryItem {
-        text,
+        text: SharedText::from(text),
         tags,
         scope,
         triggers,
@@ -68,9 +69,9 @@ fn memory_item(value: &Value) -> Option<MemoryItem> {
 pub(crate) fn memory_item_from_settled(settled: &SettledMemory) -> Option<MemoryItem> {
     let text = settled
         .text
-        .as_deref()
+        .as_ref()
         .filter(|text| !text.trim().is_empty())?
-        .to_string();
+        .clone();
     Some(MemoryItem {
         text,
         tags: settled.tags.clone().unwrap_or_default(),
@@ -137,7 +138,15 @@ pub(crate) fn memory_notice_label(memories: Option<&[SettledMemory]>) -> &'stati
 }
 
 /// 记忆卡片：范围、触发词、正文与标签。
-pub(crate) fn memory_card(ctx: &Ctx, items: &[MemoryItem], _cache_key: &str) -> Div {
+///
+/// `revision` 是条目内容的稳定修订号；工具记忆每次渲染都会重新解析
+/// JSON，需要由工具版本号提供稳定身份，避免文档每帧被重置。
+pub(crate) fn memory_card(
+    ctx: &Ctx,
+    items: &[MemoryItem],
+    cache_key: &str,
+    revision: Option<u64>,
+) -> Div {
     let colors = ctx.theme.colors;
     let mut section = div()
         .w_full()
@@ -155,7 +164,7 @@ pub(crate) fn memory_card(ctx: &Ctx, items: &[MemoryItem], _cache_key: &str) -> 
                 .child(labels::MEMORY_EMPTY),
         );
     }
-    for entry in items {
+    for (index, entry) in items.iter().enumerate() {
         let scope = if entry.scope.as_deref() == Some("global") {
             labels::MEMORY_SCOPE_GLOBAL
         } else {
@@ -205,10 +214,12 @@ pub(crate) fn memory_card(ctx: &Ctx, items: &[MemoryItem], _cache_key: &str) -> 
             .gap(px(6.))
             .min_w(px(0.))
             .child(head)
-            .child(markdown::render(
-                ctx.theme,
+            .child(ctx.markdown(
+                &format!("{cache_key}:memory:{index}"),
                 &entry.text,
+                revision.or(Some(entry.text.origin())),
                 MarkdownKind::Answer,
+                false,
             ));
         if !entry.tags.is_empty() {
             let tags: Vec<AnyElement> = entry

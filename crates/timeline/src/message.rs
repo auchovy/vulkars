@@ -9,6 +9,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::shared::{Shared, SharedText};
+
 /// 会话消息携带的扩展元数据；缺省时视为没有元数据。
 pub type Metadata = Map<String, Value>;
 
@@ -155,6 +157,9 @@ pub struct ToolPart {
     pub native: Option<Value>,
     pub state: ToolState,
     pub time: ToolTime,
+    /// 工具片段修订号；渲染缓存据此判断内容是否重新变化。
+    #[serde(skip)]
+    pub version: u64,
 }
 
 /// 助手消息的内容片段。
@@ -162,18 +167,18 @@ pub struct ToolPart {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AssistantContent {
     Text {
-        text: String,
+        text: SharedText,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         native: Option<Value>,
     },
     Reasoning {
-        text: String,
+        text: SharedText,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         native: Option<Value>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         time: Option<PartTime>,
     },
-    Tool(ToolPart),
+    Tool(Shared<ToolPart>),
 }
 
 /// 代码模式脚本中的一次嵌套调用。
@@ -325,7 +330,7 @@ pub struct LocationSwitched {
 pub struct UserMessage {
     #[serde(flatten)]
     pub base: MessageBase,
-    pub text: String,
+    pub text: SharedText,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<Vec<Value>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

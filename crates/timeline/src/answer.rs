@@ -13,6 +13,7 @@ use regex::Regex;
 use serde_json::Value;
 
 use crate::message::{AssistantContent, IdleOutcome, SessionMessageInfo, ToolPart};
+use crate::shared::{Shared, SharedText};
 use crate::tool::{
     MEMORY_SAVE_CALL, current_tool_metadata, execute_tool_calls, memory_call_part, tool_activity,
     tool_description, tool_label, tool_mark, tool_summary,
@@ -45,20 +46,37 @@ fn reuse_payload(previous: Option<&NodePayload>, next: NodePayload) -> NodePaylo
     };
     let same = match (&next, previous) {
         (
-            NodePayload::Input { text, files, .. },
+            NodePayload::Input {
+                text,
+                files,
+                agents,
+                skills,
+                created,
+            },
             NodePayload::Input {
                 text: prev_text,
                 files: prev_files,
-                ..
+                agents: prev_agents,
+                skills: prev_skills,
+                created: prev_created,
             },
-        ) => text == prev_text && same_files(prev_files.as_deref(), files.as_deref()),
+        ) => {
+            text == prev_text
+                && same_files(prev_files.as_deref(), files.as_deref())
+                && agents == prev_agents
+                && skills == prev_skills
+                && created == prev_created
+        }
         (
-            NodePayload::Assistant { text, streaming } | NodePayload::Reasoning { text, streaming },
+            NodePayload::Assistant { text, streaming },
             NodePayload::Assistant {
                 text: prev_text,
                 streaming: prev_streaming,
-            }
-            | NodePayload::Reasoning {
+            },
+        )
+        | (
+            NodePayload::Reasoning { text, streaming },
+            NodePayload::Reasoning {
                 text: prev_text,
                 streaming: prev_streaming,
             },
@@ -69,20 +87,21 @@ fn reuse_payload(previous: Option<&NodePayload>, next: NodePayload) -> NodePaylo
                 text,
                 detail,
                 notice,
+                memories,
                 wake,
-                ..
             },
             NodePayload::Notice {
                 text: prev_text,
                 detail: prev_detail,
                 notice: prev_notice,
+                memories: prev_memories,
                 wake: prev_wake,
-                ..
             },
         ) => {
             text == prev_text
                 && detail == prev_detail
                 && notice == prev_notice
+                && memories == prev_memories
                 && same_wake(prev_wake.as_ref(), wake.as_ref())
         }
         (
@@ -143,10 +162,10 @@ fn same_file(previous: &Value, next: &Value) -> bool {
     next_type == Some("inline")
 }
 
-fn reuse_node(previous: Option<&TimelineNode>, next: TimelineNode) -> TimelineNode {
+fn reuse_node(previous: Option<&Shared<TimelineNode>>, next: TimelineNode) -> Shared<TimelineNode> {
     match previous {
         Some(previous) if same_node(previous, &next) => previous.clone(),
-        _ => next,
+        _ => Shared::new(next),
     }
 }
 
@@ -168,23 +187,21 @@ fn reuse_turn(previous: Option<&TimelineTurn>, next: TimelineTurn) -> TimelineTu
 }
 
 fn reuse_entries(
-    previous: Option<&[TimelineEntry]>,
+    previous: Option<&Shared<Vec<TimelineEntry>>>,
     next: Vec<TimelineEntry>,
-) -> Vec<TimelineEntry> {
+) -> Shared<Vec<TimelineEntry>> {
     let Some(previous) = previous else {
-        return next;
+        return Shared::new(next);
     };
-    if previous.len() != next.len() {
-        return next;
-    }
-    if previous
-        .iter()
-        .zip(next.iter())
-        .all(|(left, right)| same_entry(left, right))
+    if previous.len() == next.len()
+        && previous
+            .iter()
+            .zip(next.iter())
+            .all(|(left, right)| same_entry(left, right))
     {
-        previous.to_vec()
+        previous.clone()
     } else {
-        next
+        Shared::new(next)
     }
 }
 
@@ -231,10 +248,13 @@ fn same_child(left: &TimelineChild, right: &TimelineChild) -> bool {
     }
 }
 
-fn reuse_group(previous: Option<&TimelineGroup>, next: TimelineGroup) -> TimelineGroup {
+fn reuse_group(
+    previous: Option<&Shared<TimelineGroup>>,
+    next: TimelineGroup,
+) -> Shared<TimelineGroup> {
     match previous {
         Some(previous) if same_group(previous, &next) => previous.clone(),
-        _ => next,
+        _ => Shared::new(next),
     }
 }
 
@@ -338,7 +358,10 @@ fn injected_context(message: &SessionMessageInfo) -> Option<Vec<ContextSource>> 
 }
 
 fn context_body(source: &ContextSource) -> Option<&str> {
-    source.text.as_deref().or(source.hash.as_deref())
+    source
+        .text
+        .as_deref()
+        .or(source.hash.as_deref())
 }
 
 fn context_item_body(item: &ContextItem) -> Option<&str> {
@@ -391,13 +414,13 @@ fn notice_copy(message: &SessionMessageInfo) -> Option<NodePayload> {
         return None;
     }
     let (text, description) = message_text_description(message);
-    let body = text.map(|value| value.trim().to_string());
+    let body = text.map(|value| SharedText::from(value.trim()));
     let marker = message
         .metadata()
         .and_then(|metadata| metadata.get("notice"))
         .and_then(Value::as_str);
-    let notice = |detail: Option<String>, kind: NoticeKind| NodePayload::Notice {
-        text: String::new(),
+    let notice = |detail: Option<SharedText>, kind: NoticeKind| NodePayload::Notice {
+        text: SharedText::default(),
         detail,
         notice: Some(kind),
         memories: None,
@@ -423,7 +446,7 @@ fn notice_copy(message: &SessionMessageInfo) -> Option<NodePayload> {
             .and_then(|value| serde_json::from_value::<Vec<SettledMemory>>(value.clone()).ok())
             .unwrap_or_default();
         return Some(NodePayload::Notice {
-            text: String::new(),
+            text: SharedText::default(),
             detail: body,
             notice: Some(NoticeKind::Memory),
             memories: Some(memories),
@@ -431,16 +454,22 @@ fn notice_copy(message: &SessionMessageInfo) -> Option<NodePayload> {
         });
     }
     if marker == Some("context") {
-        return Some(notice(reminder_body(body.as_deref()), NoticeKind::Context));
+        return Some(notice(
+            reminder_body(body.as_deref()).map(SharedText::new),
+            NoticeKind::Context,
+        ));
     }
     if let Some(reminder) = reminder_body(body.as_deref()) {
-        return Some(notice(Some(reminder), NoticeKind::SystemReminder));
+        return Some(notice(
+            Some(SharedText::new(reminder)),
+            NoticeKind::SystemReminder,
+        ));
     }
     let text = description
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .map(ToString::to_string)
-        .or_else(|| first_line(body.as_deref()))?;
+        .map(SharedText::from)
+        .or_else(|| first_line(body.as_deref()).map(SharedText::new))?;
     let detail = body.filter(|value| !value.is_empty() && value.as_str() != text.as_str());
     Some(NodePayload::Notice {
         text,
@@ -543,9 +572,9 @@ fn background_wake(
     })
 }
 
-fn prompt_text(message: &SessionMessageInfo) -> String {
+fn prompt_text(message: &SessionMessageInfo) -> SharedText {
     let Some(user) = message.as_user() else {
-        return String::new();
+        return SharedText::default();
     };
     let Some(metadata) = user.base.metadata.as_ref() else {
         return user.text.clone();
@@ -556,7 +585,7 @@ fn prompt_text(message: &SessionMessageInfo) -> String {
     metadata
         .get("displayText")
         .and_then(Value::as_str)
-        .map(ToString::to_string)
+        .map(SharedText::from)
         .unwrap_or_else(|| user.text.clone())
 }
 
@@ -585,7 +614,7 @@ struct NodeMeta {
 
 struct StoredNode {
     id: usize,
-    node: TimelineNode,
+    node: Shared<TimelineNode>,
 }
 
 struct TurnDraft {
@@ -640,6 +669,7 @@ impl<'a> Projector<'a> {
         let previous_node = self
             .previous
             .and_then(|snapshot| snapshot.nodes.get(&meta.key));
+
         let payload = reuse_payload(previous_node.map(|node| &node.payload), payload);
         let next = TimelineNode {
             key: meta.key,
@@ -678,7 +708,7 @@ impl<'a> Projector<'a> {
 /// `previous` 是上一次投影的结果：内容未变的节点、分组、轮次和条目沿用旧值，
 /// 使流式增量只改动实际变化的那一行。
 pub fn project_timeline(
-    messages: &[SessionMessageInfo],
+    messages: &[&SessionMessageInfo],
     previous: Option<&Snapshot>,
     pending_input_ids: Option<&HashSet<String>>,
 ) -> Snapshot {
@@ -693,6 +723,7 @@ pub fn project_timeline(
     };
 
     for message in messages {
+        let message = *message;
         let message_id = message.id().to_string();
         if let Some(user) = message.as_user() {
             let draft_index = match projector.current {
@@ -734,7 +765,7 @@ pub fn project_timeline(
             projector.push(
                 draft_index,
                 NodePayload::Notice {
-                    text: shell.command.clone(),
+                    text: SharedText::from(shell.command.as_str()),
                     detail: None,
                     notice: None,
                     memories: None,
@@ -765,7 +796,7 @@ pub fn project_timeline(
                             let id = projector.push(
                                 draft_index,
                                 NodePayload::Error {
-                                    text: error.message.clone(),
+                                    text: SharedText::from(error.message.as_str()),
                                 },
                                 NodeMeta {
                                     key: format!("error:{message_id}"),
@@ -893,7 +924,7 @@ pub fn project_timeline(
                         draft_index,
                         NodePayload::Retry {
                             attempt: retry.attempt,
-                            text: retry.error.message.clone(),
+                            text: SharedText::from(retry.error.message.as_str()),
                         },
                         NodeMeta {
                             key: format!("retry:{message_id}"),
@@ -916,7 +947,7 @@ pub fn project_timeline(
                     let id = projector.push(
                         draft_index,
                         NodePayload::Error {
-                            text: error.message.clone(),
+                            text: SharedText::from(error.message.as_str()),
                         },
                         NodeMeta {
                             key: format!("error:{message_id}"),
@@ -995,7 +1026,7 @@ fn push_tool_content(
     projector: &mut Projector<'_>,
     draft_index: usize,
     message_id: &str,
-    tool: &ToolPart,
+    tool: &Shared<ToolPart>,
 ) {
     if tool.name == "execute" {
         let calls = execute_tool_calls(current_tool_metadata(tool));
@@ -1006,7 +1037,7 @@ fn push_tool_content(
                 projector.push(
                     draft_index,
                     NodePayload::Tool {
-                        tool: memory_call_part(tool, call, saves),
+                        tool: Shared::new(memory_call_part(tool, call, saves)),
                     },
                     NodeMeta {
                         key: format!("tool:{message_id}:{}:memory:{saves}", tool.id),
@@ -1069,8 +1100,8 @@ fn build_snapshot(
     step_titles: &HashMap<String, StepTitle>,
 ) -> Snapshot {
     let mut entries: Vec<TimelineEntry> = Vec::new();
-    let mut nodes: HashMap<String, TimelineNode> = HashMap::new();
-    let mut groups: HashMap<String, TimelineGroup> = HashMap::new();
+    let mut nodes: HashMap<String, Shared<TimelineNode>> = HashMap::new();
+    let mut groups: HashMap<String, Shared<TimelineGroup>> = HashMap::new();
     let mut turns: HashMap<usize, TimelineTurn> = HashMap::new();
     let mut changes: HashMap<usize, Vec<ChangedFile>> = HashMap::new();
     let total_drafts = drafts.len();
@@ -1090,10 +1121,7 @@ fn build_snapshot(
     }
 
     Snapshot {
-        entries: reuse_entries(
-            previous.map(|snapshot| snapshot.entries.as_slice()),
-            entries,
-        ),
+        entries: reuse_entries(previous.map(|snapshot| &snapshot.entries), entries),
         nodes,
         groups,
         turns,
@@ -1121,7 +1149,7 @@ fn finish_turn_nodes(draft: &mut TurnDraft) {
 }
 
 struct FinishedTurn {
-    groups: Vec<(String, TimelineGroup)>,
+    groups: Vec<(String, Shared<TimelineGroup>)>,
     turn: TimelineTurn,
     changes: Vec<ChangedFile>,
 }
@@ -1589,8 +1617,8 @@ fn summarize_group(
     let mut reasoning_detail = String::new();
     let mut icon: Option<String> = None;
     let mut running_icon: Option<String> = None;
-    let mut lead: Option<ToolPart> = None;
-    let mut running_lead: Option<ToolPart> = None;
+    let mut lead: Option<Shared<ToolPart>> = None;
+    let mut running_lead: Option<Shared<ToolPart>> = None;
     for (index, &member) in members.iter().enumerate() {
         let node = &nodes[member].node;
         match &node.payload {

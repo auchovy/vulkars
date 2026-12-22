@@ -6,7 +6,7 @@
 use gpui::{AnyElement, Div, FontWeight, Rgba, SharedString, TextAlign, div, prelude::*, px};
 
 use super::MarkdownKind;
-use super::ast::{Alignment, Block, Inline};
+use super::ast::{Alignment, Block, BlockKind, Inline};
 use super::rich::{Fonts, InlineBase, LayoutCache, render_rich_text};
 use crate::widgets::{SelectableText, SelectionHandle};
 use theme::Theme;
@@ -38,7 +38,7 @@ pub(super) fn render_blocks<'a>(
         .enumerate()
         .map(|(index, block)| {
             let mt = match index.checked_sub(1).map(|prev| &blocks[prev]) {
-                Some(prev) => block_gap(prev, block, ctx.kind),
+                Some(prev) => block_gap_kind(prev.kind(), block.kind(), ctx.kind),
                 None => 0.,
             };
             let path = ctx
@@ -48,6 +48,25 @@ pub(super) fn render_blocks<'a>(
             render_block(theme, block, ctx, mt, &path)
         })
         .collect()
+}
+
+/// 渲染单个顶层块；`block_index` 与 `sub` 保证选区块 id 唯一且与窗口化前一致。
+pub(super) fn render_single_block<'a>(
+    theme: &Theme,
+    block: &Block<'a>,
+    ctx: &RenderCtx<'_>,
+    mt: f32,
+    block_index: usize,
+    sub: usize,
+) -> AnyElement {
+    let path = ctx.selection.as_ref().map(|selection| {
+        if sub == 0 {
+            SharedString::from(format!("{}/{}", selection.prefix, block_index))
+        } else {
+            SharedString::from(format!("{}/{}/s{}", selection.prefix, block_index, sub))
+        }
+    });
+    render_block(theme, block, ctx, mt, &path)
 }
 
 fn select_target<'a>(
@@ -401,17 +420,17 @@ fn table_row<'a>(
     row
 }
 
-fn block_gap(prev: &Block<'_>, next: &Block<'_>, kind: MarkdownKind) -> f32 {
+pub(super) fn block_gap_kind(prev: BlockKind, next: BlockKind, kind: MarkdownKind) -> f32 {
     if kind == MarkdownKind::Input {
-        let top = if matches!(next, Block::Heading { .. }) {
+        let top = if matches!(next, BlockKind::Heading(_)) {
             16.
         } else {
             8.
         };
         // 标题带负下边距，和下块的顶部间距折叠后剩 6px。
         let bottom = match prev {
-            Block::Heading { .. } if matches!(next, Block::Heading { .. }) => -10.,
-            Block::Heading { .. } => -2.,
+            BlockKind::Heading(_) if matches!(next, BlockKind::Heading(_)) => -10.,
+            BlockKind::Heading(_) => -2.,
             _ => 0.,
         };
         return top + bottom;
@@ -419,38 +438,39 @@ fn block_gap(prev: &Block<'_>, next: &Block<'_>, kind: MarkdownKind) -> f32 {
     let bottom = answer_bottom(prev);
     let mut top = answer_top(next);
     // 标题自己的下边距决定与下一节的间距（markdown.css 的相邻标题覆盖规则）。
-    if matches!(prev, Block::Heading { .. }) && !matches!(next, Block::Heading { .. } | Block::Rule)
+    if matches!(prev, BlockKind::Heading(_))
+        && !matches!(next, BlockKind::Heading(_) | BlockKind::Rule)
     {
         top = 0.;
     }
     bottom.max(top)
 }
 
-fn answer_top(block: &Block<'_>) -> f32 {
+fn answer_top(block: BlockKind) -> f32 {
     match block {
-        Block::Paragraph(_) => 0.,
-        Block::Heading { level, .. } => match level {
+        BlockKind::Paragraph => 0.,
+        BlockKind::Heading(level) => match level {
             1 | 2 => 24.,
             _ => 20.,
         },
-        Block::List { .. } => 16.,
-        Block::CodeBlock { .. } => 12.,
-        Block::Quote(_) => 16.,
-        Block::Rule => 12.,
-        Block::Table { .. } => 16.,
+        BlockKind::List => 16.,
+        BlockKind::CodeBlock => 12.,
+        BlockKind::Quote => 16.,
+        BlockKind::Rule => 12.,
+        BlockKind::Table => 16.,
     }
 }
 
-fn answer_bottom(block: &Block<'_>) -> f32 {
+fn answer_bottom(block: BlockKind) -> f32 {
     match block {
-        Block::Paragraph(_) => 12.,
-        Block::Heading { level, .. } => match level {
+        BlockKind::Paragraph => 12.,
+        BlockKind::Heading(level) => match level {
             1 => 12.,
             2 => 10.,
             _ => 8.,
         },
-        Block::List { .. } | Block::CodeBlock { .. } | Block::Quote(_) | Block::Table { .. } => 16.,
-        Block::Rule => 12.,
+        BlockKind::List | BlockKind::CodeBlock | BlockKind::Quote | BlockKind::Table => 16.,
+        BlockKind::Rule => 12.,
     }
 }
 
@@ -464,5 +484,5 @@ fn item_block_gap(prev: &Block<'_>, next: &Block<'_>, kind: MarkdownKind) -> f32
     if matches!(prev, Block::Paragraph(_)) && matches!(next, Block::Paragraph(_)) {
         return 8.;
     }
-    block_gap(prev, next, kind)
+    block_gap_kind(prev.kind(), next.kind(), kind)
 }

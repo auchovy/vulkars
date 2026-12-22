@@ -16,6 +16,7 @@ use protocol::message::{ContentPart, Message, Role, ToolResult};
 use protocol::model::{FinishReason, ModelSelection, TokenUsage};
 use protocol::permission::PermissionRequest;
 use protocol::session::{SessionInfo, SessionSnapshot, SessionStats, SessionStatus};
+use timeline::shared::SharedText;
 
 /// 会话执行的粗粒度阶段，对应 TS 的 `SessionStatus` 与执行事件。
 #[derive(Clone, Debug, PartialEq)]
@@ -72,6 +73,8 @@ pub struct TimelineMessage {
     pub tokens: Option<TokenUsage>,
     /// 仍有内容在流式输出。
     pub streaming: bool,
+    /// 最近一次修改该消息时的模型修订号；用于复用未变化的投影消息。
+    pub(super) version: u64,
 }
 
 impl TimelineMessage {
@@ -83,15 +86,22 @@ impl TimelineMessage {
             .or(self.model.as_ref())
     }
 
-    pub fn text(&self) -> String {
-        self.parts
-            .iter()
-            .filter_map(|part| match part {
-                MessagePart::Text(text) => Some(text.text.as_str()),
-                _ => None,
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
+    /// 合并所有文本片段；只有一个片段时直接共享，避免每帧复制整段正文。
+    pub fn text(&self) -> SharedText {
+        let mut out: Option<SharedText> = None;
+        for part in &self.parts {
+            let MessagePart::Text(text) = part else {
+                continue;
+            };
+            match &mut out {
+                None => out = Some(text.text.clone()),
+                Some(joined) => {
+                    joined.push_str("\n");
+                    joined.push_str(&text.text);
+                }
+            }
+        }
+        out.unwrap_or_default()
     }
 
     pub fn is_user(&self) -> bool {
@@ -112,7 +122,7 @@ pub enum MessagePart {
 pub struct TextPart {
     /// 对应 `session.text.*` 的 `ordinal`。
     pub ordinal: u32,
-    pub text: String,
+    pub text: SharedText,
     pub step_title: Option<String>,
     pub streaming: bool,
 }
@@ -121,7 +131,7 @@ pub struct TextPart {
 pub struct ReasoningPart {
     /// 对应 `session.reasoning.*` 的 `ordinal`。
     pub ordinal: u32,
-    pub text: String,
+    pub text: SharedText,
     pub streaming: bool,
 }
 
@@ -139,6 +149,8 @@ pub struct ToolPart {
     pub status: ToolStatus,
     /// 事件里的 `executed` 标记：工具是否已真正执行。
     pub executed: bool,
+    /// 每次修改递增；投影缓存据此跳过未变化的工具片段映射。
+    pub(super) version: u64,
 }
 
 impl ToolPart {
@@ -286,6 +298,9 @@ pub struct SessionModel {
     /// 清屏时间屏障：早于该时间创建的消息不再显示（对应 TS `clearedAt`）。
     pub cleared_at: Option<i64>,
     active_turn: Option<TurnId>,
+    /// 更早历史页的游标；为空表示已经加载完或没有更早历史。
+    older_cursor: Option<String>,
+    loading_older: bool,
     /// 模型修订号：每次事件或可见性变更递增，供视图缓存投影结果。
     revision: u64,
 }
@@ -307,6 +322,8 @@ impl SessionModel {
             revert_message_id: None,
             cleared_at: None,
             active_turn: None,
+            older_cursor: None,
+            loading_older: false,
             revision: 0,
         }
     }
@@ -322,11 +339,63 @@ impl SessionModel {
         model.info = Some(snapshot.session.clone());
         model.usage = snapshot.session.tokens.unwrap_or_default();
         model.stats = snapshot.session.stats.unwrap_or_default();
+        model.older_cursor = snapshot
+            .cursor
+            .as_ref()
+            .and_then(|cursor| cursor.previous.clone());
         for message in &snapshot.messages {
             model.apply_message(message);
         }
         model.finish_streaming();
         model
+    }
+
+    /// 取走一次加载更早历史所需的游标；正在加载或没有更多历史时返回 `None`。
+    pub fn begin_load_older(&mut self) -> Option<String> {
+        if self.loading_older {
+            return None;
+        }
+        let cursor = self.older_cursor.clone()?;
+        self.loading_older = true;
+        Some(cursor)
+    }
+
+    /// 当前在途的翻页请求是否就是 `cursor`；过期响应据此丢弃。
+    pub fn accepts_older_cursor(&self, cursor: &str) -> bool {
+        self.loading_older && self.older_cursor.as_deref() == Some(cursor)
+    }
+
+    /// 加载失败时释放占用，允许用户再次触发翻页。
+    pub fn cancel_load_older(&mut self) {
+        self.loading_older = false;
+    }
+
+    /// 把一页更早的历史（按时间正序）拼到模型窗口前面。
+    pub fn prepend_messages(
+        &mut self,
+        messages: &[Message],
+        next_cursor: Option<String>,
+        exhausted: bool,
+    ) {
+        if !messages.is_empty() {
+            let mut prefix = Self::new();
+            prefix.session_id = self.session_id.clone();
+            for message in messages {
+                prefix.apply_message(message);
+            }
+            prefix.finish_streaming();
+            let mut current = std::mem::take(&mut self.messages);
+            absorb_orphan_results(
+                &mut prefix.messages,
+                &mut current,
+                self.revision.wrapping_add(1),
+            );
+            prefix.messages.append(&mut current);
+            self.messages = prefix.messages;
+        }
+        self.loading_older = false;
+        self.older_cursor = if exhausted { None } else { next_cursor };
+        self.bump_revision();
     }
 
     /// 模型修订号；视图据此判断是否需要重算投影。
@@ -336,6 +405,25 @@ impl SessionModel {
 
     fn bump_revision(&mut self) {
         self.revision = self.revision.wrapping_add(1);
+    }
+
+    /// 取消息可变引用并标记本修订号，供投影跳过未变化的旧消息。
+    fn message_mut(&mut self, index: usize) -> &mut TimelineMessage {
+        let version = self.revision;
+        let message = &mut self.messages[index];
+        message.version = version;
+        message
+    }
+
+    fn touch_message_id(&mut self, id: &MessageId) {
+        if let Some(index) = self.message_index(id) {
+            self.touch_message_index(index);
+        }
+    }
+
+    fn touch_message_index(&mut self, index: usize) {
+        let version = self.revision;
+        self.messages[index].version = version;
     }
 
     pub fn session_id(&self) -> Option<&SessionId> {
@@ -444,7 +532,7 @@ impl SessionModel {
                 }
                 self.mark_running();
                 let index = self.active_assistant(turn_id);
-                let message = &mut self.messages[index];
+                let message = self.message_mut(index);
                 message.streaming = true;
                 append_text_delta(message, text);
             }
@@ -461,7 +549,7 @@ impl SessionModel {
                 self.mark_running();
                 self.tool_started.insert(call_id.clone(), local_millis());
                 let index = self.active_assistant(turn_id);
-                let message = &mut self.messages[index];
+                let message = self.message_mut(index);
                 message.streaming = true;
                 let tool = tool_part_mut(message, call_id, name);
                 if !tool.status.is_terminal() {
@@ -480,7 +568,7 @@ impl SessionModel {
                 }
                 self.record_tool_elapsed(call_id);
                 let index = self.active_assistant(turn_id);
-                let message = &mut self.messages[index];
+                let message = self.message_mut(index);
                 let tool = tool_part_mut(message, call_id, "");
                 let input = tool.status.input().cloned().unwrap_or(Value::Null);
                 tool.status = if *is_error {
@@ -576,7 +664,7 @@ impl SessionModel {
                 }
                 self.mark_running();
                 let index = self.ensure_assistant(assistant_message_id);
-                let message = &mut self.messages[index];
+                let message = self.message_mut(index);
                 message.streaming = true;
                 message.step = Some(StepInfo {
                     agent: agent.clone(),
@@ -600,7 +688,7 @@ impl SessionModel {
                     return;
                 }
                 let index = self.ensure_assistant(assistant_message_id);
-                let message = &mut self.messages[index];
+                let message = self.message_mut(index);
                 message.tokens = Some(*tokens);
                 if let Some(step) = &mut message.step {
                     step.finished = Some(*finish);
@@ -626,13 +714,13 @@ impl SessionModel {
                     return;
                 }
                 let index = self.ensure_assistant(assistant_message_id);
-                let message = &mut self.messages[index];
+                let message = self.message_mut(index);
                 if let Some(step) = &mut message.step {
                     step.error = Some(error.clone());
                 }
                 stop_streaming(message);
                 self.tool_started.clear();
-                self.retry = None;
+                self.clear_retry();
                 self.status = SessionStatus::Idle;
                 self.execution = ExecutionState::Failed(error.clone());
             }
@@ -646,7 +734,7 @@ impl SessionModel {
                 }
                 self.mark_running();
                 let index = self.ensure_assistant(assistant_message_id);
-                let message = &mut self.messages[index];
+                let message = self.message_mut(index);
                 message.streaming = true;
                 let part = text_part_mut(message, *ordinal);
                 part.streaming = true;
@@ -663,7 +751,7 @@ impl SessionModel {
                 }
                 self.mark_running();
                 let index = self.ensure_assistant(assistant_message_id);
-                let message = &mut self.messages[index];
+                let message = self.message_mut(index);
                 message.streaming = true;
                 if let Some(title) = step_title {
                     message.step_title = Some(title.clone());
@@ -686,12 +774,12 @@ impl SessionModel {
                     return;
                 }
                 let index = self.ensure_assistant(assistant_message_id);
-                let message = &mut self.messages[index];
+                let message = self.message_mut(index);
                 if let Some(title) = step_title {
                     message.step_title = Some(title.clone());
                 }
                 let part = text_part_mut(message, *ordinal);
-                part.text = text.clone();
+                part.text = SharedText::from(text.as_str());
                 if step_title.is_some() {
                     part.step_title = step_title.clone();
                 }
@@ -707,7 +795,7 @@ impl SessionModel {
                 }
                 self.mark_running();
                 let index = self.ensure_assistant(assistant_message_id);
-                let message = &mut self.messages[index];
+                let message = self.message_mut(index);
                 message.streaming = true;
                 let part = reasoning_part_mut(message, *ordinal);
                 part.streaming = true;
@@ -723,7 +811,7 @@ impl SessionModel {
                 }
                 self.mark_running();
                 let index = self.ensure_assistant(assistant_message_id);
-                let message = &mut self.messages[index];
+                let message = self.message_mut(index);
                 message.streaming = true;
                 let part = reasoning_part_mut(message, *ordinal);
                 part.text.push_str(delta);
@@ -739,9 +827,9 @@ impl SessionModel {
                     return;
                 }
                 let index = self.ensure_assistant(assistant_message_id);
-                let message = &mut self.messages[index];
+                let message = self.message_mut(index);
                 let part = reasoning_part_mut(message, *ordinal);
-                part.text = text.clone();
+                part.text = SharedText::from(text.as_str());
                 part.streaming = false;
             }
             Event::ToolInputStarted {
@@ -755,7 +843,7 @@ impl SessionModel {
                 }
                 self.mark_running();
                 let index = self.ensure_assistant(assistant_message_id);
-                let message = &mut self.messages[index];
+                let message = self.message_mut(index);
                 message.streaming = true;
                 let tool = tool_part_mut(message, id, name);
                 tool.name = name.clone();
@@ -774,7 +862,7 @@ impl SessionModel {
                 }
                 self.mark_running();
                 let index = self.ensure_assistant(assistant_message_id);
-                let message = &mut self.messages[index];
+                let message = self.message_mut(index);
                 message.streaming = true;
                 let tool = tool_part_mut(message, id, "");
                 if tool.status.is_terminal() {
@@ -795,7 +883,7 @@ impl SessionModel {
                     return;
                 }
                 let index = self.ensure_assistant(assistant_message_id);
-                let message = &mut self.messages[index];
+                let message = self.message_mut(index);
                 let tool = tool_part_mut(message, id, "");
                 if !tool.status.is_terminal() {
                     tool.status = ToolStatus::Inputting(text.clone());
@@ -813,7 +901,7 @@ impl SessionModel {
                 }
                 self.tool_started.insert(id.clone(), local_millis());
                 let index = self.ensure_assistant(assistant_message_id);
-                let message = &mut self.messages[index];
+                let message = self.message_mut(index);
                 message.streaming = true;
                 let tool = tool_part_mut(message, id, "");
                 if !tool.status.is_terminal() {
@@ -833,7 +921,7 @@ impl SessionModel {
                 }
                 self.record_tool_elapsed(id);
                 let index = self.ensure_assistant(assistant_message_id);
-                let message = &mut self.messages[index];
+                let message = self.message_mut(index);
                 let tool = tool_part_mut(message, id, "");
                 let input = tool.status.input().cloned().unwrap_or(Value::Null);
                 tool.status = ToolStatus::Succeeded {
@@ -854,7 +942,7 @@ impl SessionModel {
                 }
                 self.record_tool_elapsed(id);
                 let index = self.ensure_assistant(assistant_message_id);
-                let message = &mut self.messages[index];
+                let message = self.message_mut(index);
                 let tool = tool_part_mut(message, id, "");
                 let input = tool.status.input().cloned().unwrap_or(Value::Null);
                 tool.status = ToolStatus::Failed {
@@ -873,7 +961,8 @@ impl SessionModel {
                 if !self.accept_session(session_id) {
                     return;
                 }
-                let _ = self.ensure_assistant(assistant_message_id);
+                let index = self.ensure_assistant(assistant_message_id);
+                self.touch_message_index(index);
                 self.execution = ExecutionState::Running;
                 self.status = SessionStatus::Retry {
                     attempt: *attempt,
@@ -1078,21 +1167,30 @@ impl SessionModel {
 
     fn mark_running(&mut self) {
         self.execution = ExecutionState::Running;
-        self.retry = None;
+        self.clear_retry();
         self.status = SessionStatus::Busy;
     }
 
     fn mark_finished(&mut self, state: ExecutionState) {
         self.execution = state;
-        self.retry = None;
+        self.clear_retry();
         self.status = SessionStatus::Idle;
         self.tool_started.clear();
         self.finish_streaming();
     }
 
+    fn clear_retry(&mut self) {
+        if let Some(retry) = self.retry.take() {
+            self.touch_message_id(&retry.message_id);
+        }
+    }
+
     fn finish_streaming(&mut self) {
+        let version = self.revision;
         for message in &mut self.messages {
-            stop_streaming(message);
+            if stop_streaming(message) {
+                message.version = version;
+            }
         }
     }
 
@@ -1120,6 +1218,7 @@ impl SessionModel {
             model: None,
             tokens: None,
             streaming: true,
+            version: self.revision,
         });
         self.messages.len() - 1
     }
@@ -1151,7 +1250,7 @@ impl SessionModel {
             Some(index) => index,
             None => self.promote_or_push(message),
         };
-        let entry = &mut self.messages[index];
+        let entry = self.message_mut(index);
         entry.role = message.role;
         if entry.created_at == 0 {
             entry.created_at = message.created_at;
@@ -1205,7 +1304,7 @@ impl SessionModel {
             if let Some(turn_id) = &self.active_turn {
                 let synthetic = synthetic_message_id(turn_id);
                 if let Some(index) = self.message_index(&synthetic) {
-                    let entry = &mut self.messages[index];
+                    let entry = self.message_mut(index);
                     entry.id = message.id.clone();
                     entry.created_at = message.created_at;
                     return index;
@@ -1223,6 +1322,7 @@ impl SessionModel {
             model: None,
             tokens: None,
             streaming: false,
+            version: self.revision,
         });
         self.messages.len() - 1
     }
@@ -1234,19 +1334,19 @@ impl SessionModel {
         for part in &message.parts {
             match part {
                 ContentPart::Text { text } => {
-                    let entry = text_part_mut(&mut self.messages[index], text_ordinal);
-                    entry.text = text.clone();
+                    let entry = text_part_mut(self.message_mut(index), text_ordinal);
+                    entry.text = SharedText::from(text.as_str());
                     entry.streaming = false;
                     text_ordinal += 1;
                 }
                 ContentPart::Reasoning { text } => {
-                    let entry = reasoning_part_mut(&mut self.messages[index], reasoning_ordinal);
-                    entry.text = text.clone();
+                    let entry = reasoning_part_mut(self.message_mut(index), reasoning_ordinal);
+                    entry.text = SharedText::from(text.as_str());
                     entry.streaming = false;
                     reasoning_ordinal += 1;
                 }
                 ContentPart::File { uri, mime, name } => {
-                    let message = &mut self.messages[index];
+                    let message = self.message_mut(index);
                     let exists = message
                         .parts
                         .iter()
@@ -1260,7 +1360,7 @@ impl SessionModel {
                     }
                 }
                 ContentPart::ToolCall(call) => {
-                    let tool = tool_part_mut(&mut self.messages[index], &call.id, &call.name);
+                    let tool = tool_part_mut(self.message_mut(index), &call.id, &call.name);
                     tool.name = call.name.clone();
                     if !tool.status.is_terminal() {
                         tool.status = ToolStatus::Running(call.arguments.clone());
@@ -1269,7 +1369,7 @@ impl SessionModel {
                 ContentPart::ToolResult(result) => {
                     if !self.update_tool_result(Some(index), result) {
                         let tool =
-                            tool_part_mut(&mut self.messages[index], &result.call_id, &result.name);
+                            tool_part_mut(self.message_mut(index), &result.call_id, &result.name);
                         tool.status = result_status(result, Value::Null);
                     }
                 }
@@ -1291,6 +1391,7 @@ impl SessionModel {
                 name: result.name.clone(),
                 status: result_status(result, Value::Null),
                 executed: false,
+                version: 0,
             }));
         }
 
@@ -1306,6 +1407,7 @@ impl SessionModel {
                 model: None,
                 tokens: None,
                 streaming: false,
+                version: self.revision,
             });
         }
     }
@@ -1320,7 +1422,8 @@ impl SessionModel {
         let Some((message_index, part_index)) = found else {
             return false;
         };
-        let MessagePart::Tool(tool) = &mut self.messages[message_index].parts[part_index] else {
+        let message = self.message_mut(message_index);
+        let MessagePart::Tool(tool) = &mut message.parts[part_index] else {
             return false;
         };
         if tool.name.is_empty() {
@@ -1328,6 +1431,7 @@ impl SessionModel {
         }
         let input = tool.status.input().cloned().unwrap_or(Value::Null);
         tool.status = result_status(result, input);
+        tool.version = tool.version.wrapping_add(1);
         true
     }
 
@@ -1391,15 +1495,23 @@ fn synthetic_message_id(turn_id: &TurnId) -> MessageId {
     MessageId::new(format!("turn:{}", turn_id.as_str()))
 }
 
-fn stop_streaming(message: &mut TimelineMessage) {
+fn stop_streaming(message: &mut TimelineMessage) -> bool {
+    let mut changed = message.streaming;
     message.streaming = false;
     for part in &mut message.parts {
         match part {
-            MessagePart::Text(text) => text.streaming = false,
-            MessagePart::Reasoning(reasoning) => reasoning.streaming = false,
+            MessagePart::Text(text) => {
+                changed |= text.streaming;
+                text.streaming = false;
+            }
+            MessagePart::Reasoning(reasoning) => {
+                changed |= reasoning.streaming;
+                reasoning.streaming = false;
+            }
             _ => {}
         }
     }
+    changed
 }
 
 fn append_text_delta(message: &mut TimelineMessage, delta: &str) {
@@ -1433,7 +1545,7 @@ fn text_part_mut(message: &mut TimelineMessage, ordinal: u32) -> &mut TextPart {
         None => {
             message.parts.push(MessagePart::Text(TextPart {
                 ordinal,
-                text: String::new(),
+                text: SharedText::default(),
                 step_title: None,
                 streaming: true,
             }));
@@ -1454,7 +1566,7 @@ fn reasoning_part_mut(message: &mut TimelineMessage, ordinal: u32) -> &mut Reaso
         None => {
             message.parts.push(MessagePart::Reasoning(ReasoningPart {
                 ordinal,
-                text: String::new(),
+                text: SharedText::default(),
                 streaming: true,
             }));
             message.parts.len() - 1
@@ -1479,14 +1591,80 @@ fn tool_part_mut<'a>(message: &'a mut TimelineMessage, id: &str, name: &str) -> 
                 name: name.to_owned(),
                 status: ToolStatus::Inputting(String::new()),
                 executed: false,
+                version: 0,
             }));
             message.parts.len() - 1
         }
     };
-    match &mut message.parts[index] {
+    let tool = match &mut message.parts[index] {
         MessagePart::Tool(tool) => tool,
         _ => unreachable!("tool part 索引必须指向工具片段"),
+    };
+    tool.version = tool.version.wrapping_add(1);
+    tool
+}
+
+/// 把旧窗口中未匹配调用的工具结果回填到更早页的调用片段。
+///
+/// 分页边界可能切在工具调用与结果之间；不合并会让调用与结果各显示一行。
+fn absorb_orphan_results(
+    earlier: &mut [TimelineMessage],
+    later: &mut Vec<TimelineMessage>,
+    revision: u64,
+) {
+    for message in later.iter_mut() {
+        if message.role != Role::Tool {
+            continue;
+        }
+        let before = message.parts.len();
+        message.parts.retain_mut(|part| {
+            let MessagePart::Tool(result) = part else {
+                return true;
+            };
+            let found = earlier.iter().enumerate().find_map(|(message_ix, message)| {
+                message
+                    .parts
+                    .iter()
+                    .position(|part| match part {
+                        MessagePart::Tool(call) => {
+                            call.id == result.id && !call.status.is_terminal()
+                        }
+                        _ => false,
+                    })
+                    .map(|part_ix| (message_ix, part_ix))
+            });
+            let Some((message_ix, part_ix)) = found else {
+                return true;
+            };
+            let call_message = &mut earlier[message_ix];
+            let MessagePart::Tool(call) = &mut call_message.parts[part_ix] else {
+                return true;
+            };
+            let input = call.status.input().cloned().unwrap_or(Value::Null);
+            match &result.status {
+                ToolStatus::Succeeded { output, .. } => {
+                    call.status = ToolStatus::Succeeded {
+                        input,
+                        output: output.clone(),
+                    };
+                }
+                ToolStatus::Failed { error, .. } => {
+                    call.status = ToolStatus::Failed {
+                        input,
+                        error: error.clone(),
+                    };
+                }
+                _ => return true,
+            }
+            call.version = call.version.wrapping_add(1);
+            call_message.version = revision;
+            false
+        });
+        if message.parts.len() != before {
+            message.version = revision;
+        }
     }
+    later.retain(|message| message.role != Role::Tool || !message.parts.is_empty());
 }
 
 fn result_status(result: &ToolResult, input: Value) -> ToolStatus {

@@ -343,7 +343,12 @@ pub enum BackendEvent {
     },
     SessionMessagesLoaded {
         session_id: SessionId,
+        cursor: Option<String>,
         response: SessionMessagesResponse,
+    },
+    SessionMessagesFailed {
+        session_id: SessionId,
+        cursor: Option<String>,
     },
     Memory {
         memory: MemorySettings,
@@ -779,14 +784,22 @@ async fn handle_command(
             }
         }
         BackendCommand::SessionMessages { session_id, query } => {
+            let cursor = query.cursor.clone();
             match client.session_messages(&session_id, &query).await {
                 Ok(response) => {
                     let _ = events.send(BackendEvent::SessionMessagesLoaded {
                         session_id,
+                        cursor,
                         response,
                     });
                 }
-                Err(error) => send_failure(events, error),
+                Err(error) => {
+                    let _ = events.send(BackendEvent::SessionMessagesFailed {
+                        session_id,
+                        cursor,
+                    });
+                    send_failure(events, error);
+                }
             }
         }
         BackendCommand::ResolvePermission {

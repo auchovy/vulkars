@@ -7,7 +7,11 @@
 //! [`SessionModel`] 映射为 [`SessionMessageInfo`] 窗口并交给 `timeline::answer`
 //! 生成回答页快照。渲染组件位于 [`crate::session::view::timeline`]。
 
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use serde_json::{Map, Value};
+use timeline::shared::Shared;
 use timeline::message::{
     AssistantContent, AssistantMessage, AssistantRetry, ErrorResponse as TimelineErrorResponse,
     IdleMessage, IdleOutcome, MessageBase, MessageTime, ModelRef, SessionError as TimelineError,
@@ -454,34 +458,77 @@ fn touch_held(gesture: Option<&FollowGesture>) -> bool {
 /// `messages` 供回答页页脚读取投影快照之外的事实（模型、代理、token 与完成时间）；
 /// `snapshot` 是 `timeline::answer` 生成的节点、分组与轮次。
 pub struct ProjectedTimeline {
-    pub messages: Vec<SessionMessageInfo>,
+    pub messages: Vec<Rc<SessionMessageInfo>>,
     pub snapshot: Snapshot,
 }
 
+/// 按消息修订号缓存的投影结果；流式 token 只重映射发生变化的那条消息。
+/// 工具片段按自身修订号另行缓存，未变化的工具输出不会重复克隆。
+#[derive(Default)]
+pub struct MessageCache {
+    entries: HashMap<String, (u64, Rc<SessionMessageInfo>)>,
+    tools: HashMap<String, HashMap<String, (u64, i64, Shared<TimelineToolPart>)>>,
+}
+
+impl MessageCache {
+    pub fn clear(&mut self) {
+        self.entries.clear();
+        self.tools.clear();
+    }
+}
+
 /// 把会话模型投影成回答页快照；上一版快照用于复用未变化的节点与条目。
-pub fn project_answer(model: &SessionModel, previous: Option<&Snapshot>) -> ProjectedTimeline {
-    let messages = map_model_messages(model);
-    let snapshot = timeline::answer::project_timeline(&messages, previous, None);
+pub fn project_answer(
+    model: &SessionModel,
+    previous: Option<&Snapshot>,
+    cache: &mut MessageCache,
+) -> ProjectedTimeline {
+    let messages = map_model_messages(model, cache);
+    let refs: Vec<&SessionMessageInfo> = messages.iter().map(Rc::as_ref).collect();
+    let snapshot = timeline::answer::project_timeline(&refs, previous, None);
     ProjectedTimeline { messages, snapshot }
 }
 
-fn map_model_messages(model: &SessionModel) -> Vec<SessionMessageInfo> {
+fn map_model_messages(
+    model: &SessionModel,
+    cache: &mut MessageCache,
+) -> Vec<Rc<SessionMessageInfo>> {
     let visible: Vec<&TimelineMessage> = model.visible_messages().collect();
     let mut messages = Vec::with_capacity(visible.len() + 1);
     for message in &visible {
-        messages.push(map_message(model, message));
+        let cached = cache
+            .entries
+            .get(message.id.as_str())
+            .filter(|(version, _)| *version == message.version)
+            .map(|(_, info)| info.clone());
+        let info = match cached {
+            Some(info) => info,
+            None => {
+                let info = Rc::new(map_message(model, message, cache));
+                cache.entries.insert(
+                    message.id.as_str().to_owned(),
+                    (message.version, info.clone()),
+                );
+                info
+            }
+        };
+        messages.push(info);
     }
     if let Some(idle) = terminal_idle(model, &visible) {
-        messages.push(SessionMessageInfo::Idle(idle));
+        messages.push(Rc::new(SessionMessageInfo::Idle(idle)));
     }
     messages
 }
 
-fn map_message(model: &SessionModel, message: &TimelineMessage) -> SessionMessageInfo {
+fn map_message(
+    model: &SessionModel,
+    message: &TimelineMessage,
+    cache: &mut MessageCache,
+) -> SessionMessageInfo {
     if message.is_user() {
         return SessionMessageInfo::User(map_user(message));
     }
-    SessionMessageInfo::Assistant(map_assistant(model, message))
+    SessionMessageInfo::Assistant(map_assistant(model, message, cache))
 }
 
 fn map_user(message: &TimelineMessage) -> UserMessage {
@@ -511,7 +558,11 @@ fn map_user(message: &TimelineMessage) -> UserMessage {
     }
 }
 
-fn map_assistant(model: &SessionModel, message: &TimelineMessage) -> AssistantMessage {
+fn map_assistant(
+    model: &SessionModel,
+    message: &TimelineMessage,
+    cache: &mut MessageCache,
+) -> AssistantMessage {
     let created = if message.created_at > 0 {
         message.created_at
     } else {
@@ -552,7 +603,30 @@ fn map_assistant(model: &SessionModel, message: &TimelineMessage) -> AssistantMe
                 });
             }
             MessagePart::Tool(tool) => {
-                content.push(AssistantContent::Tool(map_tool(tool, created)));
+                let cached = cache
+                    .tools
+                    .get(message.id.as_str())
+                    .and_then(|tools| tools.get(tool.id.as_str()))
+                    .filter(|(version, tool_created, _)| {
+                        *version == tool.version && *tool_created == created
+                    })
+                    .map(|(_, _, part)| part.clone());
+                let part = match cached {
+                    Some(part) => part,
+                    None => {
+                        let part = Shared::new(map_tool(tool, created));
+                        cache
+                            .tools
+                            .entry(message.id.as_str().to_owned())
+                            .or_default()
+                            .insert(
+                                tool.id.clone(),
+                                (tool.version, created, part.clone()),
+                            );
+                        part
+                    }
+                };
+                content.push(AssistantContent::Tool(part));
             }
             MessagePart::File(_) => {}
         }
@@ -666,6 +740,7 @@ fn map_tool(tool: &ToolPart, created: i64) -> TimelineToolPart {
             ran: None,
             completed,
         },
+        version: tool.version,
     }
 }
 

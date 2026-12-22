@@ -1,50 +1,28 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-//! 会话页屏幕骨架：滚动时间线、回到底部按钮与请求停靠区。
+//! 会话页屏幕骨架：虚拟化时间线、回到底部按钮与请求停靠区。
 
-use gpui::{
-    AnyElement, App, ClickEvent, Div, ScrollHandle, Stateful, Window, div, prelude::*, px,
-};
+use gpui::{AnyElement, App, ClickEvent, Div, Stateful, Window, div, prelude::*, px};
 
 use theme::Theme;
 use ui::icons::Icon;
 use ui::widgets::edge_fade;
 
 /// 会话页滚动视图数据。
-pub struct ScreenView<'a> {
-    pub scroll: &'a ScrollHandle,
+pub struct ScreenView {
     pub following: bool,
 }
 
-/// 渲染会话页骨架；时间线、选择层与停靠区由调用方作为元素传入。
+/// 渲染会话页骨架；虚拟列表自身负责滚动与视口测量。
 pub fn render(
     theme: &Theme,
-    view: &ScreenView<'_>,
-    timeline: impl IntoElement,
+    view: &ScreenView,
+    timeline: AnyElement,
     selection_layer: AnyElement,
     dock: Option<AnyElement>,
     on_follow: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
-    let scroller = div()
-        .id("session-timeline-scroll")
-        .flex_1()
-        .min_h(px(0.))
-        .w_full()
-        .overflow_y_scroll()
-        .track_scroll(view.scroll)
-        .child(
-            div().w_full().flex().justify_center().child(
-                div()
-                    .w_full()
-                    .max_w(theme.layout.session_max_width)
-                    .px(px(16.))
-                    .pt(px(16.))
-                    .pb(px(40.))
-                    .child(timeline),
-            ),
-        );
-
     let jump_button = jump_to_bottom_button(theme, on_follow);
     let fade = px(20.);
 
@@ -63,7 +41,7 @@ pub fn render(
                 .flex()
                 .flex_col()
                 .overflow_hidden()
-                .child(scroller)
+                .child(timeline)
                 .child(div().absolute().inset_0().child(selection_layer))
                 .child(
                     edge_fade(theme.colors.main_bg, true, fade)

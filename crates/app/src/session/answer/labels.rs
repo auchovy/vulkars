@@ -339,7 +339,7 @@ pub fn repeat_label(node: Option<&TimelineNode>) -> String {
             if *notice == Some(timeline::types::NoticeKind::Context) {
                 CONTEXT_CHANGE.to_string()
             } else {
-                text.clone()
+                text.to_string()
             }
         }
         _ => "正在调用工具".to_string(),

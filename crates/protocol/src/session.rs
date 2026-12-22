@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::id::{MessageId, SessionId};
 use crate::inbox::InboxDelivery;
-use crate::message::Message;
+use crate::message::{Message, MessageCursor};
 use crate::model::{ModelRef, TokenUsage};
 use crate::permission::PermissionRuleset;
 
@@ -44,11 +44,17 @@ pub struct SessionInfo {
     pub stats: Option<SessionStats>,
 }
 
-/// 会话当前状态与完整时间线。
+/// 会话当前状态与尾部消息窗口。
+///
+/// `messages` 按时间正序返回最近的窗口；更早的历史通过 `GET /api/session/{id}/message`
+/// 沿 `cursor.previous` 逐页向前加载，快照本身不再携带整条时间线。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SessionSnapshot {
     pub session: SessionInfo,
     pub messages: Vec<Message>,
+    /// 尾部窗口的相邻页游标；为空表示没有更多历史或来自旧版服务端。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<MessageCursor>,
 }
 
 /// 创建会话的请求体（对应 `POST /api/session`）。

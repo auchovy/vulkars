@@ -1261,10 +1261,13 @@ impl Runtime {
             .message_page(session_id, &query)?
             .unwrap_or_default();
         let has_older = page.data.len() as u32 == SNAPSHOT_MESSAGE_LIMIT;
-        let cursor = Some(MessageCursor {
-            previous: has_older.then_some(page.cursor.next).flatten(),
-            next: None,
-        });
+        let cursor = has_older
+            .then_some(page.cursor.next)
+            .flatten()
+            .map(|previous| MessageCursor {
+                previous: Some(previous),
+                next: None,
+            });
         let mut messages = page.data;
         messages.reverse();
         Ok(SessionSnapshot {
