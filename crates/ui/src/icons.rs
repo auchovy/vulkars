@@ -31,6 +31,7 @@ pub enum Icon {
     NewChevronDown,
     NewChevronUp,
     NewChevronRight,
+    NewChevronLeft,
     Folder,
     NewOutlineDots,
     NewWindowAnalytics,
@@ -156,6 +157,7 @@ impl Icon {
             Self::NewChevronDown => include_bytes!("icons/new-chevron-down.svg"),
             Self::NewChevronUp => include_bytes!("icons/new-chevron-up.svg"),
             Self::NewChevronRight => include_bytes!("icons/new-chevron-right.svg"),
+            Self::NewChevronLeft => include_bytes!("icons/new-chevron-left.svg"),
             Self::Folder => include_bytes!("icons/folder.svg"),
             Self::NewOutlineDots => include_bytes!("icons/new-outline-dots.svg"),
             Self::NewWindowAnalytics => include_bytes!("icons/new-window-analytics.svg"),
@@ -200,8 +202,12 @@ impl Icon {
             Self::AnswerContext => include_bytes!("icons/answer-context.svg"),
             Self::AnswerContextCode => include_bytes!("icons/answer-context-code.svg"),
             Self::AnswerContextDate => include_bytes!("icons/answer-context-date.svg"),
-            Self::AnswerContextEnvironment => include_bytes!("icons/answer-context-environment.svg"),
-            Self::AnswerContextInstructions => include_bytes!("icons/answer-context-instructions.svg"),
+            Self::AnswerContextEnvironment => {
+                include_bytes!("icons/answer-context-environment.svg")
+            }
+            Self::AnswerContextInstructions => {
+                include_bytes!("icons/answer-context-instructions.svg")
+            }
             Self::AnswerContextLanguage => include_bytes!("icons/answer-context-language.svg"),
             Self::AnswerContextMcp => include_bytes!("icons/answer-context-mcp.svg"),
             Self::AnswerContextMemoryRules => {

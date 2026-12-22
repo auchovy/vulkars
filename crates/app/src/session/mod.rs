@@ -24,6 +24,7 @@ pub mod requests;
 pub mod timeline;
 pub(crate) mod view;
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use ::timeline::types::Snapshot;
@@ -81,6 +82,8 @@ pub struct Screen {
     fold_overrides: HashMap<String, bool>,
     open_groups: HashMap<String, bool>,
     open_rows: HashSet<String>,
+    /// 回答页内部固定滚动框的句柄，按稳定键跨帧复用滚动位置。
+    answer_scrolls: RefCell<HashMap<String, ScrollHandle>>,
     pinned: bool,
     auto_approve: bool,
     outgoing: Vec<Outgoing>,
@@ -108,6 +111,7 @@ impl Screen {
             fold_overrides: HashMap::new(),
             open_groups: HashMap::new(),
             open_rows: HashSet::new(),
+            answer_scrolls: RefCell::new(HashMap::new()),
             pinned: false,
             auto_approve: false,
             outgoing: Vec::new(),
@@ -419,6 +423,7 @@ impl Screen {
         self.fold_overrides.clear();
         self.open_groups.clear();
         self.open_rows.clear();
+        self.answer_scrolls.get_mut().clear();
     }
 
     /// 处理回答页上抛的动作。
@@ -521,6 +526,7 @@ impl Render for Screen {
             open_rows: &self.open_rows,
             now_ms,
             viewport_height: window.viewport_size().height.as_f32(),
+            scrolls: &self.answer_scrolls,
         };
         let timeline_entity = cx.weak_entity();
         let timeline_content = answer_view

@@ -11,14 +11,16 @@ pub mod fold;
 pub mod labels;
 pub mod memory;
 pub mod payload;
+mod scroll;
 mod tree;
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Div, IntoElement, Rgba, SharedString, Svg, Window, div,
-    prelude::*, px,
+    AnyElement, App, ClickEvent, Div, IntoElement, Rgba, ScrollHandle, SharedString, Svg, Window,
+    div, prelude::*, px,
 };
 use theme::Theme;
 use timeline::types::{
@@ -55,6 +57,8 @@ pub struct AnswerView<'a> {
     pub now_ms: i64,
     /// 窗口视口高度（逻辑像素），用于限制展开分组的最大高度。
     pub viewport_height: f32,
+    /// 内部固定滚动框的滚动状态，按稳定键跨帧复用。
+    pub scrolls: &'a RefCell<HashMap<String, ScrollHandle>>,
 }
 
 /// 时间线条目的稳定键：节点带 `node:` 前缀，折叠块用自身键。
@@ -88,7 +92,7 @@ pub(crate) fn flow_icon(name: &str, color: Rgba) -> AnyElement {
         .into_any_element()
 }
 
-/// 18px 的 Orbital Capture 指示器槽位。
+/// 18px 的 Möbius 指示器槽位。
 pub(crate) fn spinner_slot(color: Rgba, state: SpinnerState, key: &str) -> AnyElement {
     div()
         .flex()
@@ -135,6 +139,7 @@ pub(crate) struct Ctx<'a> {
     pub open_rows: &'a HashSet<String>,
     pub now_ms: i64,
     pub viewport_height: f32,
+    scrolls: &'a RefCell<HashMap<String, ScrollHandle>>,
     handler: Rc<dyn Fn(AnswerAction, &mut Window, &mut App)>,
     fold_keys: HashMap<usize, String>,
     closing_reply: HashMap<usize, String>,
@@ -193,6 +198,7 @@ where
         open_rows: view.open_rows,
         now_ms: view.now_ms,
         viewport_height: view.viewport_height,
+        scrolls: view.scrolls,
         handler,
         fold_keys,
         closing_reply,
@@ -232,6 +238,15 @@ impl<'a> Ctx<'a> {
 
     pub(crate) fn fold_of_child(&self, key: &str) -> Option<&str> {
         self.fold_of_child.get(key).map(String::as_str)
+    }
+
+    /// 取得内部固定滚动框的持久滚动句柄。
+    pub(crate) fn scroll_handle(&self, key: &str) -> ScrollHandle {
+        self.scrolls
+            .borrow_mut()
+            .entry(key.to_string())
+            .or_default()
+            .clone()
     }
 
     pub(crate) fn click(

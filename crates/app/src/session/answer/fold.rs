@@ -15,6 +15,7 @@ use ui::icons::Icon;
 use ui::widgets::{SpinnerState, hairline};
 
 use super::labels::{self, FoldState};
+use super::scroll::capped_scroll;
 use super::tree::tree;
 use super::{Ctx, flow_icon, payload, spinner_slot};
 
@@ -32,12 +33,58 @@ pub(crate) struct Disclosure {
     pub children: Option<AnyElement>,
 }
 
+/// 步骤行左侧图标槽：常态显示活动图标，悬停时切换为展开状态的箭头。
+fn leading_slot(group: SharedString, icon: AnyElement, open: bool, color: Rgba) -> Div {
+    let chevron = if open {
+        Icon::NewChevronDown
+    } else {
+        Icon::NewChevronLeft
+    };
+    div()
+        .relative()
+        .flex()
+        .h(px(24.))
+        .w(px(18.))
+        .flex_shrink_0()
+        .items_center()
+        .justify_center()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .group_hover(group.clone(), |style| style.opacity(0.0))
+                .child(icon),
+        )
+        .child(
+            div()
+                .absolute()
+                .top(px(0.))
+                .left(px(0.))
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .opacity(0.0)
+                .group_hover(group, |style| style.opacity(1.0))
+                .child(chevron.view(18., color)),
+        )
+}
+
 /// 通用折叠行：点击标题切换展开，展开时渲染正文。
 pub(crate) fn disclosure_row(ctx: &Ctx, d: Disclosure) -> Div {
     let colors = ctx.theme.colors;
     let toggle = d.on_toggle.clone();
+    let group = SharedString::from("answer-disclosure-row");
+    let leading = leading_slot(
+        group.clone(),
+        d.leading,
+        d.expanded,
+        colors.answer_ink_secondary,
+    );
     let mut row = div()
         .id(SharedString::from(format!("disclosure:{}", d.id)))
+        .group(group)
         .flex()
         .min_w(px(0.))
         .items_center()
@@ -45,8 +92,10 @@ pub(crate) fn disclosure_row(ctx: &Ctx, d: Disclosure) -> Div {
         .text_size(px(14.))
         .line_height(px(24.))
         .text_color(colors.answer_ink_secondary)
+        .cursor_pointer()
+        .hover(|style| style.opacity(0.8))
         .on_click(move |ev, window, cx| toggle(ev, window, cx))
-        .child(d.leading)
+        .child(leading)
         .child(
             div()
                 .flex()
@@ -360,15 +409,16 @@ fn run_header(
         let chevron = if open {
             Icon::NewChevronDown
         } else {
-            Icon::NewChevronRight
+            Icon::NewChevronLeft
         };
-        row = row.child(
-            div()
-                .flex_shrink_0()
-                .child(chevron.view(16., colors.answer_ink_tertiary)),
-        );
-    }
-    if expandable {
+        row = row
+            .cursor_pointer()
+            .hover(|style| style.opacity(0.8))
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .child(chevron.view(16., colors.answer_ink_tertiary)),
+            );
         if let Some(toggle) = on_toggle {
             row = row.on_click(move |ev, window, cx| toggle(ev, window, cx));
         }
@@ -436,8 +486,10 @@ fn group_seat(
         labels::process_title(group)
     };
     let toggle = ctx.toggle_group(&group.key, !open);
+    let heading_group = SharedString::from("answer-group-heading");
     let heading = div()
         .id(SharedString::from(format!("group-heading:{}", group.key)))
+        .group(heading_group.clone())
         .flex()
         .w_full()
         .min_w(px(0.))
@@ -446,8 +498,15 @@ fn group_seat(
         .text_size(px(14.))
         .line_height(px(24.))
         .text_color(colors.answer_ink_tertiary)
+        .cursor_pointer()
+        .hover(|style| style.opacity(0.8))
         .on_click(move |ev, window, cx| toggle(ev, window, cx))
-        .child(flow_icon(icon_name, colors.answer_ink_tertiary))
+        .child(leading_slot(
+            heading_group,
+            flow_icon(icon_name, colors.answer_ink_tertiary),
+            open,
+            colors.answer_ink_tertiary,
+        ))
         .child(
             div()
                 .flex()
@@ -470,14 +529,14 @@ fn group_seat(
         } else {
             420.0
         };
-        section = section.child(
-            div()
-                .id(SharedString::from(format!("group-body:{}", group.key)))
-                .min_w(px(0.))
-                .max_h(px(cap))
-                .overflow_y_scroll()
-                .child(tree(items, 16.0, colors.answer_guide).pt(px(4.))),
-        );
+        section = section.child(capped_scroll(
+            ctx,
+            &format!("group-body:{}", group.key),
+            cap,
+            20.0,
+            colors.main_bg,
+            tree(items, 16.0, colors.answer_guide).pt(px(4.)),
+        ));
     }
     section
 }

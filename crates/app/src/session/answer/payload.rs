@@ -18,6 +18,7 @@ use ui::widgets::{SpinnerState, hairline};
 
 use super::fold::{self, Disclosure};
 use super::labels;
+use super::scroll::capped_scroll;
 use super::tree::tree;
 use super::{Ctx, flow_icon, memory, pre_text, spinner_slot};
 
@@ -302,25 +303,26 @@ fn reasoning_row(
     } else {
         flow_icon("answer-thinking", colors.answer_ink_secondary)
     };
-    let body = div()
-        .id(SharedString::from(format!("reasoning-body:{}", node.key)))
-        .min_w(px(0.))
-        .max_h(px(228.))
-        .overflow_y_scroll()
-        .child(
-            div()
-                .pl(px(30.))
-                .py(px(4.))
-                .min_w(px(0.))
-                .child(markdown::render_selectable(
-                    ctx.theme,
-                    text,
-                    MarkdownKind::Answer,
-                    ctx.selection,
-                    format!("{}:", node.key),
-                )),
-        )
-        .into_any_element();
+    let body = capped_scroll(
+        ctx,
+        &format!("reasoning-body:{}", node.key),
+        228.0,
+        16.0,
+        colors.main_bg,
+        div()
+            .w_full()
+            .pl(px(30.))
+            .py(px(4.))
+            .min_w(px(0.))
+            .child(markdown::render_selectable(
+                ctx.theme,
+                text,
+                MarkdownKind::Answer,
+                ctx.selection,
+                format!("{}:", node.key),
+            )),
+    )
+    .into_any_element();
     fold::disclosure_row(
         ctx,
         Disclosure {
@@ -510,26 +512,31 @@ fn io_card(ctx: &Ctx, key: &str, input: &str, output: &str, failed: bool) -> Any
                 .child(labels::COPY),
         );
     }
-    let output_section = div()
-        .id(SharedString::from(format!("io-output:{key}")))
-        .flex()
-        .flex_col()
-        .gap(px(4.))
-        .min_w(px(0.))
-        .max_h(px(150.))
-        .overflow_y_scroll()
-        .child(output_head)
-        .child(
-            pre_text(
-                output,
-                if failed {
-                    colors.danger
-                } else {
-                    colors.answer_ink_secondary
-                },
-            )
-            .flex_shrink_0(),
-        );
+    let output_section = capped_scroll(
+        ctx,
+        &format!("io-output:{key}"),
+        150.0,
+        16.0,
+        colors.answer_surface,
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .w_full()
+            .min_w(px(0.))
+            .child(output_head)
+            .child(
+                pre_text(
+                    output,
+                    if failed {
+                        colors.danger
+                    } else {
+                        colors.answer_ink_secondary
+                    },
+                )
+                .flex_shrink_0(),
+            ),
+    );
     div()
         .mt(px(4.))
         .pl(px(30.))
