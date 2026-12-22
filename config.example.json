@@ -3,7 +3,6 @@
   "port": 4096,
   "workspace_root": ".",
   "database": "~/.local/share/vulkars/sessions.db",
-  "max_steps": 16,
   "default_model": { "provider": "openai", "model": "gpt-4.1-mini" },
   "providers": {
     "openai": {

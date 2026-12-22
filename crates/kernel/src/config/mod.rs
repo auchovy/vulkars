@@ -29,8 +29,6 @@ pub struct KernelConfig {
     pub default_model: Option<ModelRef>,
     /// 系统提示词。
     pub system_prompt: String,
-    /// 单个回合允许的最大模型步数。
-    pub max_steps: usize,
     /// 工具工作区的宿主目录；挂载到虚拟路径 `/workspace`。
     /// 未配置时使用纯内存文件系统，不触碰宿主文件。
     pub workspace_root: Option<PathBuf>,
@@ -51,7 +49,6 @@ impl Default for KernelConfig {
             providers: Vec::new(),
             default_model: None,
             system_prompt: crate::prompt::default_prompt().to_owned(),
-            max_steps: 16,
             workspace_root: None,
             database_path: None,
             config_directory: None,

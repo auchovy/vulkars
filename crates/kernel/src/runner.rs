@@ -113,7 +113,7 @@ async fn run_turn(run: &mut Run) -> Result<Outcome, KernelError> {
         title::spawn(title, run.session.info.id.clone());
     }
     auto_compact(run, &session_id).await?;
-    for _ in 0..run.config.max_steps {
+    loop {
         if cancelled(run) {
             return Ok(Outcome::Interrupted(ExecutionInterruptReason::User));
         }
@@ -125,10 +125,6 @@ async fn run_turn(run: &mut Run) -> Result<Outcome, KernelError> {
             StepOutcome::Continue => {}
         }
     }
-    Err(KernelError::InvalidRequest(format!(
-        "turn exceeded maximum of {} steps",
-        run.config.max_steps
-    )))
 }
 
 /// 回合开始前按模型窗口检查上下文；超过阈值时先压缩再重新加载会话。

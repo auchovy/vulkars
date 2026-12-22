@@ -272,7 +272,7 @@ JSON 字段以便于 `protocol` 类型的 serde 序列化为准（响应字段�
 （filewatcher/fff）。
 
 Rust 侧：`kernel::KernelConfig`（`providers`、`default_model`、`system_prompt`、
-`max_steps`、`workspace_root`、`database_path`、`config_directory`、
+`workspace_root`、`database_path`、`config_directory`、
 `config_global_directory`）与 `ProviderConfig`（id、base_url、api_key）承接运行
 所需；`server::config::ServerConfig` 在其上补齐监听地址。启动配置的
 `providers` 作为最低优先级来源参与 provider 目录合并，并保留为运行时凭据回退
@@ -285,13 +285,13 @@ Rust 侧：`kernel::KernelConfig`（`providers`、`default_model`、`system_prom
   `~/.config/vulkars/config.json`（不存在时视为空配置，完全由环境变量提供）。
 - 配置文件字段：`host`（默认 `127.0.0.1`）、`port`（默认 `4096`）、
   `workspace_root`、`database`（SQLite 路径，缺省用内存存储）、
-  `system_prompt`、`max_steps`、`default_model: { provider, model }`、
+  `system_prompt`、`default_model: { provider, model }`、
   `providers: { <id>: { base_url, api_key?, api_key_file? } }`。示例见根目录
   `config.example.json`。
 - 解析前执行 `{env:VAR}` 与 `{file:path}` 替换（`file` 相对配置文件目录并支持
   `~`，替换值按 JSON 字符串转义），便于把密钥留给环境变量或独立文件。
 - 环境变量覆盖：`VULKARS_HOST`、`VULKARS_PORT`、`VULKARS_WORKSPACE_ROOT`、
-  `VULKARS_DATABASE`、`VULKARS_SYSTEM_PROMPT`、`VULKARS_MAX_STEPS`；
+  `VULKARS_DATABASE`、`VULKARS_SYSTEM_PROMPT`；
   `VULKARS_PROVIDER` 配合可选 `VULKARS_BASE_URL`/`VULKARS_API_KEY` 覆盖或新增
   provider（未设置 `VULKARS_PROVIDER` 时忽略这两个变量，避免与占位符冲突）；
   `VULKARS_MODEL` 设置默认模型名（provider 依次取 `VULKARS_PROVIDER`、

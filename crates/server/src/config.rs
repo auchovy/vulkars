@@ -76,8 +76,6 @@ struct FileConfig {
     #[serde(default)]
     system_prompt: Option<String>,
     #[serde(default)]
-    max_steps: Option<usize>,
-    #[serde(default)]
     default_model: Option<ModelRef>,
     #[serde(default)]
     providers: BTreeMap<String, ProviderEntry>,
@@ -143,7 +141,6 @@ fn build(file: FileConfig, base_dir: Option<&Path>) -> Result<ServerConfig, Conf
         workspace_root,
         database,
         system_prompt,
-        max_steps,
         default_model,
         providers: provider_entries,
     } = file;
@@ -171,9 +168,6 @@ fn build(file: FileConfig, base_dir: Option<&Path>) -> Result<ServerConfig, Conf
     let system_prompt = env_nonempty("VULKARS_SYSTEM_PROMPT")
         .or(system_prompt)
         .unwrap_or(defaults.system_prompt);
-    let max_steps = env_usize("VULKARS_MAX_STEPS")?
-        .or(max_steps)
-        .unwrap_or(defaults.max_steps);
 
     let mut providers = Vec::with_capacity(provider_entries.len());
     for (id, entry) in provider_entries {
@@ -197,7 +191,6 @@ fn build(file: FileConfig, base_dir: Option<&Path>) -> Result<ServerConfig, Conf
             providers,
             default_model,
             system_prompt,
-            max_steps,
             workspace_root,
             database_path,
             config_directory,
@@ -322,15 +315,6 @@ fn env_port() -> Result<Option<u16>, ConfigError> {
     raw.parse::<u16>()
         .map(Some)
         .map_err(|_| ConfigError::new(format!("invalid VULKARS_PORT: {raw}")))
-}
-
-fn env_usize(name: &str) -> Result<Option<usize>, ConfigError> {
-    let Some(raw) = env_nonempty(name) else {
-        return Ok(None);
-    };
-    raw.parse::<usize>()
-        .map(Some)
-        .map_err(|_| ConfigError::new(format!("invalid {name}: {raw}")))
 }
 
 fn env_path(name: &str) -> Result<Option<PathBuf>, ConfigError> {
