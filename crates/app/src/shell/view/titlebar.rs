@@ -7,8 +7,8 @@
 //! 侧栏开关、重新输出等动作通过回调交给调用方接线。
 
 use gpui::{
-    AnyElement, App, ClickEvent, Div, FontWeight, MouseButton, Pixels, Stateful, Window,
-    WindowControlArea, div, prelude::*, px,
+    AnyElement, App, ClickEvent, Div, FontWeight, MouseButton, MouseDownEvent, Pixels, Stateful,
+    Window, WindowControlArea, div, prelude::*, px,
 };
 
 use ui::icons::Icon;
@@ -95,7 +95,7 @@ fn left_segment(
         .when(macos, |el| el.justify_end().pl(px(88.)))
         .when(!macos, |el| el.justify_start().pl(px(6.)))
         .bg(theme.colors.sidebar_bg)
-        .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
+        .on_mouse_down(MouseButton::Left, titlebar_mouse_down)
         .child(
             widgets::sidebar_toggle(theme)
                 // 交互控件要挡住标题栏的 Drag 命中区，Windows 才会给客户区事件。
@@ -123,7 +123,7 @@ fn main_segment(
         .bg(theme.colors.titlebar_bg)
         .border_b_1()
         .border_color(theme.colors.hairline)
-        .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
+        .on_mouse_down(MouseButton::Left, titlebar_mouse_down)
         .child(
             div()
                 .flex()
@@ -211,7 +211,7 @@ fn side_segment(theme: &Theme) -> Div {
         .bg(theme.colors.main_bg)
         .border_l_1()
         .border_color(theme.colors.hairline)
-        .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
+        .on_mouse_down(MouseButton::Left, titlebar_mouse_down)
         .child(
             div()
                 .flex()
@@ -329,7 +329,7 @@ fn render_session_windows(
             .pl(px(6.))
             .pr(px(8.))
             .bg(theme.colors.sidebar_bg)
-            .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
+            .on_mouse_down(MouseButton::Left, titlebar_mouse_down)
             .child(sidebar_toggle_button(theme, on_toggle_sidebar))
             .when_some(menu, |el, menu| el.child(menu));
         (Some(head), None)
@@ -364,7 +364,7 @@ fn render_session_windows(
                 .items_center()
                 .when(!view.sidebar_open, |el| el.pl(px(6.)))
                 .bg(theme.colors.sidebar_bg)
-                .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
+                .on_mouse_down(MouseButton::Left, titlebar_mouse_down)
                 .when_some(main_leading, |el, leading| el.child(leading)),
         )
         .child(window_controls(
@@ -373,6 +373,22 @@ fn render_session_windows(
             theme.layout.titlebar_base_height,
         ))
         .into_any_element()
+}
+
+/// 标题栏拖拽区的左键处理：双击执行平台默认的标题栏双击动作，单击开始拖动窗口。
+///
+/// macOS 自绘标题栏走客户区事件，AppKit 不会替我们响应双击缩放；Windows 的
+/// 非客户区命中（`WindowControlArea::Drag`）已把双击交给 `DefWindowProc`，
+/// 这里不能再翻转一次最大化状态。
+fn titlebar_mouse_down(event: &MouseDownEvent, window: &mut Window, _: &mut App) {
+    if event.click_count == 2 {
+        #[cfg(target_os = "macos")]
+        window.titlebar_double_click();
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        window.zoom_window();
+        return;
+    }
+    window.start_window_move();
 }
 
 fn sidebar_toggle_button(
@@ -407,7 +423,7 @@ fn sidebar_head(
         .when(macos, |el| el.justify_end().pl(px(88.)))
         .when(!macos, |el| el.justify_start().pl(px(6.)))
         .bg(theme.colors.sidebar_bg)
-        .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
+        .on_mouse_down(MouseButton::Left, titlebar_mouse_down)
         .child(sidebar_toggle_button(theme, on_toggle_sidebar))
         .when_some(menu, |el, menu| el.child(menu))
         .child(
@@ -449,7 +465,7 @@ fn session_main_segment(
             .px(px(20.))
             .bg(theme.colors.main_bg)
             .when_some(leading, |el, leading| el.child(leading))
-            .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move());
+            .on_mouse_down(MouseButton::Left, titlebar_mouse_down);
     }
     div()
         .relative()
@@ -460,7 +476,7 @@ fn session_main_segment(
         .flex()
         .flex_col()
         .bg(theme.colors.main_bg)
-        .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
+        .on_mouse_down(MouseButton::Left, titlebar_mouse_down)
         .child(
             div()
                 .h(px(44.))
