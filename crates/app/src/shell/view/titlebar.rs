@@ -19,25 +19,20 @@ use ui::widgets;
 const WINDOW_CONTROLS_WIDTH: f32 = 138.;
 const WINDOW_CONTROL_WIDTH: f32 = 46.;
 const WINDOW_CONTROL_ICON: f32 = 10.;
-/// 工作区标题行的左右内边距。
-const SESSION_HEADER_PADDING: f32 = 20.;
+/// 工作区标题行的左右内边距；侧面板头部右侧开关与它对齐。
+pub(crate) const SESSION_HEADER_PADDING: f32 = 20.;
 /// macOS 红绿灯占位后侧栏开关的固定横坐标，侧栏开合时位置不变。
 const SIDEBAR_TOGGLE_INSET: f32 = 88.;
 /// 侧栏开关按钮边长与相邻控件间距，与 `widgets::sidebar_toggle` 一致。
 const SIDEBAR_TOGGLE_SIZE: f32 = 28.;
 const SIDEBAR_CONTROL_GAP: f32 = 8.;
 
-/// 主标题栏视图数据。
-pub struct TitlebarView {
-    pub sidebar_width: Pixels,
-    pub streaming: bool,
-    pub maximized: bool,
-}
-
 /// 会话页标题栏视图数据。
 pub struct SessionTitlebarView<'a> {
     /// 侧栏当前动画宽度，标题栏左段跟随它同步收缩与展开。
     pub sidebar_width: Pixels,
+    /// 右侧面板当前动画宽度，标题栏右侧占位段跟随它同步伸缩。
+    pub side_panel_width: Pixels,
     pub sidebar_open: bool,
     pub title: &'a str,
     pub workspace: Option<&'a str>,
@@ -47,198 +42,6 @@ pub struct SessionTitlebarView<'a> {
     pub empty: bool,
     /// 只有会话路由显示标题行与视图标签行；其他页面保留 40px 基础条。
     pub session: bool,
-}
-
-/// 渲染主标题栏；`menu` 在非 macOS 平台嵌入左侧段。
-pub fn render(
-    theme: &Theme,
-    view: &TitlebarView,
-    menu: Option<AnyElement>,
-    on_toggle_sidebar: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    on_restart: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> AnyElement {
-    let windows = cfg!(target_os = "windows");
-    div()
-        .relative()
-        .w_full()
-        .flex_shrink_0()
-        .h(theme.layout.titlebar_height)
-        .flex()
-        .flex_row()
-        .when(windows, |el| {
-            el.window_control_area(WindowControlArea::Drag)
-        })
-        .child(left_segment(
-            theme,
-            menu,
-            view.sidebar_width,
-            on_toggle_sidebar,
-        ))
-        .child(main_segment(theme, view.streaming, on_restart))
-        .child(side_segment(theme))
-        .when(windows, |el| {
-            el.child(window_controls(
-                theme,
-                view.maximized,
-                theme.layout.titlebar_height,
-            ))
-        })
-        .into_any_element()
-}
-
-/// 左侧段：红绿灯占位与侧栏开关；Windows 上左起依次是侧栏开关与菜单栏。
-fn left_segment(
-    theme: &Theme,
-    menu: Option<AnyElement>,
-    sidebar_width: Pixels,
-    on_toggle_sidebar: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Div {
-    let macos = cfg!(target_os = "macos");
-    div()
-        .w(sidebar_width)
-        .h_full()
-        .flex_shrink_0()
-        .flex()
-        .items_center()
-        .gap_2()
-        .pr(px(8.))
-        .when(macos, |el| el.justify_end().pl(px(88.)))
-        .when(!macos, |el| el.justify_start().pl(px(6.)))
-        .bg(theme.colors.sidebar_bg)
-        .on_mouse_down(MouseButton::Left, titlebar_mouse_down)
-        .child(
-            widgets::sidebar_toggle(theme)
-                // 交互控件要挡住标题栏的 Drag 命中区，Windows 才会给客户区事件。
-                .occlude()
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(on_toggle_sidebar),
-        )
-        .when_some(menu, |el, menu| el.child(menu))
-}
-
-/// 中间段属于回答页，承载标题、流式状态与重新输出。
-fn main_segment(
-    theme: &Theme,
-    streaming: bool,
-    on_restart: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Div {
-    div()
-        .flex_1()
-        .min_w(px(0.))
-        .h_full()
-        .flex()
-        .items_center()
-        .justify_between()
-        .px_5()
-        .bg(theme.colors.titlebar_bg)
-        .border_b_1()
-        .border_color(theme.colors.hairline)
-        .on_mouse_down(MouseButton::Left, titlebar_mouse_down)
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .text_size(px(14.))
-                .font_weight(FontWeight::MEDIUM)
-                .child("流式输出界面"),
-        )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_3()
-                .child(status_indicator(theme, streaming))
-                .child(restart_button(theme, streaming, on_restart)),
-        )
-}
-
-fn status_indicator(theme: &Theme, streaming: bool) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap_1p5()
-        .child(div().size(px(6.)).rounded_full().bg(if streaming {
-            theme.colors.accent
-        } else {
-            theme.colors.success
-        }))
-        .child(
-            div()
-                .text_size(px(12.))
-                .text_color(theme.colors.text_secondary)
-                .child(if streaming {
-                    "输出中…"
-                } else {
-                    "已完成"
-                }),
-        )
-}
-
-fn restart_button(
-    theme: &Theme,
-    streaming: bool,
-    on_restart: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
-    div()
-        .id("restart")
-        .flex()
-        .items_center()
-        .h(px(28.))
-        .px_3()
-        .rounded_md()
-        .border_1()
-        .border_color(theme.colors.hairline)
-        .bg(theme.colors.raised_bg)
-        .text_size(px(12.))
-        .text_color(theme.colors.text_base)
-        // 交互控件要挡住标题栏的 Drag 命中区，Windows 才会给客户区事件。
-        .occlude()
-        // 不让标题栏的拖窗处理吞掉按钮点击。
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .when(!streaming, move |el| {
-            el.cursor_pointer()
-                .hover(|style| style.bg(theme.colors.active_bg))
-                .on_click(on_restart)
-        })
-        .when(streaming, |el| el.opacity(0.4))
-        .child("重新输出")
-}
-
-/// 右侧段是侧面板的标签栏。
-fn side_segment(theme: &Theme) -> Div {
-    let windows = cfg!(target_os = "windows");
-    div()
-        .w(theme.layout.side_panel_width)
-        .h_full()
-        .flex_shrink_0()
-        .flex()
-        .items_center()
-        .justify_between()
-        .px_4()
-        // Windows 右上角留给系统窗口按钮，避免盖住标签和关闭符号。
-        .when(windows, |el| el.pr(px(WINDOW_CONTROLS_WIDTH)))
-        .bg(theme.colors.main_bg)
-        .border_l_1()
-        .border_color(theme.colors.hairline)
-        .on_mouse_down(MouseButton::Left, titlebar_mouse_down)
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_1()
-                .child(widgets::tab_chip(theme, "文件", true))
-                .child(widgets::tab_chip(theme, "预览", false))
-                .child(widgets::tab_chip(theme, "终端", false)),
-        )
-        .when(!windows, |el| {
-            el.child(
-                div()
-                    .text_size(px(14.))
-                    .text_color(theme.colors.text_muted)
-                    .child("✕"),
-            )
-        })
 }
 
 /// 会话页标题栏：左侧段高 48px（导航列的头），右侧段高 74px 并向下
@@ -341,6 +144,9 @@ pub fn render_session(
         })
         .when_some(sidebar_head, |el, head| el.child(head))
         .child(session_main_segment(theme, view, leading, on_review))
+        .when(view.side_panel_width > px(0.5), |el| {
+            el.child(side_panel_segment(theme, view.side_panel_width))
+        })
         .when(windows, |el| {
             el.child(window_controls(
                 theme,
@@ -362,6 +168,18 @@ fn sidebar_backdrop(theme: &Theme, sidebar_width: Pixels) -> Div {
         .when(sidebar_width > px(0.5), |el| {
             el.border_r_1().border_color(theme.colors.hairline)
         })
+        .on_mouse_down(MouseButton::Left, titlebar_mouse_down)
+}
+
+/// 标题栏右侧占位段：宽度与右侧面板的动画宽度一致，让工作区标题行在
+/// 面板左缘结束。非 Windows 面板从窗口顶部盖住这一段并自己画左边框，
+/// 占位段只保留底色，避免两条半透明边框叠加导致顶部颜色变深。
+fn side_panel_segment(theme: &Theme, width: Pixels) -> Div {
+    div()
+        .w(width)
+        .h(theme.layout.titlebar_base_height)
+        .flex_shrink_0()
+        .bg(theme.colors.main_bg)
         .on_mouse_down(MouseButton::Left, titlebar_mouse_down)
 }
 

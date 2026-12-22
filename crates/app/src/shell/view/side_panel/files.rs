@@ -9,7 +9,7 @@ use gpui::{App, Div, FontWeight, Stateful, Transformation, Window, div, prelude:
 use ui::icons::Icon;
 use theme::Theme;
 
-use super::{SidePanelAction, attach};
+use super::attach;
 
 /// 文件树行点击动作；只携带行下标，避免闭包捕获路径字符串。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,25 +46,8 @@ pub fn render_file_rows_static(theme: &Theme, rows: &[FileRowView<'_>]) -> Div {
     )
 }
 
-/// 文件树标题行：标题 + 刷新按钮；静态版本不挂点击回调。
+/// 文件树标题行：标题 + 刷新图标（静态展示，动作由调用方按需接线）。
 pub fn render_file_tree_header(theme: &Theme, title: &'static str) -> Div {
-    header_row(
-        theme,
-        title,
-        &None::<fn(SidePanelAction, &mut Window, &mut App)>,
-        true,
-    )
-}
-
-fn header_row<F>(
-    theme: &Theme,
-    title: &'static str,
-    on_action: &Option<F>,
-    show_refresh: bool,
-) -> Div
-where
-    F: Fn(SidePanelAction, &mut Window, &mut App) + Clone + 'static,
-{
     div()
         .h(theme.layout.section_height)
         .px_2()
@@ -75,29 +58,16 @@ where
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme.colors.text_secondary)
         .child(div().min_w(px(0.)).flex_1().child(title))
-        .when(show_refresh, |el| {
-            el.child(refresh_button(theme, on_action))
-        })
-}
-
-fn refresh_button<F>(theme: &Theme, on_action: &Option<F>) -> Stateful<Div>
-where
-    F: Fn(SidePanelAction, &mut Window, &mut App) + Clone + 'static,
-{
-    let interactive = on_action.is_some();
-    let button = div()
-        .id("file-tree-refresh")
-        .size(px(24.))
-        .flex_shrink_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(6.))
-        .when(interactive, |el| {
-            el.hover(|style| style.bg(theme.colors.overlay_hover))
-        })
-        .child(Icon::Refresh.view(14., theme.colors.icon_secondary));
-    attach(button, SidePanelAction::Refresh, on_action)
+        .child(
+            div()
+                .size(px(24.))
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(6.))
+                .child(Icon::Refresh.view(14., theme.colors.icon_secondary)),
+        )
 }
 
 /// 文件树空态（尚无内容或仍在列举）提示。
@@ -109,38 +79,6 @@ pub fn render_file_tree_empty(theme: &Theme, message: &str) -> Div {
         .line_height(px(18.))
         .text_color(theme.colors.text_muted)
         .child(message.to_owned())
-}
-
-pub(super) fn render_files<F>(
-    theme: &Theme,
-    rows: &[FileRowView<'_>],
-    on_action: &Option<F>,
-    show_refresh: bool,
-) -> Div
-where
-    F: Fn(SidePanelAction, &mut Window, &mut App) + Clone + 'static,
-{
-    let header = header_row(theme, "文件", on_action, show_refresh);
-    let content = if rows.is_empty() {
-        render_file_tree_empty(theme, "尚未加载工作区文件。")
-    } else {
-        let mapped = on_action.as_ref().map(|handler| {
-            let handler = handler.clone();
-            move |action: FileTreeAction, window: &mut Window, app: &mut App| {
-                handler(action.into(), window, app);
-            }
-        });
-        match mapped {
-            Some(handler) => render_file_rows(theme, rows, handler),
-            None => render_file_rows_static(theme, rows),
-        }
-    };
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(2.))
-        .child(header)
-        .child(content)
 }
 
 fn render_rows<F>(theme: &Theme, rows: &[FileRowView<'_>], on_action: &Option<F>) -> Div

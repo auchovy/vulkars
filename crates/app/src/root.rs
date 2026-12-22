@@ -12,7 +12,6 @@ use gpui::{
     TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowOptions, div, point, prelude::*,
     px, size,
 };
-use protocol::diff::FileDiffInfo;
 use protocol::event::Event;
 use protocol::id::{PermissionId, SessionId};
 use protocol::integration::{
@@ -55,8 +54,9 @@ use crate::session::{self, Outgoing};
 use crate::settings::{self, SettingsCommand};
 use crate::shell::layout::{LayoutState, ResizeTarget};
 use crate::shell::menu_bar::MenuBar;
-use crate::shell::side_panel::{CheckItem, CheckStatus, ContextSummary, SidePanel, SidePanelModel};
-use crate::shell::{sidebar, sidebar_motion::SidebarMotion, titlebar};
+use crate::shell::panel_motion::PanelMotion;
+use crate::shell::side_panel::SidePanel;
+use crate::shell::{sidebar, titlebar};
 use crate::terminal;
 
 enum Connection {
@@ -87,7 +87,9 @@ pub struct VulkarsApp {
     editor: Entity<editor::Screen>,
     layout: LayoutState,
     /// 侧栏宽度弹簧动画，标题栏左段与侧栏面板共享同一个宽度。
-    sidebar_motion: SidebarMotion,
+    sidebar_motion: PanelMotion,
+    /// 右侧面板宽度弹簧动画，标题栏右侧占位段与面板共享同一个宽度。
+    side_panel_motion: PanelMotion,
     terminal: Entity<terminal::Screen>,
     backend: Backend,
     connection: Connection,
@@ -124,7 +126,6 @@ impl VulkarsApp {
             }
         }
         let sidebar_width = px(layout.sidebar.width);
-        let side_panel_width = px(layout.side_panel_width);
         let navigation = cx.new(|_| Navigation::new());
         let sidebar_navigation = navigation.clone();
         let sidebar = cx.new(|cx| sidebar::Sidebar::new(sidebar_navigation, sidebar_width, cx));
@@ -156,12 +157,13 @@ impl VulkarsApp {
         let plugin = cx.new(|cx| plugin::Screen::new(cx, plugin_navigation));
         let terminal = cx.new(terminal::Screen::new);
         let editor = cx.new(editor::Screen::new);
-        let side_panel = cx.new(|_| SidePanel::new(side_panel_width));
-        let sidebar_motion = SidebarMotion::new(if layout.sidebar.opened {
+        let side_panel = cx.new(|_| SidePanel::new());
+        let sidebar_motion = PanelMotion::new(if layout.sidebar.opened {
             layout.sidebar.width
         } else {
             0.
         });
+        let side_panel_motion = PanelMotion::new(0.);
 
         let mut app = Self {
             menu_bar: cx.new(|_| MenuBar::new()),
@@ -184,6 +186,7 @@ impl VulkarsApp {
             editor,
             layout,
             sidebar_motion,
+            side_panel_motion,
             terminal,
             backend,
             connection: Connection::Connecting,
@@ -246,17 +249,17 @@ impl VulkarsApp {
             this.dispatch_outgoing(outgoing, cx);
         });
         let side_panel = cx.observe(&self.side_panel, |this, side_panel, cx| {
-            let (toggle, refresh) = side_panel.update(cx, |panel, _| {
+            let (toggle, close) = side_panel.update(cx, |panel, _| {
                 (
                     panel.take_toggle_requested(),
-                    panel.take_refresh_requested(),
+                    panel.take_close_requested(),
                 )
             });
             if toggle {
                 this.toggle_side_panel(cx);
             }
-            if refresh {
-                this.refresh_side_panel(cx);
+            if close {
+                this.close_side_panel(cx);
             }
         });
         let inbox = cx.observe(&self.inbox, |this, inbox, cx| {
@@ -357,9 +360,6 @@ impl VulkarsApp {
             screen.set_installed_skills(Vec::new(), cx);
             screen.set_catalog_plugins(Vec::new(), cx);
             screen.set_catalog_skills(Vec::new(), cx);
-        });
-        self.side_panel.update(cx, |panel, cx| {
-            panel.set_model(SidePanelModel::default(), cx)
         });
     }
 
@@ -673,11 +673,7 @@ impl VulkarsApp {
                     self.apply_session_context(&messages, cx);
                 }
             }
-            BackendEvent::SessionDiffLoaded { session_id, diffs } => {
-                if self.current_session.as_ref() == Some(&session_id) {
-                    self.apply_session_diffs(&diffs, cx);
-                }
-            }
+            BackendEvent::SessionDiffLoaded { .. } => {}
             BackendEvent::SessionMessagesLoaded {
                 session_id,
                 response,
@@ -832,21 +828,6 @@ impl VulkarsApp {
         });
     }
 
-    fn refresh_side_panel(&mut self, cx: &mut Context<Self>) {
-        let Some(session_id) = self.current_session.clone() else {
-            return;
-        };
-        self.backend.send(BackendCommand::SessionContext {
-            session_id: session_id.clone(),
-        });
-        self.backend.send(BackendCommand::SessionDiff {
-            session_id,
-            from: None,
-            to: None,
-        });
-        cx.notify();
-    }
-
     fn apply_appearance(&mut self, cx: &mut Context<Self>) {
         if let Some(open) = self.appearance.sidebar_open {
             self.layout.set_sidebar_opened(open);
@@ -939,31 +920,6 @@ impl VulkarsApp {
         }
         self.composer
             .update(cx, |composer, cx| composer.set_context_items(items, cx));
-        let notes = vec![format!("上下文包含 {} 条消息", messages.len())];
-        self.side_panel.update(cx, |panel, cx| {
-            let mut model = panel.model().clone();
-            model.context = Some(ContextSummary {
-                model: None,
-                usage: None,
-                notes,
-            });
-            panel.set_model(model, cx);
-        });
-    }
-
-    fn apply_session_diffs(&mut self, diffs: &[FileDiffInfo], cx: &mut Context<Self>) {
-        let checks: Vec<CheckItem> = diffs
-            .iter()
-            .map(|diff| CheckItem {
-                label: format!("{} (+{} -{})", diff.file, diff.additions, diff.deletions),
-                status: CheckStatus::Pending,
-            })
-            .collect();
-        self.side_panel.update(cx, |panel, cx| {
-            let mut model = panel.model().clone();
-            model.checks = checks;
-            panel.set_model(model, cx);
-        });
     }
 
     fn after_route_change(&mut self, route: &Route, cx: &mut Context<Self>) {
@@ -1610,7 +1566,17 @@ impl VulkarsApp {
 
     /// 切换右侧侧面板开合；标题栏 review 按钮、面板按钮与 `review.toggle` 命令共用。
     pub(crate) fn toggle_side_panel(&mut self, cx: &mut Context<Self>) {
-        self.layout.toggle_panel();
+        let opened = self.layout.toggle_panel();
+        if opened {
+            self.side_panel
+                .update(cx, |panel, cx| panel.ensure_new_tab(cx));
+        }
+        cx.notify();
+    }
+
+    /// 收起右侧侧面板；面板内关闭最后一个标签页时由面板实体请求。
+    pub(crate) fn close_side_panel(&mut self, cx: &mut Context<Self>) {
+        self.layout.set_panel_opened(false);
         cx.notify();
     }
 
@@ -1648,9 +1614,6 @@ impl VulkarsApp {
         let sidebar_width = px(self.layout.sidebar.width);
         self.sidebar
             .update(cx, |sidebar, cx| sidebar.set_width(sidebar_width, cx));
-        let side_panel_width = px(self.layout.side_panel_width);
-        self.side_panel
-            .update(cx, |panel, cx| panel.set_width(side_panel_width, cx));
     }
 
     pub(crate) fn new_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1877,16 +1840,13 @@ impl Render for VulkarsApp {
             text,
             accent: *accent,
         });
-        let view = ShellView {
-            terminal_height: px(self.layout.terminal.height),
-            banner,
-        };
         let terminal = self
             .layout
             .terminal
             .opened
             .then(|| self.terminal.clone().into_any_element());
         let sidebar_visible = self.layout.sidebar_visible_on(&route);
+        let side_panel_visible = self.layout.side_panel_visible_on(&route);
         let dragging = self.layout.resize_target();
         let weak = cx.weak_entity();
         let on_sidebar_resize = {
@@ -1923,6 +1883,7 @@ impl Render for VulkarsApp {
                 edge: ResizeEdge::End,
                 dragging: sidebar_dragging,
                 enabled: sidebar_visible && handles_enabled,
+                anchor_end: false,
             },
             on_sidebar_resize,
             self.sidebar.clone(),
@@ -1934,21 +1895,49 @@ impl Render for VulkarsApp {
             |el| el.border_r_1().border_color(theme.colors.hairline),
         )
         .into_any_element();
-        let side_panel = self.layout.side_panel_visible_on(&route).then(|| {
+        let side_panel_dragging = dragging == Some(ResizeTarget::SidePanel);
+        let side_panel_target = if side_panel_visible {
+            self.layout.side_panel_width
+        } else {
+            0.
+        };
+        let (side_panel_animated, side_panel_moving) = self.side_panel_motion.step(
+            side_panel_target,
+            side_panel_dragging || cx.reduce_motion(),
+            Instant::now(),
+        );
+        if side_panel_moving {
+            window.request_animation_frame();
+        }
+        let side_panel_animated = side_panel_animated.max(0.);
+        let side_panel = (side_panel_animated > 0.5).then(|| {
+            let content = div()
+                .w(px(self.layout.side_panel_width))
+                .h_full()
+                .flex_shrink_0()
+                .child(self.side_panel.clone());
             crate::shell::view::resize::panel(
                 &theme,
                 PanelResize {
                     id: "side-panel-resize",
-                    width: px(self.layout.side_panel_width),
+                    width: px(side_panel_animated),
                     edge: ResizeEdge::Start,
-                    dragging: dragging == Some(ResizeTarget::SidePanel),
-                    enabled: handles_enabled,
+                    dragging: side_panel_dragging,
+                    enabled: side_panel_visible && handles_enabled,
+                    anchor_end: true,
                 },
                 on_side_panel_resize,
-                self.side_panel.clone(),
+                content,
             )
+            .border_l_1()
+            .border_color(theme.colors.border_strong)
             .into_any_element()
         });
+        let view = ShellView {
+            terminal_height: px(self.layout.terminal.height),
+            banner,
+            side_panel_width: px(side_panel_animated),
+        };
         let empty = matches!(effective_route, Route::NewSession { .. });
         let session = matches!(effective_route, Route::Session { .. });
         let on_toggle_sidebar = cx.listener(|app, _: &ClickEvent, _, cx| app.toggle_sidebar(cx));
@@ -1965,6 +1954,7 @@ impl Render for VulkarsApp {
                 window.is_maximized(),
                 self.menu_bar.clone(),
                 px(sidebar_animated),
+                px(side_panel_animated),
                 sidebar_visible,
                 empty,
                 session,

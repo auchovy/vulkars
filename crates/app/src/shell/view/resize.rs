@@ -41,6 +41,8 @@ pub struct PanelResize {
     pub dragging: bool,
     /// 覆盖层打开时关闭手柄，避免延迟绘制的手柄盖在弹窗之上。
     pub enabled: bool,
+    /// 动画期间被裁切的固定宽度内容贴右缘（右侧面板），否则贴左缘（左侧栏）。
+    pub anchor_end: bool,
 }
 
 /// 渲染可拖动调整宽度的侧面板容器：固定宽度、贴边手柄与面板内容。
@@ -65,6 +67,7 @@ pub fn panel(
                 .w_full()
                 .h_full()
                 .overflow_hidden()
+                .when(resize.anchor_end, |el| el.justify_end())
                 .child(content),
         )
         .when(resize.enabled, |el| {

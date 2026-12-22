@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-//! 侧栏开合的弹簧动画状态。
+//! 左右侧面板开合的弹簧动画状态。
 //!
-//! 标题栏左段与侧栏面板共享同一个动画宽度，折叠时两者作为同一块面板收缩。
+//! 左侧栏把动画宽度同时交给标题栏左段与侧栏面板，让两者作为同一块面板
+//! 收缩与展开；右侧面板也用它驱动标题栏占位段与面板的宽度。
 
 use std::time::Instant;
 
@@ -13,14 +14,14 @@ use gpui::{SpringConfig, SpringState};
 const SPRING: SpringConfig = SpringConfig::new(320., 36., 1.);
 const EPSILON: f32 = 0.25;
 
-/// 侧栏宽度弹簧：调用方每帧推进一次，得到当前宽度与是否仍在动画中。
-pub struct SidebarMotion {
+/// 面板宽度弹簧：调用方每帧推进一次，得到当前宽度与是否仍在动画中。
+pub struct PanelMotion {
     state: SpringState,
     target: f32,
     updated_at: Instant,
 }
 
-impl SidebarMotion {
+impl PanelMotion {
     pub fn new(width: f32) -> Self {
         Self {
             state: SpringState {
