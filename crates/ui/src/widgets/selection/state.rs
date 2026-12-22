@@ -521,7 +521,7 @@ fn vertical_distance(bounds: &Bounds<Pixels>, y: Pixels) -> f32 {
 }
 
 /// 把文本字节区间换算成逐视觉行的选区矩形。
-fn range_rects(layout: &TextLayout, range: Range<usize>) -> Vec<Bounds<Pixels>> {
+pub(super) fn range_rects(layout: &TextLayout, range: Range<usize>) -> Vec<Bounds<Pixels>> {
     let bounds = layout.bounds();
     let line_height = layout.line_height();
     let mut rects = Vec::new();

@@ -9,14 +9,17 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    Div, Font, FontStyle, FontWeight, HighlightStyle, Hsla, Rgba, SharedString, StrikethroughStyle,
-    StyledText, div, prelude::*, px,
+    Div, Font, FontStyle, FontWeight, HighlightStyle, Hsla, Pixels, Rgba, SharedString,
+    StrikethroughStyle, div, prelude::*, px,
 };
 
 use super::MarkdownKind;
 use super::ast::Inline;
 use crate::widgets::{SelectableText, SelectionHandle};
 use theme::Theme;
+
+/// 行内代码背景的圆角半径。
+const INLINE_CODE_RADIUS: Pixels = px(4.);
 
 pub(super) struct Fonts {
     pub(super) sans: Font,
@@ -73,25 +76,25 @@ pub(super) fn render_rich_text<'a>(
     if layout.text.is_empty() {
         return wrapper;
     }
-    if let Some((selection, block_id)) = select {
-        let mut text = SelectableText::new(
+    let mut text = match select {
+        Some((selection, block_id)) => SelectableText::new(
             block_id,
             layout.text.clone(),
             selection.clone(),
             theme.colors.quote_highlight_bg,
-        )
-        .with_highlights(layout.highlights.iter().cloned());
-        if !layout.font_overrides.is_empty() {
-            text = text.with_font_family_overrides(layout.font_overrides.iter().cloned());
-        }
-        return wrapper.child(text);
+        ),
+        None => SelectableText::plain(layout.text.clone()),
     }
-    let mut styled = StyledText::new(layout.text.clone())
-        .with_highlights(layout.highlights.iter().cloned());
+    .with_highlights(layout.highlights.iter().cloned())
+    .with_rounded_backgrounds(
+        layout.code_ranges.iter().cloned(),
+        theme.colors.inline_code_bg,
+        INLINE_CODE_RADIUS,
+    );
     if !layout.font_overrides.is_empty() {
-        styled = styled.with_font_family_overrides(layout.font_overrides.iter().cloned());
+        text = text.with_font_family_overrides(layout.font_overrides.iter().cloned());
     }
-    wrapper.child(styled)
+    wrapper.child(text)
 }
 
 /// 行内布局缓存，挂在每段 Markdown 的解析缓存上，生命周期随解析结果一起释放。
@@ -150,12 +153,14 @@ pub(super) struct InlineLayout {
     text: SharedString,
     highlights: Vec<(Range<usize>, HighlightStyle)>,
     font_overrides: Vec<(Range<usize>, SharedString)>,
+    code_ranges: Vec<Range<usize>>,
 }
 
 struct LayoutBuilder {
     text: String,
     highlights: Vec<(Range<usize>, HighlightStyle)>,
     font_overrides: Vec<(Range<usize>, SharedString)>,
+    code_ranges: Vec<Range<usize>>,
     mono_family: SharedString,
     open: Option<(usize, InlineStyle)>,
 }
@@ -166,17 +171,18 @@ impl LayoutBuilder {
             text: String::new(),
             highlights: Vec::new(),
             font_overrides: Vec::new(),
+            code_ranges: Vec::new(),
             mono_family,
             open: None,
         }
     }
 
-    fn push(&mut self, theme: &Theme, text: &str, style: InlineStyle) {
+    fn push(&mut self, text: &str, style: InlineStyle) {
         if text.is_empty() {
             return;
         }
         if self.open.is_some_and(|(_, open)| open != style) {
-            self.flush(theme);
+            self.flush();
         }
         if self.open.is_none() {
             self.open = Some((self.text.len(), style));
@@ -184,7 +190,7 @@ impl LayoutBuilder {
         self.text.push_str(text);
     }
 
-    fn flush(&mut self, theme: &Theme) {
+    fn flush(&mut self) {
         let Some((start, style)) = self.open.take() else {
             return;
         };
@@ -197,7 +203,7 @@ impl LayoutBuilder {
             color: Some(color),
             font_weight: Some(style.weight),
             font_style: style.italic.then_some(FontStyle::Italic),
-            background_color: style.code.then(|| theme.colors.inline_code_bg.into()),
+            background_color: None,
             underline: None,
             strikethrough: style.strike.then_some(StrikethroughStyle {
                 thickness: px(1.),
@@ -207,6 +213,7 @@ impl LayoutBuilder {
         };
         self.highlights.push((start..end, highlight));
         if style.code {
+            self.code_ranges.push(start..end);
             self.font_overrides
                 .push((start..end, self.mono_family.clone()));
         }
@@ -228,11 +235,12 @@ fn build_layout<'a>(
         code: false,
     };
     collect_layout(theme, inlines, style, kind, &mut builder);
-    builder.flush(theme);
+    builder.flush();
     InlineLayout {
         text: SharedString::from(builder.text),
         highlights: builder.highlights,
         font_overrides: builder.font_overrides,
+        code_ranges: builder.code_ranges,
     }
 }
 
@@ -245,9 +253,8 @@ fn collect_layout<'a>(
 ) {
     for inline in inlines {
         match inline {
-            Inline::Text(text) => out.push(theme, text, style),
+            Inline::Text(text) => out.push(text, style),
             Inline::SoftBreak => out.push(
-                theme,
                 if kind == MarkdownKind::Input {
                     "\n"
                 } else {
@@ -255,9 +262,8 @@ fn collect_layout<'a>(
                 },
                 style,
             ),
-            Inline::HardBreak => out.push(theme, "\n", style),
+            Inline::HardBreak => out.push("\n", style),
             Inline::Code(text) => out.push(
-                theme,
                 text,
                 InlineStyle {
                     color: theme.colors.code_inline_ink,

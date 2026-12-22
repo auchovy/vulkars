@@ -4,20 +4,23 @@
 use std::ops::Range;
 
 use gpui::{
-    App, Bounds, CursorStyle, Element, ElementId, GlobalElementId, HighlightStyle, Hitbox,
+    App, Bounds, Corners, CursorStyle, Element, ElementId, GlobalElementId, HighlightStyle, Hitbox,
     HitboxBehavior, InspectorElementId, LayoutId, Pixels, Rgba, SharedString, StyledText, Window,
-    fill,
+    fill, px,
 };
 
-use super::state::SelectionHandle;
+use super::state::{SelectionHandle, range_rects};
 
-/// 可注册到选择系统的文本元素：绘制选区高亮、提供文本光标并上报布局。
+type TextBlock = (SharedString, SelectionHandle);
+
+/// 文本元素：绘制圆角背景与选区高亮；可注册到选择系统并提供文本光标。
 pub struct SelectableText {
-    block_id: SharedString,
     text: SharedString,
     styled: StyledText,
-    selection: SelectionHandle,
+    block: Option<TextBlock>,
     highlight: Rgba,
+    rounded_backgrounds: Vec<(Range<usize>, Rgba)>,
+    rounded_radius: Pixels,
 }
 
 impl SelectableText {
@@ -29,11 +32,25 @@ impl SelectableText {
     ) -> Self {
         let text = text.into();
         Self {
-            block_id: block_id.into(),
             styled: StyledText::new(text.clone()),
             text,
-            selection,
+            block: Some((block_id.into(), selection)),
             highlight,
+            rounded_backgrounds: Vec::new(),
+            rounded_radius: px(0.),
+        }
+    }
+
+    /// 构造不接入选择系统的纯展示文本元素。
+    pub fn plain(text: impl Into<SharedString>) -> Self {
+        let text = text.into();
+        Self {
+            styled: StyledText::new(text.clone()),
+            text,
+            block: None,
+            highlight: Rgba::default(),
+            rounded_backgrounds: Vec::new(),
+            rounded_radius: px(0.),
         }
     }
 
@@ -52,11 +69,25 @@ impl SelectableText {
         self.styled = self.styled.with_font_family_overrides(overrides);
         self
     }
+
+    pub fn with_rounded_backgrounds(
+        mut self,
+        ranges: impl IntoIterator<Item = Range<usize>>,
+        background: Rgba,
+        radius: Pixels,
+    ) -> Self {
+        self.rounded_backgrounds = ranges
+            .into_iter()
+            .map(|range| (range, background))
+            .collect();
+        self.rounded_radius = radius;
+        self
+    }
 }
 
 impl Element for SelectableText {
     type RequestLayoutState = ();
-    type PrepaintState = (Hitbox, usize);
+    type PrepaintState = Option<(Hitbox, usize)>;
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -87,14 +118,16 @@ impl Element for SelectableText {
     ) -> Self::PrepaintState {
         self.styled
             .prepaint(None, inspector_id, bounds, state, window, cx);
-        let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
-        let block_index = self.selection.register(
-            self.block_id.clone(),
-            self.text.clone(),
-            self.styled.layout().clone(),
-            bounds,
-        );
-        (hitbox, block_index)
+        self.block.as_ref().map(|(block_id, selection)| {
+            let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
+            let block_index = selection.register(
+                block_id.clone(),
+                self.text.clone(),
+                self.styled.layout().clone(),
+                bounds,
+            );
+            (hitbox, block_index)
+        })
     }
 
     fn paint(
@@ -107,20 +140,32 @@ impl Element for SelectableText {
         window: &mut Window,
         cx: &mut App,
     ) {
-        if state.0.is_hovered(window) {
-            window.set_cursor_style(CursorStyle::IBeam, &state.0);
+        if let Some((hitbox, _)) = state.as_mut()
+            && hitbox.is_hovered(window)
+        {
+            window.set_cursor_style(CursorStyle::IBeam, hitbox);
         }
         let layout = self.styled.layout().clone();
-        let rects = self
-            .selection
-            .highlight_rects(&self.block_id, state.1, &layout);
-        if rects.is_empty() {
-            // 无选区时走 StyledText 单遍绘制，避免背景/前景两遍遍历文本行。
+        let rects = match (state.as_ref(), self.block.as_ref()) {
+            (Some((_, block_index)), Some((block_id, selection))) => {
+                selection.highlight_rects(block_id, *block_index, &layout)
+            }
+            _ => Vec::new(),
+        };
+        if self.rounded_backgrounds.is_empty() && rects.is_empty() {
+            // 无选区且无圆角背景时走 StyledText 单遍绘制，避免两遍遍历文本行。
             self.styled
                 .paint(None, None, bounds, _state, &mut (), window, cx);
             return;
         }
         let _ = layout.paint_background(window, cx);
+        for (range, background) in &self.rounded_backgrounds {
+            for rect in range_rects(&layout, range.clone()) {
+                window.paint_quad(
+                    fill(rect, *background).corner_radii(Corners::all(self.rounded_radius)),
+                );
+            }
+        }
         for rect in rects {
             window.paint_quad(fill(rect, self.highlight));
         }
