@@ -13,6 +13,7 @@ use gpui::{
 use theme::{Theme, ui_rem};
 
 use super::state::{SegmentedDrag, SegmentedEvent};
+use crate::widgets::blur_on_press;
 
 /// 分段控件轨道高度、内边距、每项宽度与圆角。
 const SEGMENT_HEIGHT: f32 = 32.;
@@ -65,6 +66,7 @@ pub fn segmented(
         let Some(track_origin) = down_origin.get() else {
             return;
         };
+        blur_on_press(window, cx);
         cx.stop_propagation();
         let pointer_x = event.position.x.as_f32();
         let local_x = pointer_x - track_origin;

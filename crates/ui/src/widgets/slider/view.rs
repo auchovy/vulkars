@@ -12,6 +12,7 @@ use gpui::{
 use theme::Theme;
 
 use super::state::{SliderDrag, SliderEvent};
+use crate::widgets::blur_on_press;
 
 /// 滑块交互区高度、轨道左右留白、轨道高度与圆形手柄直径，对齐 Electron
 /// `variant-slider.tsx`。
@@ -61,6 +62,7 @@ pub fn slider(
         let Some((track_x, track_width)) = down_track.get() else {
             return;
         };
+        blur_on_press(window, cx);
         cx.stop_propagation();
         let ratio = slider_ratio_at(event.position.x.as_f32(), track_x, track_width);
         let index = slider_nearest(ratio, last);

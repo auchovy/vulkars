@@ -3,9 +3,10 @@
 
 //! 根壳层布局：标题栏、左侧栏、主区域、右侧面板、底部终端停靠与顶部连接横幅。
 
-use gpui::{Div, Pixels, div, prelude::*, px};
+use gpui::{Div, MouseButton, Pixels, div, prelude::*, px};
 
 use theme::{Theme, ui_rem};
+use ui::widgets;
 
 /// 壳层顶部提示条。
 pub struct ShellBanner<'a> {
@@ -149,6 +150,11 @@ pub fn render(
         .text_size(ui_rem(14.))
         .line_height(ui_rem(22.))
         .text_color(theme.colors.text_base)
+        // 点击非输入控件或空白区域时让文本输入框失焦；输入控件自身的
+        // `track_focus` 会先聚焦并 prevent_default，不会在这里被误清。
+        .on_mouse_down(MouseButton::Left, |_, window, cx| {
+            widgets::blur_on_press(window, cx);
+        })
         .child(titlebar)
         .child(row)
         .when_some(overlay, |el, overlay| {

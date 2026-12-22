@@ -10,7 +10,7 @@ use theme::{Theme, ui_rem};
 
 use crate::icons::Icon;
 
-use super::{list_row, popover};
+use super::{blur_on_press, list_row, popover};
 
 /// 下拉选择器：30px 触发器显示当前值，点击后在右下方弹出选项列表。
 ///
@@ -55,6 +55,7 @@ pub fn select(
             if event.button != MouseButton::Left {
                 return;
             }
+            blur_on_press(window, cx);
             cx.stop_propagation();
             on_toggle(event, window, cx);
         })

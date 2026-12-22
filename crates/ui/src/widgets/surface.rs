@@ -5,6 +5,8 @@ use gpui::{Div, ElementId, MouseButton, Stateful, div, prelude::*, px};
 
 use theme::Theme;
 
+use super::blur_on_press;
+
 /// 弹出菜单与 composer 浮层圆角：`--radius-lg` / `--radius-popover` (12px)。
 const OVERLAY_RADIUS: f32 = 12.;
 
@@ -47,7 +49,13 @@ fn overlay_surface(id: ElementId, panel: Div) -> Stateful<Div> {
     panel
         .id(id)
         .occlude()
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(MouseButton::Left, |_, window, cx| {
+            blur_on_press(window, cx);
+            cx.stop_propagation();
+        })
+        .on_mouse_down(MouseButton::Right, |_, window, cx| {
+            blur_on_press(window, cx);
+            cx.stop_propagation();
+        })
         .on_click(|_, _, cx| cx.stop_propagation())
 }

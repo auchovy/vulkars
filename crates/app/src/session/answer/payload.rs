@@ -165,7 +165,7 @@ fn reply_footer(ctx: &Ctx, node_key: &str, text: &SharedText) -> Div {
         let selection = selection.clone();
         let full_text = full_text.clone();
         let pending = pending.clone();
-        move |event: &MouseDownEvent, _window: &mut Window, cx: &mut App| {
+        move |event: &MouseDownEvent, window: &mut Window, cx: &mut App| {
             if event.button != MouseButton::Left {
                 return;
             }
@@ -173,6 +173,7 @@ fn reply_footer(ctx: &Ctx, node_key: &str, text: &SharedText) -> Div {
                 .selected_text()
                 .unwrap_or_else(|| full_text.to_string());
             *pending.borrow_mut() = Some(quoted);
+            ui::widgets::blur_on_press(window, cx);
             // 按钮位于选择层覆盖区内，阻止选择层在按下阶段清空选区。
             cx.stop_propagation();
         }

@@ -79,6 +79,8 @@ where
         if event.button != MouseButton::Left {
             return;
         }
+        // 先清掉旧焦点再切换；打开菜单时 toggle 会把焦点交给菜单。
+        widgets::blur_on_press(window, cx);
         // 拦住菜单面板的“点外关闭”和标题栏的拖窗监听，切换只需一次状态变更。
         cx.stop_propagation();
         toggle_handler(MenuBarAction::Toggle(id), window, cx);

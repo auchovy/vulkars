@@ -12,6 +12,7 @@ use gpui::{
 };
 
 use theme::Theme;
+use ui::widgets::blur_on_press;
 
 /// 水平拖动手柄贴在分隔缝的哪一侧。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,6 +127,7 @@ pub fn handle(
                 if event.click_count > 1 {
                     return;
                 }
+                blur_on_press(window, cx);
                 cx.stop_propagation();
                 let x = event.position.x.as_f32();
                 press(ResizeEvent::Start(x), window, cx);

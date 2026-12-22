@@ -324,7 +324,10 @@ fn sidebar_toggle_button(
     widgets::sidebar_toggle(theme)
         // 交互控件要挡住标题栏的 Drag 命中区，Windows 才会给客户区事件。
         .occlude()
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(MouseButton::Left, |_, window, cx| {
+            widgets::blur_on_press(window, cx);
+            cx.stop_propagation();
+        })
         .on_click(on_click)
 }
 
@@ -524,7 +527,10 @@ pub(crate) fn review_button(
         // 交互控件要挡住标题栏的 Drag 命中区，Windows 才会给客户区事件。
         .occlude()
         // 不让标题栏的拖窗处理吞掉按钮点击。
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(MouseButton::Left, |_, window, cx| {
+            widgets::blur_on_press(window, cx);
+            cx.stop_propagation();
+        })
         .on_click(on_review)
         .child(Icon::LayoutRight.view(14., theme.colors.icon_secondary))
 }
@@ -650,7 +656,10 @@ pub(crate) fn session_tab(
         // 交互控件要挡住标题栏的 Drag 命中区，Windows 才会给客户区事件。
         .occlude()
         // 不让标题栏的拖窗处理吞掉标签点击。
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(MouseButton::Left, |_, window, cx| {
+            widgets::blur_on_press(window, cx);
+            cx.stop_propagation();
+        })
         .on_click(on_click)
         .child(label)
         .when(active, |el| {
