@@ -4,12 +4,12 @@
 use std::ops::Range;
 
 use gpui::{
-    App, Bounds, Corners, CursorStyle, Element, ElementId, GlobalElementId, HighlightStyle, Hitbox,
-    HitboxBehavior, InspectorElementId, LayoutId, Pixels, Rgba, SharedString, StyledText, Window,
-    fill, px,
+    App, Bounds, Corners, CursorStyle, Edges, Element, ElementId, GlobalElementId, HighlightStyle,
+    Hitbox, HitboxBehavior, InspectorElementId, LayoutId, Pixels, Rgba, SharedString, StyledText,
+    Window, fill, px,
 };
 
-use super::state::{SelectionHandle, range_rects};
+use super::state::{RangeHeight, SelectionHandle, range_rects};
 
 type TextBlock = (SharedString, SelectionHandle);
 
@@ -21,7 +21,7 @@ pub struct SelectableText {
     highlight: Rgba,
     rounded_backgrounds: Vec<(Range<usize>, Rgba)>,
     rounded_radius: Pixels,
-    rounded_padding: Pixels,
+    rounded_padding: Edges<Pixels>,
 }
 
 impl SelectableText {
@@ -39,7 +39,7 @@ impl SelectableText {
             highlight,
             rounded_backgrounds: Vec::new(),
             rounded_radius: px(0.),
-            rounded_padding: px(0.),
+            rounded_padding: Edges::default(),
         }
     }
 
@@ -53,7 +53,7 @@ impl SelectableText {
             highlight: Rgba::default(),
             rounded_backgrounds: Vec::new(),
             rounded_radius: px(0.),
-            rounded_padding: px(0.),
+            rounded_padding: Edges::default(),
         }
     }
 
@@ -78,7 +78,7 @@ impl SelectableText {
         ranges: impl IntoIterator<Item = Range<usize>>,
         background: Rgba,
         radius: Pixels,
-        padding: Pixels,
+        padding: Edges<Pixels>,
     ) -> Self {
         self.rounded_backgrounds = ranges
             .into_iter()
@@ -165,8 +165,8 @@ impl Element for SelectableText {
         }
         let _ = layout.paint_background(window, cx);
         for (range, background) in &self.rounded_backgrounds {
-            for rect in range_rects(&layout, range.clone()) {
-                let rect = rect.dilate(self.rounded_padding);
+            for rect in range_rects(&layout, range.clone(), RangeHeight::Font) {
+                let rect = rect.extend(self.rounded_padding.clone());
                 let radius = self
                     .rounded_radius
                     .min(rect.size.width * 0.5)

@@ -348,7 +348,7 @@ impl SelectionHandle {
         let Some(range) = block_range(blocks, &selection, index) else {
             return Vec::new();
         };
-        range_rects(layout, range)
+        range_rects(layout, range, RangeHeight::Line)
     }
 
     pub(super) fn mouse_down(&self, event: &MouseDownEvent) -> Vec<SelectionEvent> {
@@ -520,8 +520,21 @@ fn vertical_distance(bounds: &Bounds<Pixels>, y: Pixels) -> f32 {
     }
 }
 
-/// 把文本字节区间换算成逐视觉行的选区矩形。
-pub(super) fn range_rects(layout: &TextLayout, range: Range<usize>) -> Vec<Bounds<Pixels>> {
+/// 文本区间矩形的纵向范围。
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum RangeHeight {
+    /// 覆盖整行行高，用于选区高亮。
+    Line,
+    /// 贴合字体自身的 ascent + descent，用于行内代码背景。
+    Font,
+}
+
+/// 把文本字节区间换算成逐视觉行的矩形。
+pub(super) fn range_rects(
+    layout: &TextLayout,
+    range: Range<usize>,
+    height: RangeHeight,
+) -> Vec<Bounds<Pixels>> {
     let bounds = layout.bounds();
     let line_height = layout.line_height();
     let mut rects = Vec::new();
@@ -536,6 +549,13 @@ pub(super) fn range_rects(layout: &TextLayout, range: Range<usize>) -> Vec<Bound
             let selected_end = range.end.clamp(line_start, line_end) - line_start;
             if selected_end > selected_start {
                 let unwrapped = &line.unwrapped_layout;
+                let (offset_y, rect_height) = match height {
+                    RangeHeight::Line => (px(0.), line_height),
+                    RangeHeight::Font => {
+                        let font_height = unwrapped.ascent + unwrapped.descent;
+                        ((line_height - font_height) * 0.5, font_height)
+                    }
+                };
                 let boundaries = line.wrap_boundaries();
                 let mut visual_start = 0usize;
                 for visual_ix in 0..=boundaries.len() {
@@ -554,10 +574,10 @@ pub(super) fn range_rects(layout: &TextLayout, range: Range<usize>) -> Vec<Bound
                         let x1 = unwrapped.x_for_index(to) - line_x;
                         let width = x1 - x0;
                         if width > px(0.) {
-                            let y = line_top + line_height * visual_ix as f32;
+                            let y = line_top + line_height * visual_ix as f32 + offset_y;
                             rects.push(Bounds::new(
                                 point(bounds.left() + x0, y),
-                                size(width, line_height),
+                                size(width, rect_height),
                             ));
                         }
                     }

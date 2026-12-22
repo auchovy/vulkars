@@ -9,7 +9,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    Div, Font, FontStyle, FontWeight, HighlightStyle, Hsla, Pixels, Rgba, SharedString,
+    Div, Edges, Font, FontStyle, FontWeight, HighlightStyle, Hsla, Pixels, Rgba, SharedString,
     StrikethroughStyle, div, prelude::*, px,
 };
 
@@ -18,10 +18,15 @@ use super::ast::Inline;
 use crate::widgets::{SelectableText, SelectionHandle};
 use theme::Theme;
 
-/// 行内代码背景的圆角半径；大于背景短边一半时按半边收敛为胶囊。
-const INLINE_CODE_RADIUS: Pixels = Pixels::MAX;
-/// 行内代码背景相对文字向外扩出的间距。
-const INLINE_CODE_PADDING: Pixels = px(1.);
+/// 行内代码背景的圆角半径，对应原版 `--radius-md`。
+const INLINE_CODE_RADIUS: Pixels = px(8.);
+/// 行内代码背景相对文字向外扩出的间距：原版 `padding: 0 4px` 外加两侧 1px 留白。
+const INLINE_CODE_PADDING: Edges<Pixels> = Edges {
+    left: px(5.),
+    right: px(5.),
+    top: px(0.),
+    bottom: px(0.),
+};
 
 pub(super) struct Fonts {
     pub(super) sans: Font,
