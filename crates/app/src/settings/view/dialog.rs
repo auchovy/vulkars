@@ -36,7 +36,10 @@ pub fn render(
 
     let panel = div()
         .id("settings-dialog")
-        .size_full()
+        .w_full()
+        .max_w(px(1040.))
+        .h_full()
+        .max_h(px(680.))
         .flex()
         .flex_row()
         .overflow_hidden()
