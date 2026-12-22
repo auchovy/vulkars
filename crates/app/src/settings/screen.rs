@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, Render,
-    Stateful, Subscription, Window, div, prelude::*,
+    Stateful, Subscription, Window, div, prelude::*, px,
 };
 use protocol::config::{ConfigEntry, ConfigPatch, ProviderPatch};
 use protocol::credential::{CredentialCreateInput, CredentialEntry};
@@ -464,7 +464,7 @@ impl Screen {
             None => page_view,
         };
 
-        crate::settings::view::search::render_content_scroll(theme, page_view).into_any_element()
+        crate::settings::view::search::render_content_scroll(page_view).into_any_element()
     }
 
     fn search_results(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -497,7 +497,7 @@ impl Screen {
             }
         }
 
-        crate::settings::view::search::render_results_scroll(theme, children).into_any_element()
+        crate::settings::view::search::render_results_scroll(children).into_any_element()
     }
 }
 

@@ -131,7 +131,7 @@ pub fn render_group_label(theme: &Theme, label: &str) -> Div {
 }
 
 /// 搜索结果滚动区域。
-pub fn render_results_scroll(theme: &Theme, children: Vec<AnyElement>) -> Stateful<Div> {
+pub fn render_results_scroll(children: Vec<AnyElement>) -> Stateful<Div> {
     div()
         .id("settings-search-results")
         .flex_1()
@@ -150,7 +150,7 @@ pub fn render_results_scroll(theme: &Theme, children: Vec<AnyElement>) -> Statef
 }
 
 /// 分页内容滚动区域。
-pub fn render_content_scroll(theme: &Theme, content: impl IntoElement) -> Stateful<Div> {
+pub fn render_content_scroll(content: impl IntoElement) -> Stateful<Div> {
     div()
         .id("settings-page-scroll")
         .flex_1()

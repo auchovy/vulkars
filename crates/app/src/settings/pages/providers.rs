@@ -404,7 +404,9 @@ fn provider_row(
     }
 
     if menu_open {
-        let mut menu = popover(theme).on_click(|_, _, cx| cx.stop_propagation());
+        let mut menu = popover(theme)
+            .id(("provider-menu", index))
+            .on_click(|_, _, cx| cx.stop_propagation());
         if can_store && !is_custom {
             let integration_for_add = integration_id.clone();
             menu = menu.child(list_row(
@@ -704,6 +706,7 @@ fn custom_row(
         let edit_id = provider.id.to_string();
         let delete_id = provider.id.to_string();
         let menu = popover(theme)
+            .id(("custom-row-menu-popover", index))
             .on_click(|_, _, cx| cx.stop_propagation())
             .child(list_row(
                 theme,
@@ -980,6 +983,7 @@ fn account_row(
         let rename_label = label.clone();
         let remove_id = id.clone();
         let menu = popover(theme)
+            .id(("provider-account-menu-popover", slot * 100 + account_index))
             .on_click(|_, _, cx| cx.stop_propagation())
             .child(list_row(
                 theme,
@@ -1178,6 +1182,7 @@ pub(crate) fn render_editor(
         CustomMode::Edit => "编辑自定义提供商",
     };
     let panel = surface(theme)
+        .id("provider-editor-panel")
         .w(px(920.))
         .max_h(px(640.))
         .flex()
@@ -1266,6 +1271,7 @@ pub(crate) fn render_editor(
         .child(editor_footer(screen, theme, editor, busy, cx));
 
     div()
+        .id("provider-editor-scrim")
         .absolute()
         .inset_0()
         .flex()
@@ -1650,7 +1656,7 @@ fn model_panel(
     let mut list_children: Vec<AnyElement> = Vec::new();
     if loading {
         let skeleton: Vec<AnyElement> = (0..SKELETON_ROWS)
-            .map(|index| {
+            .map(|_| {
                 div()
                     .h(px(28.))
                     .w_full()
@@ -1836,8 +1842,8 @@ fn model_panel(
                 .gap(px(4.))
                 .min_h(px(140.))
                 .max_h(px(280.))
-                .overflow_y_scroll()
                 .id("provider-model-list")
+                .overflow_y_scroll()
                 .children(list_children),
         )
         .when_some(state::models_error(&editor.draft), |el, error| {
@@ -1991,6 +1997,7 @@ pub(crate) fn render_delete_dialog(
         "删除提供商"
     };
     let panel = surface(theme)
+        .id("provider-delete-panel")
         .w(px(400.))
         .flex()
         .flex_col()
@@ -2030,6 +2037,7 @@ pub(crate) fn render_delete_dialog(
         );
 
     div()
+        .id("provider-delete-scrim")
         .absolute()
         .inset_0()
         .flex()
@@ -2053,6 +2061,7 @@ pub(crate) fn render_discard_dialog(
         return div().into_any_element();
     }
     let panel = surface(theme)
+        .id("provider-discard-panel")
         .w(px(380.))
         .flex()
         .flex_col()
@@ -2111,6 +2120,7 @@ pub(crate) fn render_discard_dialog(
         );
 
     div()
+        .id("provider-discard-scrim")
         .absolute()
         .inset_0()
         .flex()

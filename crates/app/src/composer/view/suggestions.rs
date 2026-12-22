@@ -55,7 +55,7 @@ pub fn render(
     serial: usize,
     scroll: &ScrollHandle,
     on_pick: impl Fn(&str, &ClickEvent, &mut Window, &mut App) + Clone + 'static,
-) -> Option<impl IntoElement> {
+) -> Option<AnyElement> {
     let mut panel = widgets::surface(theme)
         .id("composer-suggestions")
         .w_full()
@@ -100,11 +100,16 @@ pub fn render(
                 .children(rows),
         );
     }
-    Some(panel.with_animation(
-        ("composer-suggestions", serial),
-        Animation::new(Duration::from_millis(POPUP_DURATION_MS)).with_easing(ease_out_quint()),
-        |el, progress| el.opacity(progress),
-    ))
+    Some(
+        panel
+            .with_animation(
+                ("composer-suggestions", serial),
+                Animation::new(Duration::from_millis(POPUP_DURATION_MS))
+                    .with_easing(ease_out_quint()),
+                |el, progress| el.opacity(progress),
+            )
+            .into_any_element(),
+    )
 }
 
 fn entry_icon(theme: &Theme, kind: SuggestionEntryKind) -> Option<AnyElement> {

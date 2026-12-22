@@ -6,7 +6,7 @@
 //! 对应 Electron `packages/app/src/composer/suggestions/machine.ts`
 //! 与 `editor/interaction.ts` 里的斜杠命令、文件提及和历史搜索。
 
-use gpui::{App, ClickEvent, IntoElement, ScrollHandle, Window};
+use gpui::{AnyElement, App, ClickEvent, ScrollHandle, Window};
 
 use crate::composer::view::suggestions::{
     SuggestionEntry, SuggestionEntryKind, SuggestionsView,
@@ -327,7 +327,7 @@ pub fn render(
     serial: usize,
     scroll: &ScrollHandle,
     on_pick: impl Fn(&str, &ClickEvent, &mut Window, &mut App) + Clone + 'static,
-) -> Option<impl IntoElement> {
+) -> Option<AnyElement> {
     if !list.is_open() {
         return None;
     }

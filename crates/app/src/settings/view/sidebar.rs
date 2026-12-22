@@ -152,7 +152,7 @@ fn nav_item(
         .flex()
         .items_center()
         .gap(px(12.))
-        .rounded(px(theme.layout.radius_card))
+        .rounded(theme.layout.radius_card)
         .cursor_pointer()
         .when(active, |el| el.bg(theme.colors.active_bg))
         .when(!active, |el| {

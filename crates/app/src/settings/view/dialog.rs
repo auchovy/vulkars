@@ -49,7 +49,7 @@ pub fn render(
         .flex()
         .flex_row()
         .overflow_hidden()
-        .rounded(px(theme.layout.radius_dialog))
+        .rounded(theme.layout.radius_dialog)
         .border_1()
         .border_color(theme.colors.border_base)
         .bg(theme.colors.main_bg)
