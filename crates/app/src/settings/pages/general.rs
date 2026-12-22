@@ -16,8 +16,8 @@ use ui::widgets::{
 
 use crate::settings::Screen;
 use crate::settings::model::{
-    CollapseTiming, ColorScheme, FollowUpBehavior, ReduceMotion, Settings, TimelineWidth,
-    TranscriptView, WorkspaceDefaultDestination,
+    CollapseTiming, ColorScheme, FONT_SIZE_OPTIONS, FollowUpBehavior, ReduceMotion, Settings,
+    TimelineWidth, TranscriptView, WorkspaceDefaultDestination,
 };
 use crate::settings::screen::{FontTarget, GeneralDropdown};
 use crate::settings::view::{divider, group_title, setting_row};
@@ -72,7 +72,7 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
             theme,
             "settings-ui-font-size",
             GeneralDropdown::UiFontSize,
-            &[("12", 12.0), ("13", 13.0), ("14", 14.0), ("16", 16.0)],
+            FONT_SIZE_OPTIONS,
             appearance.ui_font_size,
             opened == Some(GeneralDropdown::UiFontSize),
             cx,
@@ -84,7 +84,7 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
             theme,
             "settings-font-size",
             GeneralDropdown::FontSize,
-            &[("12", 12.0), ("13", 13.0), ("14", 14.0), ("16", 16.0)],
+            FONT_SIZE_OPTIONS,
             appearance.font_size,
             opened == Some(GeneralDropdown::FontSize),
             cx,

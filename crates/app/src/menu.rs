@@ -11,6 +11,8 @@ use gpui::{Action, App, Context, KeyBinding, Menu, MenuItem, OsAction, Window};
 
 use platform::menu::{self, Entry, Platform, Role};
 
+use crate::settings::model::FontSizeStep;
+
 /// 菜单项被选中或按下快捷键时派发的动作；`id` 对应菜单条目的键。
 #[derive(Clone, PartialEq, Eq, Action)]
 #[action(namespace = menu, no_json)]
@@ -79,6 +81,19 @@ pub fn install(cx: &mut App) {
         },
         None,
     ));
+    // 放大键的 `+` 需要按 Shift 才敲得出来，平台层会把 Shift 修饰位清掉、
+    // 把键变成 `+`，所以得为这个键面再绑一份，否则 `ctrl-+` 匹配不上。
+    bindings.push(KeyBinding::new(
+        if host == Platform::Macos {
+            "cmd-+"
+        } else {
+            "ctrl-+"
+        },
+        MenuAction {
+            id: "view.zoomIn",
+        },
+        None,
+    ));
     cx.bind_keys(bindings);
 
     if host == Platform::Macos {
@@ -115,6 +130,9 @@ pub(crate) fn item_enabled(item: &menu::Item) -> bool {
             | "window.minimize"
             | "window.toggleMaximize"
             | "view.toggleFullscreen"
+            | "view.zoomIn"
+            | "view.zoomOut"
+            | "view.resetZoom"
     )
 }
 
@@ -187,6 +205,16 @@ fn perform(action: &MenuAction, cx: &mut App) {
         }
         "sidebar.toggle" => {
             with_active_root(cx, |app, _, cx| app.toggle_sidebar(cx));
+            cx.stop_propagation();
+            return;
+        }
+        "view.zoomIn" | "view.zoomOut" | "view.resetZoom" => {
+            let step = match action.id {
+                "view.zoomIn" => FontSizeStep::Larger,
+                "view.zoomOut" => FontSizeStep::Smaller,
+                _ => FontSizeStep::Reset,
+            };
+            with_active_root(cx, move |app, _, cx| app.step_font_size(step, cx));
             cx.stop_propagation();
             return;
         }

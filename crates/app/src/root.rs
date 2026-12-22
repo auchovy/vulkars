@@ -50,7 +50,7 @@ use crate::servers::connect::{ServerConnectEffect, ServerConnectError, ServerCon
 use crate::session::commands::CommandId;
 use crate::session::requests::AutoApproveEffect;
 use crate::session::{self, Outgoing};
-use crate::settings::model::{ColorScheme, ReduceMotion};
+use crate::settings::model::{ColorScheme, FontSizeStep, ReduceMotion};
 use crate::settings::{self, SettingsCommand};
 use crate::shell::layout::{LayoutState, MainView, ResizeTarget};
 use crate::shell::menu_bar::MenuBar;
@@ -996,6 +996,14 @@ impl VulkarsApp {
         self.backend.send(BackendCommand::ListInbox {
             session_id,
             attempt,
+        });
+    }
+
+    /// 按快捷键调整界面与正文字号；`Reset` 回到默认档位。
+    pub(crate) fn step_font_size(&mut self, step: FontSizeStep, cx: &mut Context<Self>) {
+        self.settings.update(cx, |screen, cx| {
+            screen.step_font_size(step);
+            cx.notify();
         });
     }
 

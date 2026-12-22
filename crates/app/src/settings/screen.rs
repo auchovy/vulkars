@@ -29,7 +29,7 @@ use ui::widgets::{
 use crate::navigation::{Navigation, Route, SettingsPage};
 use crate::settings::view::sidebar::Section as UiSection;
 
-use super::model::{MemorySettings, Settings};
+use super::model::{FontSizeStep, MemorySettings, Settings};
 use super::pages;
 use super::pages::providers::state::{AccountField, EditorField, ProvidersPage};
 use super::search::{
@@ -207,6 +207,15 @@ impl Screen {
     pub(crate) fn edit_settings(&mut self, apply: impl FnOnce(&mut Settings)) {
         apply(&mut self.settings);
         self.error = storage::save_settings(&self.settings).err();
+    }
+
+    /// 按档位调整界面字号与正文字号，两者各自在自己的档位上走。
+    pub(crate) fn step_font_size(&mut self, step: FontSizeStep) {
+        self.edit_settings(|settings| {
+            let appearance = &mut settings.appearance;
+            appearance.ui_font_size = step.apply(appearance.ui_font_size);
+            appearance.font_size = step.apply(appearance.font_size);
+        });
     }
 
     /// 输入时把按键写回指定字体设置并保存。

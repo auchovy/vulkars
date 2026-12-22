@@ -15,6 +15,48 @@ use serde_json::{Map, Value};
 /// 设置在持久化层使用的键名；与 Electron 侧保持一致，便于直接读取同一份数据。
 pub const SETTINGS_KEY: &str = "settings.v3";
 
+/// 字号档位，界面字号与正文字号共用；快捷键按这组档位逐级调整。
+pub const FONT_SIZE_OPTIONS: &[(&str, f64)] = &[
+    ("12", 12.0),
+    ("13", 13.0),
+    ("14", 14.0),
+    ("16", 16.0),
+    ("18", 18.0),
+    ("20", 20.0),
+    ("22", 22.0),
+];
+
+/// 默认字号档位。
+pub const DEFAULT_FONT_SIZE: f64 = 14.0;
+
+/// 快捷键对字号的调整方向：每次只走一档，`Reset` 回到默认档位。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontSizeStep {
+    Larger,
+    Smaller,
+    Reset,
+}
+
+impl FontSizeStep {
+    /// 按档位调整当前字号；已经到极限档位时保持不变。
+    pub fn apply(self, current: f64) -> f64 {
+        match self {
+            Self::Reset => DEFAULT_FONT_SIZE,
+            Self::Larger => FONT_SIZE_OPTIONS
+                .iter()
+                .map(|(_, size)| *size)
+                .find(|size| *size > current)
+                .unwrap_or(current),
+            Self::Smaller => FONT_SIZE_OPTIONS
+                .iter()
+                .rev()
+                .map(|(_, size)| *size)
+                .find(|size| *size < current)
+                .unwrap_or(current),
+        }
+    }
+}
+
 /// ScopedKey 各段之间的分隔符，对应 `runtime/server/scope.ts`。
 const SCOPED_SEPARATOR: &str = "\u{0}";
 
@@ -264,8 +306,8 @@ impl Default for GeneralSettings {
 impl Default for AppearanceSettings {
     fn default() -> Self {
         Self {
-            ui_font_size: 14.0,
-            font_size: 14.0,
+            ui_font_size: DEFAULT_FONT_SIZE,
+            font_size: DEFAULT_FONT_SIZE,
             mono: String::new(),
             sans: String::new(),
             terminal: String::new(),
