@@ -162,7 +162,6 @@ where
                         .rounded(theme.layout.menu_item_radius)
                         .text_size(px(13.))
                         .text_color(theme.colors.text_base)
-                        .cursor_pointer()
                         .hover(|style| style.bg(theme.colors.hover_bg))
                         .on_click(click(&on_action, ConnectAction::Select(index)))
                         .child((*method).to_owned()),
@@ -648,7 +647,6 @@ fn option_row(
         .gap(px(2.))
         .rounded(theme.layout.menu_item_radius)
         .when(selected, |el| el.bg(theme.colors.active_bg))
-        .cursor_pointer()
         .hover(|style| style.bg(theme.colors.hover_bg))
         .on_click(on_click)
         .child(

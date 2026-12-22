@@ -23,7 +23,6 @@ pub fn toggle(
         .flex()
         .items_center()
         .rounded_full()
-        .cursor_pointer()
         .bg(if checked {
             theme.colors.accent
         } else {

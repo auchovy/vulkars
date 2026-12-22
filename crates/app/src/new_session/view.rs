@@ -140,7 +140,6 @@ where
         .text_size(px(13.))
         .line_height(px(20.))
         .text_color(theme.colors.text_tertiary)
-        .cursor_pointer()
         .when(view.open, |el| el.bg(theme.colors.active_bg))
         .when(!view.open, |el| {
             el.hover(|style| {

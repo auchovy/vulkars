@@ -314,7 +314,7 @@ where
     let Some(handler) = on_action.as_ref().cloned() else {
         return element;
     };
-    element.cursor_pointer().on_click(move |_, window, cx| {
+    element.on_click(move |_, window, cx| {
         // 子元素（如关闭按钮）先处理点击，不让事件继续冒泡到外层标签。
         cx.stop_propagation();
         handler(action, window, cx);

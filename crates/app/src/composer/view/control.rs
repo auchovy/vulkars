@@ -4,7 +4,8 @@
 //! 输入区外壳与工具栏：整体布局、附件槽、模型选择器与提交按钮。
 
 use gpui::{
-    App, ClickEvent, Div, IntoElement, MouseDownEvent, Stateful, Window, div, prelude::*, px,
+    App, ClickEvent, CursorStyle, Div, IntoElement, MouseDownEvent, Stateful, Window, div,
+    prelude::*, px,
 };
 
 use ui::icons::Icon;
@@ -126,7 +127,6 @@ pub fn attach_button(
         .items_center()
         .justify_center()
         .text_color(theme.colors.brand_logo)
-        .cursor_pointer()
         .hover(|style| style.bg(theme.colors.hover_bg))
         .on_click(on_click)
         .child(Icon::NewPlus.view(16., theme.colors.brand_logo))
@@ -272,7 +272,6 @@ pub fn model_row(
         .rounded(theme.layout.menu_item_radius)
         .text_size(px(13.))
         .line_height(px(20.))
-        .cursor_pointer()
         .when(selected, |el| el.bg(theme.colors.raised_bg))
         .when(active && !selected, |el| {
             el.bg(theme.colors.menu_item_hover)
@@ -383,8 +382,9 @@ pub fn submit_button(
         .justify_center()
         .bg(theme.colors.brand_logo)
         .text_color(theme.colors.brand_on)
-        .when(enabled, |el| el.cursor_pointer())
-        .when(!enabled, |el| el.opacity(0.4))
+        .when(!enabled, |el| {
+            el.opacity(0.4).cursor(CursorStyle::OperationNotAllowed)
+        })
         .on_click(on_click)
         .child(icon.view(16., theme.colors.brand_on))
 }

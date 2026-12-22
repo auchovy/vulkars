@@ -117,7 +117,6 @@ pub fn render(
                         .items_center()
                         .justify_center()
                         .rounded(px(4.))
-                        .cursor_pointer()
                         .hover(|style| style.bg(colors.background))
                         .on_click(on_close)
                         .child(Icon::XmarkSmall.view(12., colors.line_number.into())),

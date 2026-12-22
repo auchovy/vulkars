@@ -516,7 +516,6 @@ pub(crate) fn review_button(
         .flex()
         .items_center()
         .justify_center()
-        .cursor_pointer()
         .hover(|style| style.bg(theme.colors.hover_bg))
         // 交互控件要挡住标题栏的 Drag 命中区，Windows 才会给客户区事件。
         .occlude()
@@ -644,7 +643,6 @@ pub(crate) fn session_tab(
         .when(!active, |el| {
             el.hover(move |style| style.text_color(colors.text_secondary))
         })
-        .cursor_pointer()
         // 交互控件要挡住标题栏的 Drag 命中区，Windows 才会给客户区事件。
         .occlude()
         // 不让标题栏的拖窗处理吞掉标签点击。

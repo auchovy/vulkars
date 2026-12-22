@@ -141,7 +141,6 @@ where
         .items_center()
         .gap(px(12.))
         .rounded(px(8.))
-        .cursor_pointer()
         .hover(|style| style.bg(theme.colors.overlay_hover))
         .on_click(click(on_action, ExploreAction::SelectEntry(index)))
         .child(tile(theme, entry))

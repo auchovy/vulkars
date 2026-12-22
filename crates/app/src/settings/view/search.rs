@@ -91,7 +91,6 @@ pub fn render_result_row(
         .border_1()
         .border_color(theme.colors.hairline)
         .bg(theme.colors.raised_bg)
-        .cursor_pointer()
         .hover(|style| style.bg(theme.colors.hover_bg))
         .on_click(on_click)
         .child(

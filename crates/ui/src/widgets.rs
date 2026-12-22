@@ -32,7 +32,6 @@ pub fn sidebar_toggle(theme: &Theme) -> Stateful<Div> {
         .items_center()
         .justify_center()
         .rounded(px(8.))
-        .cursor_pointer()
         .hover(|style| style.bg(theme.colors.hover_bg))
         .child(crate::icons::Icon::LayoutLeftFull.view(16., theme.colors.text_muted))
 }
@@ -51,7 +50,6 @@ pub fn tab_chip(theme: &Theme, label: &'static str, selected: bool) -> Div {
         })
         .when(!selected, |el| {
             el.text_color(theme.colors.text_secondary)
-                .cursor_pointer()
                 .hover(|style| style.bg(theme.colors.hover_bg))
         })
         .child(label)
@@ -288,7 +286,7 @@ pub fn checkbox(
     if disabled {
         row.opacity(0.5).cursor(CursorStyle::OperationNotAllowed)
     } else {
-        row.cursor_pointer().on_click(on_click)
+        row.on_click(on_click)
     }
 }
 
@@ -353,7 +351,7 @@ pub fn switch(
     if disabled {
         row.opacity(0.5).cursor(CursorStyle::OperationNotAllowed)
     } else {
-        row.cursor_pointer().on_click(on_click)
+        row.on_click(on_click)
     }
 }
 
@@ -650,8 +648,7 @@ pub fn list_row(
     let row = if selected {
         row.bg(theme.colors.raised_bg)
     } else {
-        row.cursor_pointer()
-            .hover(|style| style.bg(theme.colors.menu_item_hover))
+        row.hover(|style| style.bg(theme.colors.menu_item_hover))
     };
 
     if disabled {
@@ -984,7 +981,6 @@ pub fn suggestion_row(
         .text_size(px(13.))
         .line_height(px(20.))
         .text_color(theme.colors.text_base)
-        .cursor_pointer()
         .when(selected, |el| el.bg(theme.colors.raised_bg))
         .when(!selected, |el| {
             el.hover(|style| style.bg(theme.colors.menu_item_hover))

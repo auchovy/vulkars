@@ -43,7 +43,6 @@ pub(crate) fn disclosure_row(ctx: &Ctx, d: Disclosure) -> Div {
         .text_size(px(14.))
         .line_height(px(24.))
         .text_color(colors.answer_ink_secondary)
-        .cursor_pointer()
         .on_click(move |ev, window, cx| toggle(ev, window, cx))
         .child(d.leading)
         .child(
@@ -327,9 +326,7 @@ fn run_header(
     }
     if expandable {
         if let Some(toggle) = on_toggle {
-            row = row
-                .cursor_pointer()
-                .on_click(move |ev, window, cx| toggle(ev, window, cx));
+            row = row.on_click(move |ev, window, cx| toggle(ev, window, cx));
         }
     }
     div()
@@ -404,7 +401,6 @@ fn group_seat(
         .text_size(px(14.))
         .line_height(px(24.))
         .text_color(colors.answer_ink_tertiary)
-        .cursor_pointer()
         .on_click(move |ev, window, cx| toggle(ev, window, cx))
         .child(flow_icon(icon_name, colors.answer_ink_tertiary))
         .child(

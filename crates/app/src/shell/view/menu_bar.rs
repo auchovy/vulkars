@@ -116,7 +116,6 @@ where
                             .text_color(theme.colors.text_base)
                     })
                 })
-                .cursor_pointer()
                 // 挡住标题栏的 Drag 命中区，Windows 才会把点击交给客户区。
                 .occlude()
                 .capture_any_mouse_down(on_toggle)
@@ -224,8 +223,7 @@ fn item_row(
     if item.disabled {
         row
     } else {
-        row.cursor_pointer()
-            .hover(|style| style.bg(theme.colors.menu_item_hover))
+        row.hover(|style| style.bg(theme.colors.menu_item_hover))
             .on_click(on_click)
     }
 }

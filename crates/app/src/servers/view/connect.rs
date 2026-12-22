@@ -4,8 +4,8 @@
 //! 服务器连接表单：全屏连接页与添加/编辑服务器对话框共用字段、方法切换与按钮。
 
 use gpui::{
-    App, ClickEvent, Div, FocusHandle, FontWeight, KeyDownEvent, SharedString, Stateful, Window,
-    div, prelude::*, px,
+    App, ClickEvent, CursorStyle, Div, FocusHandle, FontWeight, KeyDownEvent, SharedString,
+    Stateful, Window, div, prelude::*, px,
 };
 
 use theme::Theme;
@@ -144,7 +144,9 @@ fn primary_button(
         .text_size(px(text_size))
         .font_weight(FontWeight::MEDIUM)
         .child(label.to_owned())
-        .when(!enabled, |el| el.opacity(0.4));
+        .when(!enabled, |el| {
+            el.opacity(0.4).cursor(CursorStyle::OperationNotAllowed)
+        });
 
     if enabled {
         button

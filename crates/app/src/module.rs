@@ -9,8 +9,8 @@
 //! 分组标题带计数与细分隔线、卡片 12px 圆角加 0.5px 内描边。
 
 use gpui::{
-    AnyElement, App, BoxShadow, ClickEvent, Div, ElementId, FocusHandle, FontWeight, KeyDownEvent,
-    Rgba, SharedString, Stateful, Window, div, prelude::*, px,
+    AnyElement, App, BoxShadow, ClickEvent, CursorStyle, Div, ElementId, FocusHandle, FontWeight,
+    KeyDownEvent, Rgba, SharedString, Stateful, Window, div, prelude::*, px,
 };
 
 use ui::icons::Icon;
@@ -223,7 +223,6 @@ pub fn group_header(
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .cursor_pointer()
                 .hover(|style| style.text_color(theme.colors.text_base))
                 .on_click(move |event, window, cx| on_toggle(event, window, cx))
                 .child(arrow.view(14., theme.colors.text_muted))
@@ -549,7 +548,6 @@ pub fn icon_action(
         .items_center()
         .justify_center()
         .rounded(px(8.))
-        .cursor_pointer()
         .hover(|style| style.bg(theme.colors.overlay_hover))
         .on_click(on_click)
         .child(icon.view(16., theme.colors.text_muted))
@@ -631,7 +629,7 @@ pub fn primary_button(
         .text_color(theme.colors.contrast_fg)
         .font_weight(FontWeight::MEDIUM);
     if disabled {
-        element.opacity(0.4).cursor_default()
+        element.opacity(0.4).cursor(CursorStyle::OperationNotAllowed)
     } else {
         element
             .cursor_pointer()
@@ -655,7 +653,7 @@ pub fn neutral_button(
         .text_color(theme.colors.neutral_fg)
         .shadow(vec![inset_hairline(theme.colors.border_muted)]);
     if disabled {
-        element.opacity(0.5).cursor_default()
+        element.opacity(0.5).cursor(CursorStyle::OperationNotAllowed)
     } else {
         element
             .cursor_pointer()
@@ -831,7 +829,6 @@ pub fn card_trigger(
 ) -> Stateful<Div> {
     div()
         .id(id)
-        .cursor_pointer()
         .hover(|style| style.bg(theme.colors.hover_bg))
         .on_click(on_click)
         .child(child)
@@ -1142,7 +1139,6 @@ pub fn option_row(
         .p(px(8.))
         .px(px(12.))
         .rounded(px(8.))
-        .cursor_pointer()
         .hover(|style| style.bg(theme.colors.hover_bg))
         .on_click(on_click);
     let row = if active {
@@ -1194,7 +1190,6 @@ pub fn option_card(
         .gap(px(2.))
         .p(px(12.))
         .rounded(px(8.))
-        .cursor_pointer()
         .hover(|style| style.bg(theme.colors.hover_bg))
         .on_click(on_click);
     let card = if active {

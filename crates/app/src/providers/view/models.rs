@@ -129,7 +129,6 @@ where
                 .min_w(px(0.))
                 .flex()
                 .flex_col()
-                .cursor_pointer()
                 .on_click(click(on_action, ModelAction::Select(index)))
                 .child(
                     div()
@@ -160,8 +159,7 @@ where
                     .text_size(px(11.))
                     .text_color(theme.colors.text_secondary)
                     .when(row.has_variants, |el| {
-                        el.cursor_pointer()
-                            .on_click(click(on_action, ModelAction::CycleVariant(index)))
+                        el.on_click(click(on_action, ModelAction::CycleVariant(index)))
                     })
                     .child(variant.to_owned()),
             )
@@ -180,7 +178,6 @@ where
                 } else {
                     theme.colors.text_muted
                 })
-                .cursor_pointer()
                 .on_click(click(on_action, ModelAction::ToggleFavorite(index)))
                 .child(if row.favorite { "已收藏" } else { "收藏" }),
         )

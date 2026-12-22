@@ -510,7 +510,7 @@ where
     F: Fn(SidebarAction, &mut Window, &mut App) + Clone + 'static,
 {
     let handler = on_action.clone();
-    element.cursor_pointer().on_click(move |_, window, cx| {
+    element.on_click(move |_, window, cx| {
         handler(action, window, cx);
     })
 }
