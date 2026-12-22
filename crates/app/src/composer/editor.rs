@@ -76,8 +76,26 @@ pub fn handle_key(draft: &mut Draft, event: &KeyDownEvent) -> EditorAction {
         "right" => draft.move_right(modifiers.shift),
         "home" => draft.move_home(modifiers.shift),
         "end" => draft.move_end(modifiers.shift),
-        "up" => return EditorAction::HistoryPrevious,
-        "down" => return EditorAction::HistoryNext,
+        "up" => {
+            if draft.move_up(modifiers.shift) {
+                return EditorAction::Edited;
+            }
+            return if modifiers.shift {
+                EditorAction::Unhandled
+            } else {
+                EditorAction::HistoryPrevious
+            };
+        }
+        "down" => {
+            if draft.move_down(modifiers.shift) {
+                return EditorAction::Edited;
+            }
+            return if modifiers.shift {
+                EditorAction::Unhandled
+            } else {
+                EditorAction::HistoryNext
+            };
+        }
         "tab" => return EditorAction::AcceptSuggestion,
         "escape" => return EditorAction::Dismiss,
         "space" => draft.insert(" "),

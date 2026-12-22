@@ -925,9 +925,19 @@ impl Screen {
     }
 
     fn history_previous(&mut self, cx: &mut Context<Self>) {
+        if self.history.is_navigating() {
+            // 浏览历史时只有回到文本首端，上键才继续翻更早的一条。
+            if self.draft.cursor() != 0 {
+                return;
+            }
+        } else if !self.draft.is_empty() {
+            // 非空草稿保留给光标编辑，空输入时才用上键进入历史。
+            return;
+        }
         let current = self.draft.text().to_string();
         if let Some(entry) = self.history.previous(&current) {
             self.draft.set_text(entry);
+            self.draft.set_cursor(0);
             self.marked_range = None;
             self.close_suggestions(false);
             cx.notify();
@@ -935,6 +945,9 @@ impl Screen {
     }
 
     fn history_next(&mut self, cx: &mut Context<Self>) {
+        if self.draft.cursor() != self.draft.char_count() {
+            return;
+        }
         if let Some(entry) = self.history.next() {
             self.draft.set_text(entry);
             self.marked_range = None;

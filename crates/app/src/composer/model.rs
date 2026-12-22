@@ -216,6 +216,65 @@ impl Draft {
         self.move_to(target, extend);
     }
 
+    /// 上移一行；已在首行（且没有可折叠的选区）时返回 `false`。
+    pub fn move_up(&mut self, extend: bool) -> bool {
+        self.move_vertical(-1, extend)
+    }
+
+    /// 下移一行；已在末行（且没有可折叠的选区）时返回 `false`。
+    pub fn move_down(&mut self, extend: bool) -> bool {
+        self.move_vertical(1, extend)
+    }
+
+    fn move_vertical(&mut self, direction: isize, extend: bool) -> bool {
+        if !extend {
+            if let Some(range) = self.selection_range() {
+                let edge = if direction < 0 {
+                    range.start
+                } else {
+                    range.end
+                };
+                self.cursor = edge;
+                self.anchor = edge;
+                return true;
+            }
+        }
+        let Some(target) = self.vertical_target(direction) else {
+            return false;
+        };
+        self.move_to(target, extend);
+        true
+    }
+
+    /// 同列上下移动的目标字符位置；按逻辑行计算，越界时返回 `None`。
+    fn vertical_target(&self, direction: isize) -> Option<usize> {
+        let chars: Vec<char> = self.text.chars().collect();
+        let start = self.line_start();
+        let end = self.line_end();
+        let column = self.cursor.saturating_sub(start);
+        if direction < 0 {
+            if start == 0 {
+                return None;
+            }
+            let previous_end = start - 1;
+            let previous_start = chars[..previous_end]
+                .iter()
+                .rposition(|ch| *ch == '\n')
+                .map_or(0, |index| index + 1);
+            Some(previous_start + column.min(previous_end - previous_start))
+        } else {
+            if end >= chars.len() {
+                return None;
+            }
+            let next_start = end + 1;
+            let next_end = chars[next_start..]
+                .iter()
+                .position(|ch| *ch == '\n')
+                .map_or(chars.len(), |offset| next_start + offset);
+            Some(next_start + column.min(next_end - next_start))
+        }
+    }
+
     fn move_to(&mut self, target: usize, extend: bool) {
         let target = target.min(self.char_count());
         self.cursor = target;
@@ -276,6 +335,11 @@ impl History {
 
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+
+    /// 当前是否正在浏览历史条目。
+    pub fn is_navigating(&self) -> bool {
+        self.cursor.is_some()
     }
 
     /// 记录一条已提交草稿；仅含空白时忽略，与最新一条重复时忽略，最多保留 100 条。
