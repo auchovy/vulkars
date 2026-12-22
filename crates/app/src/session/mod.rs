@@ -520,6 +520,7 @@ impl Render for Screen {
             open_groups: &self.open_groups,
             open_rows: &self.open_rows,
             now_ms,
+            viewport_height: window.viewport_size().height.as_f32(),
         };
         let timeline_entity = cx.weak_entity();
         let timeline_content = answer_view

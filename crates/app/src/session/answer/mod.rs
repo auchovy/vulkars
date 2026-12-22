@@ -11,6 +11,7 @@ pub mod fold;
 pub mod labels;
 pub mod memory;
 pub mod payload;
+mod tree;
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -19,12 +20,12 @@ use gpui::{
     AnyElement, App, ClickEvent, Div, IntoElement, Rgba, SharedString, Svg, Window, div,
     prelude::*, px,
 };
+use theme::Theme;
 use timeline::types::{
     NodePayload, Snapshot, TimelineChild, TimelineEntry, TimelineNode, TurnStatus,
 };
-use theme::Theme;
 use ui::icons::Icon;
-use ui::widgets::{self, SelectionHandle};
+use ui::widgets::{self, SelectionHandle, SpinnerState};
 
 /// 回答页抛给会话屏幕的动作。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,6 +53,8 @@ pub struct AnswerView<'a> {
     pub open_rows: &'a HashSet<String>,
     /// 当前时间（Unix 毫秒），用于计算运行中轮次的耗时。
     pub now_ms: i64,
+    /// 窗口视口高度（逻辑像素），用于限制展开分组的最大高度。
+    pub viewport_height: f32,
 }
 
 /// 时间线条目的稳定键：节点带 `node:` 前缀，折叠块用自身键。
@@ -85,8 +88,8 @@ pub(crate) fn flow_icon(name: &str, color: Rgba) -> AnyElement {
         .into_any_element()
 }
 
-/// 18px 的旋转加载指示器槽位。
-pub(crate) fn spinner_slot(theme: &Theme) -> AnyElement {
+/// 18px 的 Orbital Capture 指示器槽位。
+pub(crate) fn spinner_slot(color: Rgba, state: SpinnerState, key: &str) -> AnyElement {
     div()
         .flex()
         .size(px(18.))
@@ -94,7 +97,11 @@ pub(crate) fn spinner_slot(theme: &Theme) -> AnyElement {
         .items_center()
         .justify_center()
         .overflow_hidden()
-        .child(widgets::spinner(theme))
+        .child(widgets::spinner(
+            color,
+            state,
+            SharedString::from(format!("spinner:{key}")),
+        ))
         .into_any_element()
 }
 
@@ -127,6 +134,7 @@ pub(crate) struct Ctx<'a> {
     pub open_groups: &'a HashMap<String, bool>,
     pub open_rows: &'a HashSet<String>,
     pub now_ms: i64,
+    pub viewport_height: f32,
     handler: Rc<dyn Fn(AnswerAction, &mut Window, &mut App)>,
     fold_keys: HashMap<usize, String>,
     closing_reply: HashMap<usize, String>,
@@ -184,6 +192,7 @@ where
         open_groups: view.open_groups,
         open_rows: view.open_rows,
         now_ms: view.now_ms,
+        viewport_height: view.viewport_height,
         handler,
         fold_keys,
         closing_reply,

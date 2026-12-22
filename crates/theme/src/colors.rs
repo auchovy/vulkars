@@ -141,6 +141,8 @@ pub struct Colors {
     pub answer_ink_tertiary: Rgba,
     /// --answer-surface：工具 IO 卡片表面（浅色 layer-02，深色 layer-01）
     pub answer_surface: Rgba,
+    /// --v2-answer-guide：回答页树形分支引导线
+    pub answer_guide: Rgba,
     /// --v2-user-bubble-bg：用户消息气泡底色
     pub user_bubble_bg: Rgba,
     /// --v2-code-ink：代码块文字

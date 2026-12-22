@@ -12,8 +12,10 @@ use timeline::types::{
     TimelineTurn, TurnStatus,
 };
 use ui::icons::Icon;
+use ui::widgets::{SpinnerState, hairline};
 
 use super::labels::{self, FoldState};
+use super::tree::tree;
 use super::{Ctx, flow_icon, payload, spinner_slot};
 
 /// 一行可展开内容的构造参数。
@@ -125,7 +127,12 @@ pub(crate) fn render_fold(
 
     let mut section = div().flex().flex_col().min_w(px(0.));
     if closing && turn.status == TurnStatus::Open && !turn.answering {
-        section = section.child(running_status(ctx, elapsed_ms));
+        let state = if has_output(ctx, stretch) {
+            SpinnerState::Working
+        } else {
+            SpinnerState::Loading
+        };
+        section = section.child(running_status(ctx, entry_key, elapsed_ms, state));
     }
     if !closing || turn.status != TurnStatus::Open || turn.answering {
         let toggle = Some(ctx.toggle_fold(entry_key));
@@ -235,8 +242,31 @@ fn stretch_reply<'a>(
     reply
 }
 
+/// 这一段过程里是否已经出现模型输出（思考、工具或正文）。
+fn has_output(ctx: &Ctx, stretch: &[TimelineChild]) -> bool {
+    stretch.iter().any(|child| match child {
+        TimelineChild::Node { key } => is_output(ctx, key),
+        TimelineChild::Group { key } => ctx
+            .snapshot
+            .groups
+            .get(key)
+            .is_some_and(|group| group.members.iter().any(|key| is_output(ctx, key))),
+    })
+}
+
+fn is_output(ctx: &Ctx, key: &str) -> bool {
+    matches!(
+        ctx.snapshot.nodes.get(key).map(|node| &node.payload),
+        Some(
+            NodePayload::Reasoning { .. }
+                | NodePayload::Tool { .. }
+                | NodePayload::Assistant { .. }
+        )
+    )
+}
+
 /// 运行中的状态行。
-fn running_status(ctx: &Ctx, elapsed_ms: Option<i64>) -> Div {
+fn running_status(ctx: &Ctx, entry_key: &str, elapsed_ms: Option<i64>, state: SpinnerState) -> Div {
     let colors = ctx.theme.colors;
     let mut row = div()
         .flex()
@@ -247,20 +277,33 @@ fn running_status(ctx: &Ctx, elapsed_ms: Option<i64>) -> Div {
         .text_size(px(14.))
         .line_height(px(24.))
         .text_color(colors.answer_ink_secondary)
-        .child(spinner_slot(ctx.theme))
+        .child(spinner_slot(
+            colors.answer_ink_secondary,
+            state,
+            &format!("running:{entry_key}"),
+        ))
         .child(div().flex_shrink_0().child(labels::WORKING_PREFIX));
     if let Some(ms) = elapsed_ms.filter(|ms| *ms >= 1000) {
         row = row.child(div().flex_shrink_0().child(labels::duration_text(ms)));
     }
     row = row.child(div().flex_shrink_0().child(labels::DEEP_DIVING_ELLIPSIS));
     div()
+        .relative()
         .flex()
         .flex_col()
+        .items_start()
+        .justify_center()
         .w_full()
         .min_w(px(0.))
+        .min_h(px(33.))
         .pb(px(8.))
         .child(row)
-        .child(div().h(px(0.5)).w_full().bg(colors.border_muted))
+        .child(
+            hairline(colors.border_muted)
+                .absolute()
+                .left(px(0.))
+                .bottom(px(0.)),
+        )
 }
 
 /// 已结束或等待回答的轮次头部：状态、耗时与展开箭头。
@@ -296,6 +339,7 @@ fn run_header(
     };
     let mut row = div()
         .id(SharedString::from(format!("run-header:{entry_key}")))
+        .relative()
         .flex()
         .min_h(px(33.))
         .w_full()
@@ -329,13 +373,14 @@ fn run_header(
             row = row.on_click(move |ev, window, cx| toggle(ev, window, cx));
         }
     }
-    div()
-        .flex()
-        .flex_col()
-        .w_full()
-        .min_w(px(0.))
-        .child(row)
-        .child(div().h(px(0.5)).w_full().bg(colors.border_strong))
+    div().flex().flex_col().w_full().min_w(px(0.)).child(
+        row.child(
+            hairline(colors.border_strong)
+                .absolute()
+                .left(px(0.))
+                .bottom(px(0.)),
+        ),
+    )
 }
 
 /// 过程分组的标题与展开后的正文。
@@ -420,13 +465,18 @@ fn group_seat(
             .iter()
             .map(|item| group_item_row(ctx, item, live, false))
             .collect();
+        let cap = if ctx.viewport_height > 0.0 {
+            (ctx.viewport_height * 0.5).min(420.0)
+        } else {
+            420.0
+        };
         section = section.child(
             div()
-                .flex()
-                .flex_col()
-                .gap(px(4.))
-                .pt(px(4.))
-                .children(items),
+                .id(SharedString::from(format!("group-body:{}", group.key)))
+                .min_w(px(0.))
+                .max_h(px(cap))
+                .overflow_y_scroll()
+                .child(tree(items, 16.0, colors.answer_guide).pt(px(4.))),
         );
     }
     section
@@ -509,12 +559,7 @@ fn repeat_row(
         .filter_map(|member| ctx.snapshot.nodes.get(member))
         .map(|node| payload::node_row(ctx, node, live, false, false))
         .collect();
-    let body = div()
-        .flex()
-        .flex_col()
-        .gap(px(4.))
-        .children(children)
-        .into_any_element();
+    let body = tree(children, 20.0, colors.answer_guide).into_any_element();
     disclosure_row(
         ctx,
         Disclosure {

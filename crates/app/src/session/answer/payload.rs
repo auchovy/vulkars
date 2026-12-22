@@ -5,6 +5,7 @@
 
 use gpui::{AnyElement, Div, FontWeight, SharedString, div, prelude::*, px};
 use serde_json::Value;
+use theme::Colors;
 use timeline::message::{ToolPart, ToolState};
 use timeline::tool::{self, ToolInput};
 use timeline::types::{
@@ -13,10 +14,11 @@ use timeline::types::{
 };
 use ui::icons::Icon;
 use ui::markdown::{self, MarkdownKind};
-use theme::Colors;
+use ui::widgets::{SpinnerState, hairline};
 
 use super::fold::{self, Disclosure};
 use super::labels;
+use super::tree::tree;
 use super::{Ctx, flow_icon, memory, pre_text, spinner_slot};
 
 /// 渲染一个节点行；隐藏节点返回空元素。
@@ -292,20 +294,32 @@ fn reasoning_row(
     };
     let summary = if expanded { None } else { preview };
     let leading = if active_streaming {
-        spinner_slot(ctx.theme)
+        spinner_slot(
+            colors.answer_ink_secondary,
+            SpinnerState::Working,
+            &format!("reasoning:{}", node.key),
+        )
     } else {
         flow_icon("answer-thinking", colors.answer_ink_secondary)
     };
     let body = div()
-        .pl(px(30.))
-        .py(px(4.))
-        .child(markdown::render_selectable(
-            ctx.theme,
-            text,
-            MarkdownKind::Answer,
-            ctx.selection,
-            format!("{}:", node.key),
-        ))
+        .id(SharedString::from(format!("reasoning-body:{}", node.key)))
+        .min_w(px(0.))
+        .max_h(px(228.))
+        .overflow_y_scroll()
+        .child(
+            div()
+                .pl(px(30.))
+                .py(px(4.))
+                .min_w(px(0.))
+                .child(markdown::render_selectable(
+                    ctx.theme,
+                    text,
+                    MarkdownKind::Answer,
+                    ctx.selection,
+                    format!("{}:", node.key),
+                )),
+        )
         .into_any_element();
     fold::disclosure_row(
         ctx,
@@ -373,7 +387,16 @@ fn tool_row(ctx: &Ctx, node: &TimelineNode, tool: &ToolPart, expanded: bool) -> 
     };
     let images = tool::tool_images(tool);
     let leading = if running {
-        spinner_slot(ctx.theme)
+        let state = if matches!(tool.state, ToolState::Streaming { .. }) {
+            SpinnerState::Loading
+        } else {
+            SpinnerState::Working
+        };
+        spinner_slot(
+            colors.answer_ink_secondary,
+            state,
+            &format!("tool:{}", node.key),
+        )
     } else {
         flow_icon(icon_name, colors.answer_ink_secondary)
     };
@@ -444,7 +467,70 @@ fn tool_image_placeholder(colors: Colors) -> AnyElement {
 fn io_card(ctx: &Ctx, key: &str, input: &str, output: &str, failed: bool) -> AnyElement {
     let colors = ctx.theme.colors;
     let copy = ctx.copy(output);
-    let mut card = div()
+    let input_section = div()
+        .flex()
+        .flex_col()
+        .gap(px(4.))
+        .min_w(px(0.))
+        .child(
+            div()
+                .text_size(px(11.))
+                .line_height(px(20.))
+                .text_color(colors.answer_ink_tertiary)
+                .child(labels::IO_INPUT),
+        )
+        .child(pre_text(input, colors.answer_ink_secondary));
+    let mut output_head = div()
+        .flex()
+        .flex_shrink_0()
+        .min_w(px(0.))
+        .items_center()
+        .justify_between()
+        .gap(px(8.))
+        .child(
+            div()
+                .text_size(px(11.))
+                .line_height(px(20.))
+                .text_color(colors.answer_ink_tertiary)
+                .child(labels::IO_OUTPUT),
+        );
+    if !output.is_empty() {
+        output_head = output_head.child(
+            div()
+                .id(SharedString::from(format!("tool-copy:{key}")))
+                .flex()
+                .flex_shrink_0()
+                .items_center()
+                .gap(px(4.))
+                .text_size(px(11.))
+                .line_height(px(20.))
+                .text_color(colors.answer_ink_secondary)
+                .on_click(move |ev, window, cx| copy(ev, window, cx))
+                .child(Icon::NewOutlineCopy.view(12., colors.answer_ink_secondary))
+                .child(labels::COPY),
+        );
+    }
+    let output_section = div()
+        .id(SharedString::from(format!("io-output:{key}")))
+        .flex()
+        .flex_col()
+        .gap(px(4.))
+        .min_w(px(0.))
+        .max_h(px(150.))
+        .overflow_y_scroll()
+        .child(output_head)
+        .child(
+            pre_text(
+                output,
+                if failed {
+                    colors.danger
+                } else {
+                    colors.answer_ink_secondary
+                },
+            )
+            .flex_shrink_0(),
+        );
+    div()
         .mt(px(4.))
         .pl(px(30.))
         .min_w(px(0.))
@@ -457,47 +543,11 @@ fn io_card(ctx: &Ctx, key: &str, input: &str, output: &str, failed: bool) -> Any
         .pb(px(12.))
         .flex()
         .flex_col()
-        .gap(px(6.))
-        .child(
-            div()
-                .text_size(px(11.))
-                .line_height(px(20.))
-                .text_color(colors.answer_ink_tertiary)
-                .child(labels::IO_INPUT),
-        )
-        .child(pre_text(input, colors.answer_ink_secondary))
-        .child(div().h(px(0.5)).w_full().bg(colors.border_muted));
-    let mut output_head = div().flex().items_center().gap(px(8.)).child(
-        div()
-            .text_size(px(11.))
-            .line_height(px(20.))
-            .text_color(colors.answer_ink_tertiary)
-            .child(labels::IO_OUTPUT),
-    );
-    if !output.is_empty() {
-        output_head = output_head.child(
-            div()
-                .id(SharedString::from(format!("tool-copy:{key}")))
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .text_size(px(11.))
-                .text_color(colors.answer_ink_tertiary)
-                .on_click(move |ev, window, cx| copy(ev, window, cx))
-                .child(Icon::NewOutlineCopy.view(12., colors.answer_ink_tertiary))
-                .child(labels::COPY),
-        );
-    }
-    card = card.child(output_head);
-    card = card.child(pre_text(
-        output,
-        if failed {
-            colors.danger
-        } else {
-            colors.answer_ink_secondary
-        },
-    ));
-    card.into_any_element()
+        .gap(px(8.))
+        .child(input_section)
+        .child(hairline(colors.border_muted))
+        .child(output_section)
+        .into_any_element()
 }
 
 fn error_row(ctx: &Ctx, text: &str) -> AnyElement {
@@ -560,7 +610,11 @@ fn retry_row(
         .text_size(px(14.))
         .line_height(px(20.))
         .text_color(colors.answer_ink_secondary)
-        .child(spinner_slot(ctx.theme))
+        .child(spinner_slot(
+            colors.answer_ink_secondary,
+            SpinnerState::Loading,
+            &format!("retry:{}", node.key),
+        ))
         .child(
             div()
                 .flex_shrink_0()
@@ -727,7 +781,7 @@ fn wake_notice_row(
         .mt(px(4.))
         .pt(px(8.))
         .min_w(px(0.))
-        .child(div().h(px(0.5)).w_full().bg(colors.border_muted));
+        .child(hairline(colors.border_muted));
     if let Some(command) = wake.command.as_deref() {
         body = body.child(
             div()
@@ -743,7 +797,7 @@ fn wake_notice_row(
                 )
                 .child(pre_text(command, colors.answer_ink_secondary)),
         );
-        body = body.child(div().h(px(0.5)).w_full().bg(colors.border_muted));
+        body = body.child(hairline(colors.border_muted));
     }
     body = body.child(
         div()
@@ -850,13 +904,8 @@ fn context_row(
             ));
         }
     }
-    let body = div()
-        .flex()
-        .flex_col()
-        .gap(px(4.))
+    let body = tree(entries, 16.0, colors.answer_guide)
         .py(px(4.))
-        .min_w(px(0.))
-        .children(entries)
         .into_any_element();
     fold::disclosure_row(
         ctx,
