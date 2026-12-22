@@ -1,150 +1,242 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-//! 设置弹窗左侧导航：分区顺序、分组标签与选中态。
+//! 设置弹窗左侧通道导航：仅服务提供商与模型两个分页。
 
-use gpui::{AnyElement, App, Div, FontWeight, Stateful, Window, div, prelude::*, px};
+use gpui::{App, Div, FontWeight, Stateful, Window, div, prelude::*, px};
 
 use theme::Theme;
+use ui::icons::Icon;
+
+/// 左侧导航宽度；比主侧栏窄，给内容区留出阅读宽度。
+const RAIL_WIDTH: f32 = 248.;
 
 /// 设置分区，顺序与导航一致。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
-    General,
-    Appearance,
-    Notifications,
-    Keybinds,
-    Permissions,
-    Workspaces,
-    Memory,
-    Models,
     Providers,
-    Servers,
-    Trash,
-    Experimental,
-    About,
+    Models,
 }
 
 impl Section {
     /// 导航中的全部顺序。
-    pub const ALL: [Self; 13] = [
-        Self::General,
-        Self::Appearance,
-        Self::Notifications,
-        Self::Keybinds,
-        Self::Permissions,
-        Self::Workspaces,
-        Self::Memory,
-        Self::Models,
-        Self::Providers,
-        Self::Servers,
-        Self::Trash,
-        Self::Experimental,
-        Self::About,
-    ];
+    pub const ALL: [Self; 2] = [Self::Providers, Self::Models];
 
-    /// 分组起始下标与分组标题。
-    const GROUPS: [(usize, &'static str); 3] = [(0, "偏好"), (5, "服务端"), (11, "关于")];
-
-    /// 分区的中文标签；导航与搜索结果共用。
+    /// 分区的中文标签；导航、页头与搜索结果共用。
     pub const fn label(self) -> &'static str {
         match self {
-            Self::General => "通用",
-            Self::Appearance => "外观",
-            Self::Keybinds => "快捷键",
-            Self::Permissions => "权限",
-            Self::Workspaces => "工作区",
-            Self::Experimental => "实验",
-            Self::Notifications => "通知",
-            Self::Memory => "记忆",
-            Self::Models => "模型",
             Self::Providers => "提供商",
-            Self::Servers => "服务器",
-            Self::Trash => "回收站",
-            Self::About => "关于",
+            Self::Models => "模型",
+        }
+    }
+
+    /// 页头与导航项共用的一句话说明。
+    pub const fn description(self) -> &'static str {
+        match self {
+            Self::Providers => "管理模型服务、API 密钥与自定义端点。",
+            Self::Models => "配置默认模型与模型可见性。",
+        }
+    }
+
+    /// 导航项图标。
+    pub const fn icon(self) -> Icon {
+        match self {
+            Self::Providers => Icon::Globe,
+            Self::Models => Icon::ToolModels,
         }
     }
 }
 
-/// 渲染设置导航栏；点击分区时调用 `on_select`。
+/// 渲染设置导航栏；`provider_count` 与 `model_count` 显示在底部统计区。
 pub fn render(
     theme: &Theme,
     active: Section,
+    provider_count: usize,
+    model_count: usize,
     on_select: impl Fn(Section, &mut Window, &mut App) + Clone + 'static,
 ) -> Stateful<Div> {
-    let mut children: Vec<AnyElement> =
-        Vec::with_capacity(Section::ALL.len() + Section::GROUPS.len() + 1);
-    children.push(
-        div()
-            .px(theme.layout.menu_item_padding)
-            .pb_2()
-            .text_size(px(15.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(theme.colors.text_base)
-            .child("设置")
-            .into_any_element(),
-    );
-
-    for (index, section) in Section::ALL.into_iter().enumerate() {
-        if let Some((_, label)) = Section::GROUPS.iter().find(|(start, _)| *start == index) {
-            children.push(
-                div()
-                    .mt_2()
-                    .px(theme.layout.menu_item_padding)
-                    .text_size(px(11.))
-                    .text_color(theme.colors.text_muted)
-                    .child(*label)
-                    .into_any_element(),
-            );
-        }
-        children.push(
-            nav_item(theme, section, section == active, index, on_select.clone())
-                .into_any_element(),
-        );
+    let mut nav = div().flex().flex_col().gap(px(6.));
+    for section in Section::ALL {
+        nav = nav.child(nav_item(
+            theme,
+            section,
+            section == active,
+            on_select.clone(),
+        ));
     }
 
     div()
         .id("settings-sidebar")
-        .w(theme.layout.sidebar_width)
+        .w(px(RAIL_WIDTH))
         .flex_shrink_0()
         .h_full()
         .min_h(px(0.))
-        .overflow_y_scroll()
         .border_r_1()
         .border_color(theme.colors.hairline)
         .bg(theme.colors.sidebar_bg)
         .flex()
         .flex_col()
-        .gap(px(2.))
-        .p(px(12.))
-        .children(children)
+        .p(px(16.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .px(px(6.))
+                .pb(px(18.))
+                .child(
+                    div()
+                        .size(px(32.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(8.))
+                        .bg(theme.colors.active_bg)
+                        .child(Icon::SettingsGear.view(16., theme.colors.accent)),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .text_size(px(16.))
+                                .line_height(px(22.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(theme.colors.text_base)
+                                .child("设置"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .line_height(px(16.))
+                                .text_color(theme.colors.text_muted)
+                                .child("工作台配置"),
+                        ),
+                ),
+        )
+        .child(nav)
+        .child(div().flex_1())
+        .child(
+            div()
+                .border_t_1()
+                .border_color(theme.colors.hairline)
+                .pt(px(14.))
+                .px(px(6.))
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .child(stat_line(theme, "可选提供商", provider_count))
+                .child(stat_line(theme, "可用模型", model_count)),
+        )
 }
 
 fn nav_item(
     theme: &Theme,
     section: Section,
     active: bool,
-    index: usize,
     on_select: impl Fn(Section, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    let icon_color = if active {
+        theme.colors.accent
+    } else {
+        theme.colors.text_secondary
+    };
     div()
-        .id(("settings-nav", index))
-        .h(theme.layout.menu_item_height)
-        .px(theme.layout.menu_item_padding)
+        .id(("settings-nav", section as usize))
+        .relative()
+        .w_full()
+        .px(px(12.))
+        .py(px(12.))
         .flex()
         .items_center()
-        .rounded(theme.layout.menu_item_radius)
-        .text_size(px(13.))
+        .gap(px(12.))
+        .rounded(px(theme.layout.radius_card))
         .cursor_pointer()
-        .when(active, |el| {
-            el.bg(theme.colors.active_bg)
-                .text_color(theme.colors.text_base)
-                .font_weight(FontWeight::MEDIUM)
-        })
+        .when(active, |el| el.bg(theme.colors.active_bg))
         .when(!active, |el| {
-            el.text_color(theme.colors.text_secondary)
-                .hover(|style| style.bg(theme.colors.hover_bg))
+            el.hover(|style| style.bg(theme.colors.hover_bg))
+        })
+        .when(active, |el| {
+            el.child(
+                div()
+                    .absolute()
+                    .left(px(0.))
+                    .top(px(14.))
+                    .bottom(px(14.))
+                    .w(px(3.))
+                    .rounded_full()
+                    .bg(theme.colors.accent),
+            )
         })
         .on_click(move |_, window, cx| on_select(section, window, cx))
-        .child(section.label())
+        .child(
+            div()
+                .size(px(34.))
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(9.))
+                .bg(if active {
+                    theme.colors.raised_bg
+                } else {
+                    theme.colors.active_bg
+                })
+                .child(section.icon().view(17., icon_color)),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(
+                    div()
+                        .text_size(px(14.))
+                        .line_height(px(20.))
+                        .font_weight(if active {
+                            FontWeight::SEMIBOLD
+                        } else {
+                            FontWeight::MEDIUM
+                        })
+                        .text_color(if active {
+                            theme.colors.text_base
+                        } else {
+                            theme.colors.text_secondary
+                        })
+                        .child(section.label()),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .line_height(px(16.))
+                        .text_color(theme.colors.text_muted)
+                        .child(section.description()),
+                ),
+        )
+}
+
+fn stat_line(theme: &Theme, label: &'static str, count: usize) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .child(
+            div()
+                .text_size(px(12.))
+                .line_height(px(18.))
+                .text_color(theme.colors.text_muted)
+                .child(label),
+        )
+        .child(
+            div()
+                .text_size(px(12.))
+                .line_height(px(18.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme.colors.text_secondary)
+                .child(count.to_string()),
+        )
 }

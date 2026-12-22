@@ -7,6 +7,7 @@
 //! 界面层只持有 [`Backend`] 句柄发送命令，并从 [`start`] 返回的接收端读取事件；
 //! 网络调用全部留在后台任务里，不阻塞 GPUI 执行器。
 
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -15,7 +16,7 @@ use client::EventStream;
 use futures_util::StreamExt;
 use protocol::agent::AgentInfo;
 use protocol::command::{CommandInfo, CommandRequest};
-use protocol::config::{ConfigEntry, ConfigPatch, MemoryAutoInject, ShellOption};
+use protocol::config::{ConfigEntry, ConfigPatch, MemoryAutoInject, ProviderPatch, ShellOption};
 use protocol::credential::{CredentialCreateInput, CredentialEntry};
 use protocol::diff::FileDiffInfo;
 use protocol::event::Event;
@@ -23,8 +24,8 @@ use protocol::id::{CredentialId, MessageId, PermissionId, PluginId, SessionId};
 use protocol::inbox::{InboxDelivery, InboxInfo};
 use protocol::integration::{
     CommandConnectInput, ExternalConnectInput, IntegrationAttempt, IntegrationAttemptStatus,
-    IntegrationCommandAttempt, IntegrationCommandAttemptStatus, IntegrationInfo, KeyConnectInput,
-    OAuthCompleteInput, OAuthConnectInput,
+    IntegrationCommandAttempt, IntegrationCommandAttemptStatus, IntegrationConnection,
+    IntegrationInfo, KeyConnectInput, OAuthCompleteInput, OAuthConnectInput,
 };
 use protocol::message::{Message, SessionMessagesQuery, SessionMessagesResponse};
 use protocol::model::{ModelInfo, ModelRef, ProviderInfo};
@@ -34,6 +35,7 @@ use protocol::plugin::{
     PluginIdResponse, PluginInfo, PluginInstallResponse, PluginLocalEntry, PluginReadmeResponse,
     PluginUninstallResponse, PluginUpdateRequest,
 };
+use protocol::provider::{ProviderModelsEntry, ProviderModelsInput};
 use protocol::server::ServerInfo;
 use protocol::session::{
     SessionCompactionRequest, SessionCreateRequest, SessionInfo, SessionPromptRequest,
@@ -140,21 +142,44 @@ pub enum BackendCommand {
     LoadConfig,
     ListProviders,
     ListCredentials,
+    ListIntegrations,
     UpdateConfig {
         patch: ConfigPatch,
     },
     CreateCredential {
         input: CredentialCreateInput,
+        attempt: u32,
     },
     ActivateCredential {
         id: CredentialId,
+        attempt: u32,
     },
     DeleteCredential {
         id: CredentialId,
+        attempt: u32,
     },
     UpdateCredential {
         id: CredentialId,
         label: String,
+        attempt: u32,
+    },
+    ProbeProviderModels {
+        input: ProviderModelsInput,
+        attempt: u32,
+    },
+    SaveCustomProvider {
+        id: String,
+        patch: ProviderPatch,
+        api_key: String,
+        attempt: u32,
+    },
+    DeleteCustomProvider {
+        id: String,
+        attempt: u32,
+    },
+    DisconnectProvider {
+        integration_id: String,
+        attempt: u32,
     },
     GetIntegration {
         integration_id: String,
@@ -359,6 +384,32 @@ pub enum BackendEvent {
     Credentials {
         credentials: Vec<CredentialEntry>,
     },
+    ProvidersFailed {
+        error: String,
+    },
+    CredentialsFailed {
+        error: String,
+    },
+    ConfigEntries {
+        entries: Vec<ConfigEntry>,
+    },
+    ConfigFailed {
+        error: String,
+    },
+    Integrations {
+        integrations: Vec<IntegrationInfo>,
+    },
+    IntegrationsFailed {
+        error: String,
+    },
+    ProviderModels {
+        attempt: u32,
+        entries: Vec<ProviderModelsEntry>,
+    },
+    ProviderModelsFailed {
+        attempt: u32,
+        message: String,
+    },
     IntegrationLoaded {
         attempt: u32,
         integration: Option<IntegrationInfo>,
@@ -452,6 +503,9 @@ pub enum BackendEvent {
     PluginInboxDeleted {
         attempt: u32,
         id: String,
+    },
+    ActionSucceeded {
+        attempt: u32,
     },
     ActionFailed {
         attempt: u32,
@@ -794,10 +848,7 @@ async fn handle_command(
                     });
                 }
                 Err(error) => {
-                    let _ = events.send(BackendEvent::SessionMessagesFailed {
-                        session_id,
-                        cursor,
-                    });
+                    let _ = events.send(BackendEvent::SessionMessagesFailed { session_id, cursor });
                     send_failure(events, error);
                 }
             }
@@ -819,8 +870,13 @@ async fn handle_command(
                 let _ = events.send(BackendEvent::Memory {
                     memory: memory_from_entries(&entries),
                 });
+                let _ = events.send(BackendEvent::ConfigEntries { entries });
             }
-            Err(error) => send_failure(events, error),
+            Err(error) => {
+                let _ = events.send(BackendEvent::ConfigFailed {
+                    error: error_message(error, "无法加载配置"),
+                });
+            }
         },
         BackendCommand::ListProviders => match client.list_providers(None).await {
             Ok(response) => {
@@ -828,38 +884,107 @@ async fn handle_command(
                     providers: response.data,
                 });
             }
-            Err(error) => send_failure(events, error),
+            Err(error) => {
+                let _ = events.send(BackendEvent::ProvidersFailed {
+                    error: error_message(error, "无法加载提供商"),
+                });
+            }
         },
         BackendCommand::ListCredentials => match client.list_credentials().await {
             Ok(credentials) => {
                 let _ = events.send(BackendEvent::Credentials { credentials });
             }
-            Err(error) => send_failure(events, error),
+            Err(error) => {
+                let _ = events.send(BackendEvent::CredentialsFailed {
+                    error: error_message(error, "无法读取凭据"),
+                });
+            }
         },
+        BackendCommand::ListIntegrations => refresh_integrations(client, events).await,
         BackendCommand::UpdateConfig { patch } => match client.update_config(&patch).await {
             Ok(()) => refresh_settings(client, events).await,
             Err(error) => send_failure(events, error),
         },
-        BackendCommand::CreateCredential { input } => {
+        BackendCommand::CreateCredential { input, attempt } => {
             match client.create_credential(&input).await {
-                Ok(_) => refresh_providers(client, events).await,
-                Err(error) => send_failure(events, error),
+                Ok(_) => {
+                    refresh_providers(client, events).await;
+                    send_action_success(events, attempt);
+                }
+                Err(error) => send_action_failure(events, attempt, error),
             }
         }
-        BackendCommand::ActivateCredential { id } => match client.activate_credential(&id).await {
-            Ok(()) => refresh_providers(client, events).await,
-            Err(error) => send_failure(events, error),
-        },
-        BackendCommand::DeleteCredential { id } => match client.delete_credential(&id).await {
-            Ok(()) => refresh_providers(client, events).await,
-            Err(error) => send_failure(events, error),
-        },
-        BackendCommand::UpdateCredential { id, label } => {
+        BackendCommand::ActivateCredential { id, attempt } => {
+            match client.activate_credential(&id).await {
+                Ok(()) => {
+                    refresh_providers(client, events).await;
+                    send_action_success(events, attempt);
+                }
+                Err(error) => send_action_failure(events, attempt, error),
+            }
+        }
+        BackendCommand::DeleteCredential { id, attempt } => {
+            match client.delete_credential(&id).await {
+                Ok(()) => {
+                    refresh_providers(client, events).await;
+                    send_action_success(events, attempt);
+                }
+                Err(error) => send_action_failure(events, attempt, error),
+            }
+        }
+        BackendCommand::UpdateCredential { id, label, attempt } => {
             match client.update_credential(&id, &label).await {
-                Ok(()) => refresh_providers(client, events).await,
-                Err(error) => send_failure(events, error),
+                Ok(()) => {
+                    refresh_providers(client, events).await;
+                    send_action_success(events, attempt);
+                }
+                Err(error) => send_action_failure(events, attempt, error),
             }
         }
+        BackendCommand::ProbeProviderModels { input, attempt } => {
+            match client.list_provider_models(&input).await {
+                Ok(entries) => {
+                    let _ = events.send(BackendEvent::ProviderModels { attempt, entries });
+                }
+                Err(error) => {
+                    let _ = events.send(BackendEvent::ProviderModelsFailed {
+                        attempt,
+                        message: probe_error_message(error),
+                    });
+                }
+            }
+        }
+        BackendCommand::SaveCustomProvider {
+            id,
+            patch,
+            api_key,
+            attempt,
+        } => match save_custom_provider(client, &id, &patch, &api_key).await {
+            Ok(()) => {
+                refresh_settings(client, events).await;
+                send_action_success(events, attempt);
+            }
+            Err(message) => send_action_error(events, attempt, message),
+        },
+        BackendCommand::DeleteCustomProvider { id, attempt } => {
+            match delete_custom_provider(client, &id).await {
+                Ok(()) => {
+                    refresh_settings(client, events).await;
+                    send_action_success(events, attempt);
+                }
+                Err(message) => send_action_error(events, attempt, message),
+            }
+        }
+        BackendCommand::DisconnectProvider {
+            integration_id,
+            attempt,
+        } => match disconnect_provider(client, &integration_id).await {
+            Ok(()) => {
+                refresh_providers(client, events).await;
+                send_action_success(events, attempt);
+            }
+            Err(message) => send_action_error(events, attempt, message),
+        },
         BackendCommand::GetIntegration {
             integration_id,
             attempt,
@@ -1245,14 +1370,18 @@ async fn refresh_settings(client: &Client, events: &mpsc::UnboundedSender<Backen
             let _ = events.send(BackendEvent::Memory {
                 memory: memory_from_entries(&entries),
             });
+            let _ = events.send(BackendEvent::ConfigEntries { entries });
         }
-        Err(error) => send_failure(events, error),
+        Err(error) => {
+            let _ = events.send(BackendEvent::ConfigFailed {
+                error: error_message(error, "无法加载配置"),
+            });
+        }
     }
     refresh_providers(client, events).await;
-    load_models(client, events).await;
 }
 
-/// 凭据变更后刷新 provider 列表、凭据列表与模型目录（模型可用性取决于凭据）。
+/// 凭据变更后刷新 provider、凭据、集成列表与模型目录（模型可用性取决于凭据）。
 async fn refresh_providers(client: &Client, events: &mpsc::UnboundedSender<BackendEvent>) {
     match client.list_providers(None).await {
         Ok(response) => {
@@ -1260,15 +1389,148 @@ async fn refresh_providers(client: &Client, events: &mpsc::UnboundedSender<Backe
                 providers: response.data,
             });
         }
-        Err(error) => send_failure(events, error),
+        Err(error) => {
+            let _ = events.send(BackendEvent::ProvidersFailed {
+                error: error_message(error, "无法加载提供商"),
+            });
+        }
     }
     match client.list_credentials().await {
         Ok(credentials) => {
             let _ = events.send(BackendEvent::Credentials { credentials });
         }
-        Err(error) => send_failure(events, error),
+        Err(error) => {
+            let _ = events.send(BackendEvent::CredentialsFailed {
+                error: error_message(error, "无法读取凭据"),
+            });
+        }
     }
+    refresh_integrations(client, events).await;
     load_models(client, events).await;
+}
+
+/// 读取集成与连接状态。
+async fn refresh_integrations(client: &Client, events: &mpsc::UnboundedSender<BackendEvent>) {
+    match client.list_integrations(None).await {
+        Ok(response) => {
+            let _ = events.send(BackendEvent::Integrations {
+                integrations: response.data,
+            });
+        }
+        Err(error) => {
+            let _ = events.send(BackendEvent::IntegrationsFailed {
+                error: error_message(error, "无法加载集成"),
+            });
+        }
+    }
+}
+
+/// 保存自定义提供商配置，并在填写新密钥时把它写入凭据存储。
+async fn save_custom_provider(
+    client: &Client,
+    id: &str,
+    patch: &ProviderPatch,
+    api_key: &str,
+) -> Result<(), String> {
+    let mut providers = BTreeMap::new();
+    providers.insert(id.to_owned(), Some(patch.clone()));
+    client
+        .update_config(&ConfigPatch {
+            providers: Some(providers),
+            ..ConfigPatch::default()
+        })
+        .await
+        .map_err(|error| error_message(error, "请求失败"))?;
+    let key = api_key.trim();
+    if key.is_empty() {
+        return Ok(());
+    }
+    for _ in 0..20 {
+        if client.get_integration(id, None).await.is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(150)).await;
+    }
+    client
+        .connect_integration_key(
+            id,
+            &KeyConnectInput {
+                key: key.to_owned(),
+                answer: None,
+                label: None,
+            },
+        )
+        .await
+        .map_err(|error| error_message(error, "请求失败"))
+}
+
+/// 删除自定义提供商：先移除其凭据，再从配置中删除 `providers.<id>`。
+async fn delete_custom_provider(client: &Client, id: &str) -> Result<(), String> {
+    let mut credential_ids = Vec::new();
+    if let Ok(response) = client.get_integration(id, None).await {
+        for connection in response.data.connections {
+            if let IntegrationConnection::Credential { id, .. } = connection {
+                credential_ids.push(id);
+            }
+        }
+    }
+    for credential_id in credential_ids {
+        client
+            .delete_credential(&credential_id)
+            .await
+            .map_err(|error| error_message(error, "请求失败"))?;
+    }
+    let mut providers = BTreeMap::new();
+    providers.insert(id.to_owned(), None);
+    client
+        .update_config(&ConfigPatch {
+            providers: Some(providers),
+            ..ConfigPatch::default()
+        })
+        .await
+        .map_err(|error| error_message(error, "请求失败"))
+}
+
+/// 断开提供商连接：删除该集成下全部凭据连接。
+async fn disconnect_provider(client: &Client, integration_id: &str) -> Result<(), String> {
+    let response = client
+        .get_integration(integration_id, None)
+        .await
+        .map_err(|error| error_message(error, "请求失败"))?;
+    let mut credential_ids = Vec::new();
+    for connection in response.data.connections {
+        if let IntegrationConnection::Credential { id, .. } = connection {
+            credential_ids.push(id);
+        }
+    }
+    if credential_ids.is_empty() {
+        return Err("请求失败：未找到可移除的凭据。".to_owned());
+    }
+    for credential_id in credential_ids {
+        client
+            .delete_credential(&credential_id)
+            .await
+            .map_err(|error| error_message(error, "请求失败"))?;
+    }
+    Ok(())
+}
+
+fn probe_error_message(error: client::ClientError) -> String {
+    match error {
+        client::ClientError::Status { kind, message, .. } => match kind.as_deref() {
+            Some("provider.models.auth") => "API 密钥无效或已过期，请检查密钥后重试。".to_owned(),
+            Some("provider.models.address") => {
+                "该地址没有返回模型列表。请检查地址，OpenAI 兼容接口通常以 /v1 结尾。".to_owned()
+            }
+            Some("provider.models.timeout") => "请求超时，请检查接口地址后重试。".to_owned(),
+            Some("provider.models.connection") => {
+                "无法连接该地址，请检查地址以及服务器是否可达。".to_owned()
+            }
+            _ if message.is_empty() => "无法从该端点列出模型。请手动添加。".to_owned(),
+            _ => message,
+        },
+        _ => "无法从该端点列出模型。请手动添加。".to_owned(),
+    }
 }
 
 /// 合并所有配置文档中的记忆设置：优先级低的文档先写，缺省字段用默认值。
@@ -1300,8 +1562,12 @@ fn memory_from_entries(entries: &[ConfigEntry]) -> MemorySettings {
 
 fn send_failure(events: &mpsc::UnboundedSender<BackendEvent>, error: client::ClientError) {
     let _ = events.send(BackendEvent::Failed {
-        message: error.to_string(),
+        message: error_message(error, "请求失败"),
     });
+}
+
+fn send_action_success(events: &mpsc::UnboundedSender<BackendEvent>, attempt: u32) {
+    let _ = events.send(BackendEvent::ActionSucceeded { attempt });
 }
 
 fn send_action_failure(
@@ -1311,7 +1577,14 @@ fn send_action_failure(
 ) {
     let _ = events.send(BackendEvent::ActionFailed {
         attempt,
-        error: error.to_string(),
+        error: error_message(error, "请求失败"),
+    });
+}
+
+fn send_action_error(events: &mpsc::UnboundedSender<BackendEvent>, attempt: u32, message: String) {
+    let _ = events.send(BackendEvent::ActionFailed {
+        attempt,
+        error: message,
     });
 }
 

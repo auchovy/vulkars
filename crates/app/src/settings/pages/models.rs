@@ -3,55 +3,90 @@
 
 //! 模型设置分页（对应 `packages/app/src/settings/models/models.tsx`）。
 
-use gpui::{AnyElement, ClickEvent, Context, IntoElement, prelude::*};
-
+use gpui::{AnyElement, ClickEvent, Context, FontWeight, IntoElement, div, prelude::*, px};
 use protocol::model::ModelInfo;
 use theme::Theme;
+use ui::widgets::{BadgeVariant, ButtonVariant, badge, button, empty_state, section_label, switch};
 
-use crate::navigation::SettingsPage;
 use crate::settings::Screen;
-
-use super::{
-    action_button, chip, controls_row, empty_state, navigate_button, note, page_body, page_header,
-    row, section,
-};
 
 pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -> AnyElement {
     let current = match screen.default_model() {
         Some(model) => format!("{}（{}）", model.name, model.provider_id),
         None => "自动选择".to_owned(),
     };
-    let current_model =
-        row(theme, "当前模型", "在会话中默认使用的模型。").child(chip(theme, current));
+    let current_row = div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(12.))
+        .rounded(theme.layout.menu_item_radius)
+        .border_1()
+        .border_color(theme.colors.hairline)
+        .bg(theme.colors.raised_bg)
+        .px(px(12.))
+        .h(px(46.))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme.colors.text_base)
+                        .child("当前模型"),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(theme.colors.text_secondary)
+                        .child("在会话中默认使用的模型。"),
+                ),
+        )
+        .child(badge(theme, current, BadgeVariant::Neutral));
 
-    let actions = if screen.models().is_empty() {
-        controls_row().child(chip(theme, "暂无可配置的模型"))
-    } else {
-        controls_row()
-            .child(action_button(
+    let count = screen.models().len();
+    let mut controls = div().flex().items_center().gap(px(8.)).child(
+        div()
+            .text_size(px(12.))
+            .text_color(theme.colors.text_secondary)
+            .child(format!("{count} 个模型")),
+    );
+    if count > 0 {
+        controls = controls
+            .child(button(
                 theme,
-                ("settings-models-enable-all", 0),
+                "settings-models-enable-all",
                 "启用所有模型",
-                |screen| screen.set_all_models_visible(true),
-                cx,
+                ButtonVariant::Secondary,
+                false,
+                cx.listener(|screen, _: &ClickEvent, _, cx| {
+                    screen.set_all_models_visible(true);
+                    cx.notify();
+                }),
             ))
-            .child(action_button(
+            .child(button(
                 theme,
-                ("settings-models-disable-all", 0),
+                "settings-models-disable-all",
                 "禁用所有模型",
-                |screen| screen.set_all_models_visible(false),
-                cx,
-            ))
-    };
-    let visibility = row(theme, "模型可见性", "启用或禁用模型中显示的全部模型。").child(actions);
+                ButtonVariant::Secondary,
+                false,
+                cx.listener(|screen, _: &ClickEvent, _, cx| {
+                    screen.set_all_models_visible(false);
+                    cx.notify();
+                }),
+            ));
+    }
 
-    let model_rows: Vec<AnyElement> = screen
+    let rows: Vec<AnyElement> = screen
         .models()
         .iter()
         .enumerate()
         .map(|(index, model)| model_row(screen, theme, index, model, cx))
         .collect();
-    let list_rows = if model_rows.is_empty() {
+    let list = if rows.is_empty() {
         vec![
             empty_state(
                 theme,
@@ -61,36 +96,37 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
             .into_any_element(),
         ]
     } else {
-        model_rows
+        rows
     };
-    let mut section_rows = vec![visibility.into_any_element()];
-    section_rows.extend(list_rows);
 
-    page_body(vec![
-        page_header(theme, "模型", "配置默认模型与模型可见性。").into_any_element(),
-        section(
-            theme,
-            Some("当前模型"),
-            vec![current_model.into_any_element()],
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(24.))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .child(section_label(theme, "当前模型"))
+                .child(current_row),
         )
-        .into_any_element(),
-        section(theme, Some("模型列表"), section_rows).into_any_element(),
-        controls_row()
-            .child(navigate_button(
-                theme,
-                ("settings-models-providers", 0),
-                "管理提供商",
-                SettingsPage::Providers,
-                cx,
-            ))
-            .into_any_element(),
-        note(
-            theme,
-            "模型目录由当前连接的服务器提供；可见性保存在本机，默认模型写入全局配置。",
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(section_label(theme, "模型"))
+                        .child(controls),
+                )
+                .children(list),
         )
-        .into_any_element(),
-    ])
-    .into_any_element()
+        .into_any_element()
 }
 
 fn model_row(
@@ -106,33 +142,71 @@ fn model_row(
     let is_default = screen
         .default_model()
         .is_some_and(|default| default.provider_id == model.provider_id && default.id == model.id);
-
     let toggle_provider = provider_id.clone();
     let toggle_model = model_id.clone();
-    let on_toggle = cx.listener(move |screen, _: &ClickEvent, _, cx| {
-        screen.toggle_model_visible(&toggle_provider, &toggle_model);
-        cx.notify();
-    });
-    let switch = crate::settings::view::toggle(theme, ("settings-model-visible", index), visible, on_toggle);
-
+    let toggle = switch(
+        theme,
+        ("settings-model-visible", index),
+        "",
+        visible,
+        false,
+        cx.listener(move |screen, _: &ClickEvent, _, cx| {
+            screen.toggle_model_visible(&toggle_provider, &toggle_model);
+            cx.notify();
+        }),
+    );
     let description = if model.enabled {
         format!("{} · {}", model.provider_id, model.id)
     } else {
         format!("{} · {} · 暂不可用", model.provider_id, model.id)
     };
-    let mut view = row(theme, model.name.clone(), description).child(switch);
+    let mut row = div()
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .rounded(theme.layout.menu_item_radius)
+        .border_1()
+        .border_color(theme.colors.hairline)
+        .bg(theme.colors.raised_bg)
+        .px(px(12.))
+        .min_h(px(46.))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .gap(px(2.))
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme.colors.text_base)
+                        .child(model.name.clone()),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(theme.colors.text_secondary)
+                        .child(description),
+                ),
+        )
+        .child(toggle);
     if is_default {
-        view = view.child(chip(theme, "默认"));
+        row = row.child(badge(theme, "默认", BadgeVariant::Accent));
     } else {
         let set_provider = provider_id;
         let set_model = model_id;
-        view = view.child(action_button(
+        row = row.child(button(
             theme,
             ("settings-model-default", index),
             "设为默认",
-            move |screen| screen.set_default_model(&set_provider, &set_model),
-            cx,
+            ButtonVariant::Ghost,
+            false,
+            cx.listener(move |screen, _: &ClickEvent, _, cx| {
+                screen.set_default_model(&set_provider, &set_model);
+                cx.notify();
+            }),
         ));
     }
-    view.into_any_element()
+    row.into_any_element()
 }

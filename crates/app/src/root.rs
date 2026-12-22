@@ -303,15 +303,57 @@ impl VulkarsApp {
                     SettingsCommand::UpdateConfig(patch) => {
                         this.backend.send(BackendCommand::UpdateConfig { patch });
                     }
-                    SettingsCommand::CreateCredential(input) => {
+                    SettingsCommand::LoadConfig => {
+                        this.backend.send(BackendCommand::LoadConfig);
+                    }
+                    SettingsCommand::RefreshProviders => {
+                        this.backend.send(BackendCommand::ListProviders);
+                    }
+                    SettingsCommand::CreateCredential { attempt, input } => {
                         this.backend
-                            .send(BackendCommand::CreateCredential { input });
+                            .send(BackendCommand::CreateCredential { input, attempt });
                     }
-                    SettingsCommand::ActivateCredential(id) => {
-                        this.backend.send(BackendCommand::ActivateCredential { id });
+                    SettingsCommand::ActivateCredential { attempt, id } => {
+                        this.backend
+                            .send(BackendCommand::ActivateCredential { id, attempt });
                     }
-                    SettingsCommand::DeleteCredential(id) => {
-                        this.backend.send(BackendCommand::DeleteCredential { id });
+                    SettingsCommand::DeleteCredential { attempt, id } => {
+                        this.backend
+                            .send(BackendCommand::DeleteCredential { id, attempt });
+                    }
+                    SettingsCommand::UpdateCredential { attempt, id, label } => {
+                        this.backend
+                            .send(BackendCommand::UpdateCredential { id, label, attempt });
+                    }
+                    SettingsCommand::ProbeProviderModels { attempt, input } => {
+                        this.backend
+                            .send(BackendCommand::ProbeProviderModels { input, attempt });
+                    }
+                    SettingsCommand::SaveCustomProvider {
+                        attempt,
+                        id,
+                        patch,
+                        api_key,
+                    } => {
+                        this.backend.send(BackendCommand::SaveCustomProvider {
+                            id,
+                            patch,
+                            api_key,
+                            attempt,
+                        });
+                    }
+                    SettingsCommand::DeleteCustomProvider { attempt, id } => {
+                        this.backend
+                            .send(BackendCommand::DeleteCustomProvider { id, attempt });
+                    }
+                    SettingsCommand::DisconnectProvider {
+                        attempt,
+                        integration_id,
+                    } => {
+                        this.backend.send(BackendCommand::DisconnectProvider {
+                            integration_id,
+                            attempt,
+                        });
                     }
                     SettingsCommand::OpenConnect {
                         provider_id,
@@ -387,6 +429,7 @@ impl VulkarsApp {
                 self.backend.send(BackendCommand::LoadConfig);
                 self.backend.send(BackendCommand::ListProviders);
                 self.backend.send(BackendCommand::ListCredentials);
+                self.backend.send(BackendCommand::ListIntegrations);
                 self.backend.send(BackendCommand::ListCommands);
                 self.backend.send(BackendCommand::ListAgents);
                 self.request_plugins();
@@ -491,6 +534,48 @@ impl VulkarsApp {
                     .update(cx, |screen, cx| screen.set_credentials(credentials, cx));
                 cx.notify();
             }
+            BackendEvent::ProvidersFailed { error } => {
+                self.settings
+                    .update(cx, |screen, cx| screen.set_providers_failed(error, cx));
+                cx.notify();
+            }
+            BackendEvent::CredentialsFailed { error } => {
+                self.settings
+                    .update(cx, |screen, cx| screen.set_credentials_failed(error, cx));
+                cx.notify();
+            }
+            BackendEvent::ConfigEntries { entries } => {
+                self.settings
+                    .update(cx, |screen, cx| screen.set_config_entries(entries, cx));
+                cx.notify();
+            }
+            BackendEvent::ConfigFailed { error } => {
+                self.settings
+                    .update(cx, |screen, cx| screen.set_config_failed(error, cx));
+                cx.notify();
+            }
+            BackendEvent::Integrations { integrations } => {
+                self.settings
+                    .update(cx, |screen, cx| screen.set_integrations(integrations, cx));
+                cx.notify();
+            }
+            BackendEvent::IntegrationsFailed { error } => {
+                self.settings
+                    .update(cx, |screen, cx| screen.set_integrations_failed(error, cx));
+                cx.notify();
+            }
+            BackendEvent::ProviderModels { attempt, entries } => {
+                self.settings.update(cx, |screen, cx| {
+                    screen.apply_provider_models(attempt, entries, cx);
+                });
+                cx.notify();
+            }
+            BackendEvent::ProviderModelsFailed { attempt, message } => {
+                self.settings.update(cx, |screen, cx| {
+                    screen.apply_provider_models_failed(attempt, message, cx);
+                });
+                cx.notify();
+            }
             BackendEvent::IntegrationLoaded {
                 attempt,
                 integration,
@@ -589,8 +674,20 @@ impl VulkarsApp {
                     cx.notify();
                 }
             }
-            BackendEvent::ActionFailed { error, .. } => {
-                self.error = Some(error);
+            BackendEvent::ActionSucceeded { attempt } => {
+                let _ = self.settings.update(cx, |screen, cx| {
+                    screen.handle_action_result(attempt, None, cx)
+                });
+                cx.notify();
+            }
+            BackendEvent::ActionFailed { attempt, error } => {
+                let page_error = error.clone();
+                let consumed = self.settings.update(cx, |screen, cx| {
+                    screen.handle_action_result(attempt, Some(page_error), cx)
+                });
+                if !consumed {
+                    self.error = Some(error);
+                }
                 cx.notify();
             }
             BackendEvent::SessionCompacted {
@@ -766,6 +863,7 @@ impl VulkarsApp {
             | Event::IntegrationUpdated {} => {
                 self.backend.send(BackendCommand::ListProviders);
                 self.backend.send(BackendCommand::ListCredentials);
+                self.backend.send(BackendCommand::ListIntegrations);
             }
             _ => {}
         }
@@ -1704,7 +1802,6 @@ impl VulkarsApp {
         self.terminal.update(cx, |screen, cx| screen.clear(cx));
         cx.notify();
     }
-
 }
 
 /// 注册窗口级动作监听；只应在应用启动时调用一次。

@@ -9,6 +9,7 @@ use gpui::{
 };
 
 use theme::Theme;
+use ui::icons::Icon;
 
 /// 搜索框的只读视图。
 pub struct SearchField<'a> {
@@ -33,10 +34,11 @@ pub fn render_search_field(
 
     div()
         .id(view.id)
-        .h(theme.layout.sidebar_search_height)
+        .h(px(32.))
         .w_full()
         .flex()
         .items_center()
+        .gap(px(8.))
         .px(px(10.))
         .rounded(theme.layout.menu_item_radius)
         .border_1()
@@ -53,6 +55,7 @@ pub fn render_search_field(
         .on_click(move |_, window, cx| {
             window.focus(&focus_for_click, cx);
         })
+        .child(Icon::NewMagnifyingGlass.view(14., theme.colors.text_muted))
         .child(text)
 }
 
@@ -91,6 +94,7 @@ pub fn render_result_row(
         .border_1()
         .border_color(theme.colors.hairline)
         .bg(theme.colors.raised_bg)
+        .cursor_pointer()
         .hover(|style| style.bg(theme.colors.hover_bg))
         .on_click(on_click)
         .child(
@@ -134,17 +138,14 @@ pub fn render_results_scroll(theme: &Theme, children: Vec<AnyElement>) -> Statef
         .min_h(px(0.))
         .overflow_y_scroll()
         .child(
-            div().w_full().flex().justify_center().child(
-                div()
-                    .w_full()
-                    .max_w(theme.layout.conversation_max_width)
-                    .px(px(24.))
-                    .py(px(24.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(12.))
-                    .children(children),
-            ),
+            div()
+                .w_full()
+                .px(px(28.))
+                .py(px(24.))
+                .flex()
+                .flex_col()
+                .gap(px(12.))
+                .children(children),
         )
 }
 
@@ -155,14 +156,5 @@ pub fn render_content_scroll(theme: &Theme, content: impl IntoElement) -> Statef
         .flex_1()
         .min_h(px(0.))
         .overflow_y_scroll()
-        .child(
-            div().w_full().flex().justify_center().child(
-                div()
-                    .w_full()
-                    .max_w(theme.layout.conversation_max_width)
-                    .px(px(24.))
-                    .py(px(24.))
-                    .child(content),
-            ),
-        )
+        .child(div().w_full().px(px(28.)).py(px(24.)).child(content))
 }
