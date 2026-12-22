@@ -1212,10 +1212,7 @@ impl Runtime {
     }
 
     /// `/api/model`：只返回已连接提供商支持的模型。
-    fn available_models(
-        &self,
-        types: Option<&[String]>,
-    ) -> Result<Vec<ModelInfo>, KernelError> {
+    fn available_models(&self, types: Option<&[String]>) -> Result<Vec<ModelInfo>, KernelError> {
         let providers = self.connected_providers()?;
         Ok(self.models.available_in(types, &providers))
     }

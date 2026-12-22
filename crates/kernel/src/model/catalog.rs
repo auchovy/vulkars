@@ -150,7 +150,7 @@ impl ModelCatalog {
     }
 
     fn pick_default(&self, allowed: impl Fn(&ProviderId) -> bool) -> Option<&ModelInfo> {
-        if let Some(model) = self.requested_default_model(allowed) {
+        if let Some(model) = self.requested_default_model(&allowed) {
             return Some(model);
         }
         self.available
@@ -158,7 +158,10 @@ impl ModelCatalog {
             .find(|model| allowed(&model.provider_id) && supports_text(model))
     }
 
-    fn requested_default_model(&self, allowed: impl Fn(&ProviderId) -> bool) -> Option<&ModelInfo> {
+    fn requested_default_model(
+        &self,
+        allowed: &impl Fn(&ProviderId) -> bool,
+    ) -> Option<&ModelInfo> {
         let requested = self.requested_default.as_ref()?;
         if !allowed(&requested.provider) {
             return None;
