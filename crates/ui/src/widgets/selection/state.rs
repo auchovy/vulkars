@@ -6,7 +6,8 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    Bounds, Pixels, Rgba, SharedString, TextLayout, Window, fill, point, px, size,
+    Bounds, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Rgba,
+    SharedString, TextLayout, Window, fill, point, px, size,
 };
 
 /// 文本块内的字节位置。
@@ -16,10 +17,21 @@ pub struct TextPosition {
     pub offset: usize,
 }
 
+/// 选择层交给宿主的事件。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SelectionEvent {
+    /// 用户在可选文本上按下鼠标，请求把键盘焦点交给选择区域宿主。
+    Focus,
+    /// 选区内容或存在性发生变化。
+    Changed,
+}
+
 #[derive(Clone)]
 struct RegisteredBlock {
     id: SharedString,
     text: SharedString,
+    layout: TextLayout,
+    bounds: Bounds<Pixels>,
 }
 
 /// 已解析的文档顺序选区；块索引指向当帧注册的块顺序。
@@ -35,6 +47,8 @@ struct OrderedSelection {
 struct SelectionState {
     anchor: Option<TextPosition>,
     focus: Option<TextPosition>,
+    dragging: bool,
+    viewport: Option<Bounds<Pixels>>,
     /// 上一帧 `prepaint` 完成的块快照，供本帧 `render` 读取选区范围与浮层位置。
     blocks: Vec<RegisteredBlock>,
     /// 当前帧 `prepaint` 正在注册的块；非空时优先使用。
@@ -73,6 +87,63 @@ impl SelectionState {
     fn resolve(&self) -> Option<OrderedSelection> {
         self.resolve_in(self.active_blocks())
     }
+
+    fn hit(&self, position: Point<Pixels>) -> Option<(usize, usize)> {
+        let blocks = self.active_blocks();
+        let index = blocks.iter().rposition(|block| {
+            position.x >= block.bounds.left()
+                && position.x <= block.bounds.right()
+                && position.y >= block.bounds.top()
+                && position.y <= block.bounds.bottom()
+        })?;
+        let block = &blocks[index];
+        Some((
+            index,
+            offset_for_position(&block.layout, &block.text, position),
+        ))
+    }
+
+    /// 拖拽到文本块之外时仍吸附到最近的块，选区不会在块间停顿。
+    fn nearest_position(&self, position: Point<Pixels>) -> Option<TextPosition> {
+        let blocks = self.active_blocks();
+        if blocks.is_empty() {
+            return None;
+        }
+        if let Some((index, offset)) = self.hit(position) {
+            return Some(TextPosition {
+                block: blocks[index].id.clone(),
+                offset,
+            });
+        }
+        let first = blocks.first()?;
+        if position.y < first.bounds.top() {
+            return Some(TextPosition {
+                block: first.id.clone(),
+                offset: 0,
+            });
+        }
+        let last = blocks.last()?;
+        if position.y > last.bounds.bottom() {
+            return Some(TextPosition {
+                block: last.id.clone(),
+                offset: last.text.len(),
+            });
+        }
+        let index = blocks
+            .iter()
+            .enumerate()
+            .min_by(|(_, left), (_, right)| {
+                vertical_distance(&left.bounds, position.y)
+                    .partial_cmp(&vertical_distance(&right.bounds, position.y))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .map(|(index, _)| index)?;
+        let block = &blocks[index];
+        Some(TextPosition {
+            block: block.id.clone(),
+            offset: offset_for_position(&block.layout, &block.text, position),
+        })
+    }
 }
 
 /// 选择状态句柄；`ui` 层内部通过 `Rc<RefCell<_>>` 共享，不依赖 app 类型。
@@ -84,19 +155,45 @@ impl SelectionHandle {
         Self::default()
     }
 
-    /// 在文本块的 `prepaint` 阶段登记文本内容。
-    pub fn register(&self, block_id: impl Into<SharedString>, text: impl Into<SharedString>) {
-        self.0.borrow_mut().pending.push(RegisteredBlock {
-            id: block_id.into(),
+    /// 每帧渲染入口调用：把上一帧 `prepaint` 注册的块转为本帧可读快照。
+    pub fn begin_frame(&self) {
+        let mut state = self.0.borrow_mut();
+        state.blocks = std::mem::take(&mut state.pending);
+    }
+
+    /// 在文本块的 `prepaint` 阶段登记文本内容、布局与窗口坐标。
+    pub fn register(
+        &self,
+        block_id: impl Into<SharedString>,
+        text: impl Into<SharedString>,
+        layout: TextLayout,
+        bounds: Bounds<Pixels>,
+    ) {
+        let id = block_id.into();
+        let mut state = self.0.borrow_mut();
+        let block = RegisteredBlock {
+            id: id.clone(),
             text: text.into(),
-        });
+            layout,
+            bounds,
+        };
+        // 滚动重绘只重复 prepaint 而不重建根视图，同块按 id 覆盖而不是追加。
+        match state.pending.iter_mut().find(|block| block.id == id) {
+            Some(existing) => *existing = block,
+            None => state.pending.push(block),
+        }
+    }
+
+    pub(super) fn set_viewport(&self, bounds: Bounds<Pixels>) {
+        self.0.borrow_mut().viewport = Some(bounds);
     }
 
     pub fn clear(&self) -> bool {
         let mut state = self.0.borrow_mut();
-        let changed = state.anchor.is_some() || state.focus.is_some();
+        let changed = state.anchor.is_some() || state.focus.is_some() || state.dragging;
         state.anchor = None;
         state.focus = None;
+        state.dragging = false;
         changed
     }
 
@@ -111,7 +208,7 @@ impl SelectionHandle {
         }
     }
 
-    /// 当前选区的文档顺序端点，用于判定引用浮层是否已被 Escape 关闭。
+    /// 当前选区的文档顺序端点。
     pub fn range(&self) -> Option<(TextPosition, TextPosition)> {
         let state = self.0.borrow();
         let blocks = state.active_blocks();
@@ -150,7 +247,31 @@ impl SelectionHandle {
         };
         state.anchor = Some(start);
         state.focus = Some(end);
+        state.dragging = false;
         true
+    }
+
+    /// 当前选区的纯文本；跨块时以空行分隔。
+    pub fn selected_text(&self) -> Option<String> {
+        let state = self.0.borrow();
+        let blocks = state.active_blocks();
+        let selection = state.resolve()?;
+        let mut output = String::new();
+        for index in selection.start_ix..=selection.end_ix {
+            let Some(range) = block_range(blocks, &selection, index) else {
+                continue;
+            };
+            let slice = &blocks[index].text[range];
+            if slice.is_empty() {
+                continue;
+            }
+            if !output.is_empty() && !output.ends_with('\n') {
+                output.push_str("\n\n");
+            }
+            output.push_str(slice);
+        }
+        let trimmed = output.trim();
+        (!trimmed.is_empty()).then(|| trimmed.to_owned())
     }
 
     /// 在文本块的 `paint` 阶段绘制本块内的选区高亮。
@@ -182,6 +303,94 @@ impl SelectionHandle {
             window.paint_quad(fill(rect, color));
         }
     }
+
+    pub(super) fn mouse_down(&self, event: &MouseDownEvent) -> Vec<SelectionEvent> {
+        if event.button != MouseButton::Left {
+            return Vec::new();
+        }
+        let mut state = self.0.borrow_mut();
+        if let Some(viewport) = state.viewport
+            && !viewport.contains(&event.position)
+        {
+            return Vec::new();
+        }
+        if let Some((index, offset)) = state.hit(event.position) {
+            let (block, text) = {
+                let blocks = state.active_blocks();
+                (blocks[index].id.clone(), blocks[index].text.clone())
+            };
+            let position = TextPosition { block, offset };
+            if event.click_count >= 3 {
+                let range = line_range(&text, offset);
+                state.anchor = Some(TextPosition {
+                    block: position.block.clone(),
+                    offset: range.start,
+                });
+                state.focus = Some(TextPosition {
+                    block: position.block,
+                    offset: range.end,
+                });
+                state.dragging = false;
+            } else if event.click_count == 2 {
+                let range = word_range(&text, offset);
+                state.anchor = Some(TextPosition {
+                    block: position.block.clone(),
+                    offset: range.start,
+                });
+                state.focus = Some(TextPosition {
+                    block: position.block,
+                    offset: range.end,
+                });
+                state.dragging = false;
+            } else if event.modifiers.shift && state.anchor.is_some() {
+                state.focus = Some(position);
+                state.dragging = true;
+            } else {
+                state.anchor = Some(position.clone());
+                state.focus = Some(position);
+                state.dragging = true;
+            }
+            return vec![SelectionEvent::Focus, SelectionEvent::Changed];
+        }
+        let had_selection = state.anchor.is_some() || state.focus.is_some();
+        state.anchor = None;
+        state.focus = None;
+        state.dragging = false;
+        if had_selection {
+            vec![SelectionEvent::Changed]
+        } else {
+            Vec::new()
+        }
+    }
+
+    pub(super) fn mouse_move(&self, event: &MouseMoveEvent) -> bool {
+        let mut state = self.0.borrow_mut();
+        if !state.dragging {
+            return false;
+        }
+        if event.pressed_button != Some(MouseButton::Left) {
+            state.dragging = false;
+            return false;
+        }
+        let Some(position) = state.nearest_position(event.position) else {
+            return false;
+        };
+        if state.focus.as_ref() == Some(&position) {
+            return false;
+        }
+        state.focus = Some(position);
+        true
+    }
+
+    pub(super) fn mouse_up(&self, event: &MouseUpEvent) -> bool {
+        if event.button != MouseButton::Left {
+            return false;
+        }
+        let mut state = self.0.borrow_mut();
+        let was_dragging = state.dragging;
+        state.dragging = false;
+        was_dragging
+    }
 }
 
 fn block_range(
@@ -212,6 +421,16 @@ fn clamp_offset(text: &str, offset: usize) -> usize {
         offset -= 1;
     }
     offset
+}
+
+fn vertical_distance(bounds: &Bounds<Pixels>, y: Pixels) -> f32 {
+    if y < bounds.top() {
+        f32::from(bounds.top() - y)
+    } else if y > bounds.bottom() {
+        f32::from(y - bounds.bottom())
+    } else {
+        0.
+    }
 }
 
 /// 把文本字节区间换算成逐视觉行的选区矩形。
@@ -263,4 +482,94 @@ fn range_rects(layout: &TextLayout, range: Range<usize>) -> Vec<Bounds<Pixels>> 
         line_start = line_end + 1;
     }
     rects
+}
+
+fn offset_for_position(layout: &TextLayout, text: &str, position: Point<Pixels>) -> usize {
+    let bounds = layout.bounds();
+    if position.y < bounds.top() {
+        return 0;
+    }
+    if position.y >= bounds.bottom() {
+        return text.len();
+    }
+    let clamped = point(position.x.max(bounds.left()), position.y);
+    let mut offset = match layout.index_for_position(clamped) {
+        Ok(offset) | Err(offset) => offset,
+    };
+    offset = clamp_offset(text, offset);
+    // 同一视觉行内落在字符右半边时前进到下一个边界。
+    if let Some(ch) = text[offset..].chars().next() {
+        let next = offset + ch.len_utf8();
+        if let (Some(current), Some(after)) = (
+            layout.position_for_index(offset),
+            layout.position_for_index(next),
+        ) && current.y == after.y
+        {
+            let mid = (f32::from(current.x) + f32::from(after.x)) / 2.;
+            if f32::from(position.x) > mid {
+                offset = next;
+            }
+        }
+    }
+    offset
+}
+
+fn word_range(text: &str, offset: usize) -> Range<usize> {
+    let mut offset = clamp_offset(text, offset);
+    if offset == text.len() && offset > 0 {
+        offset = text[..offset]
+            .char_indices()
+            .last()
+            .map_or(0, |(index, _)| index);
+    }
+    let Some(ch) = text[offset..].chars().next() else {
+        return offset..offset;
+    };
+    if is_cjk(ch) {
+        return offset..offset + ch.len_utf8();
+    }
+    let class = |c: char| -> u8 {
+        if c.is_whitespace() {
+            0
+        } else if c.is_alphanumeric() || c == '_' {
+            1
+        } else {
+            2
+        }
+    };
+    let target = class(ch);
+    let start = text[..offset]
+        .char_indices()
+        .rev()
+        .take_while(|(_, c)| class(*c) == target)
+        .last()
+        .map_or(offset, |(index, _)| index);
+    let end = offset
+        + text[offset..]
+            .chars()
+            .take_while(|c| class(*c) == target)
+            .map(char::len_utf8)
+            .sum::<usize>();
+    start..end
+}
+
+fn line_range(text: &str, offset: usize) -> Range<usize> {
+    let offset = clamp_offset(text, offset);
+    let start = text[..offset].rfind('\n').map_or(0, |index| index + 1);
+    let end = text[offset..]
+        .find('\n')
+        .map_or(text.len(), |index| offset + index);
+    start..end
+}
+
+fn is_cjk(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x3040..=0x30ff
+            | 0x3400..=0x4dbf
+            | 0x4e00..=0x9fff
+            | 0xac00..=0xd7af
+            | 0xf900..=0xfaff
+            | 0x20000..=0x2ebef
+    )
 }

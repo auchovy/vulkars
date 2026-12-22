@@ -28,13 +28,16 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use ::timeline::types::Snapshot;
-use gpui::{ClickEvent, Context, Entity, IntoElement, Render, ScrollHandle, Window};
+use gpui::{
+    ClickEvent, ClipboardItem, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, Render,
+    ScrollHandle, Window, prelude::*,
+};
 use protocol::event::Event;
 use protocol::id::PermissionId;
 use protocol::permission::PermissionReply;
 use protocol::session::SessionSnapshot;
 use theme::Theme;
-use ui::widgets::SelectionHandle;
+use ui::widgets::{self, SelectionEvent, SelectionHandle};
 
 use crate::navigation::{Navigation, Route};
 use crate::session::view::requests::{DockAction, PermissionReplyView};
@@ -77,6 +80,7 @@ pub struct Screen {
     follow: FollowState,
     scroll: ScrollHandle,
     selection: SelectionHandle,
+    focus_handle: FocusHandle,
     /// 上一帧回答页快照，供行复用稳定键使用。
     last_snapshot: Option<Snapshot>,
     fold_overrides: HashMap<String, bool>,
@@ -107,6 +111,7 @@ impl Screen {
             follow: timeline::create_follow_state(),
             scroll: ScrollHandle::new(),
             selection: SelectionHandle::new(),
+            focus_handle: cx.focus_handle(),
             last_snapshot: None,
             fold_overrides: HashMap::new(),
             open_groups: HashMap::new(),
@@ -447,6 +452,29 @@ impl Screen {
         }
     }
 
+    /// 选区快捷键：复制选中文本或全选回答内容。
+    fn on_key_down(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
+        let modifiers = event.keystroke.modifiers;
+        if !(modifiers.platform || modifiers.control) {
+            return;
+        }
+        match event.keystroke.key.as_str() {
+            "c" => {
+                if let Some(text) = self.selection.selected_text() {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    cx.stop_propagation();
+                }
+            }
+            "a" => {
+                if self.selection.select_all() {
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// 处理停靠控件动作：更新停靠状态并把需要外发的结果推入 `outgoing`。
     fn handle_dock_action(&mut self, action: DockAction, cx: &mut Context<Self>) {
         match action {
@@ -513,6 +541,7 @@ impl Render for Screen {
             return crate::session::view::context::render(&theme, &view);
         }
         self.sync_scroll_follow();
+        self.selection.begin_frame();
 
         let projected = self::timeline::project_answer(&self.model, self.last_snapshot.as_ref());
         let now_ms = std::time::SystemTime::now()
@@ -549,6 +578,17 @@ impl Render for Screen {
             })
         });
 
+        let selection_screen = cx.weak_entity();
+        let selection_layer =
+            widgets::selection_layer(self.selection.clone(), move |event, window, cx| {
+                let _ = selection_screen.update(cx, |screen, cx| {
+                    if event == SelectionEvent::Focus {
+                        window.focus(&screen.focus_handle, cx);
+                    }
+                    cx.notify();
+                });
+            })
+            .into_any_element();
         let following = timeline::is_following(&self.follow);
         let screen_entity = cx.weak_entity();
         crate::session::view::screen::render(
@@ -558,6 +598,7 @@ impl Render for Screen {
                 following,
             },
             timeline_content,
+            selection_layer,
             dock,
             move |_: &ClickEvent, _window, cx| {
                 let _ = screen_entity.update(cx, |this, cx| {
@@ -567,5 +608,7 @@ impl Render for Screen {
                 });
             },
         )
+        .track_focus(&self.focus_handle)
+        .on_key_down(cx.listener(Self::on_key_down))
     }
 }

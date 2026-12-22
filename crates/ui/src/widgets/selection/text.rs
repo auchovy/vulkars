@@ -87,7 +87,12 @@ impl Element for SelectableText {
         self.styled
             .prepaint(None, inspector_id, bounds, state, window, cx);
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
-        self.selection.register(self.block_id.clone(), self.text.clone());
+        self.selection.register(
+            self.block_id.clone(),
+            self.text.clone(),
+            self.styled.layout().clone(),
+            bounds,
+        );
         hitbox
     }
 

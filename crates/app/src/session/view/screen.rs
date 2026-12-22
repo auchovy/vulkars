@@ -14,11 +14,12 @@ pub struct ScreenView<'a> {
     pub following: bool,
 }
 
-/// 渲染会话页骨架；时间线与停靠区由调用方作为元素传入。
+/// 渲染会话页骨架；时间线、选择层与停靠区由调用方作为元素传入。
 pub fn render(
     theme: &Theme,
     view: &ScreenView<'_>,
     timeline: impl IntoElement,
+    selection_layer: AnyElement,
     dock: Option<AnyElement>,
     on_follow: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
@@ -65,6 +66,7 @@ pub fn render(
                 .flex()
                 .flex_col()
                 .child(scroller)
+                .child(div().absolute().inset_0().child(selection_layer))
                 .when(!view.following, |el| {
                     el.child(
                         div()

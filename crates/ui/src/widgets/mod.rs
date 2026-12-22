@@ -48,7 +48,9 @@ pub use popover::popover;
 pub use search_input::search_input;
 pub use section_label::section_label;
 pub use segmented::{SegmentedDrag, SegmentedEvent, segmented};
-pub use selection::{SelectableText, SelectionHandle, TextPosition};
+pub use selection::{
+    SelectableText, SelectionEvent, SelectionHandle, TextPosition, layer as selection_layer,
+};
 pub use sidebar_toggle::sidebar_toggle;
 pub use slider::{SliderDrag, SliderEvent, slider};
 pub use spinner::{Spinner, SpinnerState, spinner};
