@@ -4,7 +4,6 @@
 use gpui::App;
 use gpui_platform::application;
 
-use app::editor;
 use app::menu;
 use app::root::{install_actions, open_window};
 use app::runtime::server::launch;
@@ -23,7 +22,6 @@ fn main() {
 
         menu::install(cx);
         install_actions(cx);
-        editor::init(cx);
         open_window(cx);
         cx.activate(true);
     });

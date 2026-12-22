@@ -56,16 +56,6 @@ pub fn install(cx: &mut App) {
             None,
         ));
     }
-    // 菜单数据里还没有 file.save 条目，先注册保存快捷键。
-    bindings.push(KeyBinding::new(
-        if host == Platform::Macos {
-            "cmd-s"
-        } else {
-            "ctrl-s"
-        },
-        MenuAction { id: "file.save" },
-        None,
-    ));
     // 侧栏与右侧面板折叠快捷键，与命令注册表里的 keybind 一致。
     bindings.push(KeyBinding::new(
         if host == Platform::Macos {
@@ -109,9 +99,7 @@ pub(crate) fn item_enabled(item: &menu::Item) -> bool {
     }
     matches!(
         item.key,
-        "file.open"
-            | "file.save"
-            | "settings.open"
+        "settings.open"
             | "terminal.toggle"
             | "terminal.new"
             | "terminal.clear"
@@ -168,16 +156,6 @@ fn perform(action: &MenuAction, cx: &mut App) {
     }
     // 终端快捷键动作不一定出现在菜单数据里，先于菜单项查找分发。
     match action.id {
-        "file.open" => {
-            with_active_root(cx, |app, window, cx| app.open_file_dialog(window, cx));
-            cx.stop_propagation();
-            return;
-        }
-        "file.save" => {
-            with_active_root(cx, |app, _, cx| app.save_editor(cx));
-            cx.stop_propagation();
-            return;
-        }
         "settings.open" => {
             with_active_root(cx, |app, _, cx| app.open_settings(cx));
             cx.stop_propagation();

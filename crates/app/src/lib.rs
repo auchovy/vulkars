@@ -8,7 +8,6 @@
 //! GPUI 的根视图在 [`root`]。
 
 pub mod composer;
-pub mod editor;
 pub mod explore;
 pub mod inbox;
 pub mod knowledge;

@@ -14,3 +14,8 @@ registry = "sparse+https://rsproxy.cn/index/"
 # 告警。这里与 rustc 默认值保持一致，外部显式设置时仍可覆盖。
 [env]
 MACOSX_DEPLOYMENT_TARGET = "10.12"
+# gpui_platform_apple 的构建脚本会在 registry 源码目录里嵌套调用
+# `cargo metadata`，那里读不到本项目的镜像配置；把 rsproxy 源变量传进子进程，
+# 避免它回退到 ~/.cargo/config.toml 的全局源。
+CARGO_SOURCE_CRATES_IO_REPLACE_WITH = "rsproxy"
+CARGO_SOURCE_RSPROXY_REGISTRY = "sparse+https://rsproxy.cn/index/"

@@ -4,8 +4,6 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-# vendor/gpui-monaco 保持为独立 workspace，避免被 path 依赖隐式纳入主 workspace。
-exclude = ["vendor"]
 
 [workspace.package]
 version = "0.1.0"
@@ -28,9 +26,6 @@ vkx = { path = "crates/vkx" }
 client = { path = "crates/client" }
 kernel = { path = "crates/kernel" }
 terminal = { path = "crates/terminal" }
-gpui-monaco = { path = "vendor/gpui-monaco/crates/gpui-monaco" }
-gpui-monaco-languages = { path = "vendor/gpui-monaco/crates/gpui-monaco-languages" }
-
 alacritty_terminal = "0.26"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -47,9 +42,7 @@ libc = "0.2"
 sha2 = "0.11"
 
 # 发布包使用薄 LTO 和单 codegen unit 换取运行时性能，并剥离符号以缩小体积。
-# 该 profile 只属于本 workspace；vendor/gpui-monaco 是独立 workspace 且不定义
-# profile，作为 path 依赖参与本 profile 编译。panic 保持默认 unwind，避免破坏
-# tokio/gpui 的 catch_unwind 行为。
+# panic 保持默认 unwind，避免破坏 tokio/gpui 的 catch_unwind 行为。
 [profile.release]
 opt-level = 3
 lto = "thin"

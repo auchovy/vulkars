@@ -26,8 +26,6 @@ base64.workspace = true
 tokio.workspace = true
 futures-util.workspace = true
 terminal.workspace = true
-gpui-monaco.workspace = true
-gpui-monaco-languages.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
 raw-window-handle = "0.6"

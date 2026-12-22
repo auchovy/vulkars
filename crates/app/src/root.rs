@@ -29,7 +29,6 @@ use theme::Theme;
 use tokio::sync::mpsc;
 
 use crate::composer;
-use crate::editor;
 use crate::explore;
 use crate::inbox;
 use crate::inbox::model::{InboxAction, InboxDecision};
@@ -84,7 +83,6 @@ pub struct VulkarsApp {
     _connect_dialog_subscription: Option<Subscription>,
     /// 递增令牌，使尚未触发的轮询定时器自动失效。
     connect_poll: u64,
-    editor: Entity<editor::Screen>,
     layout: LayoutState,
     /// 侧栏宽度弹簧动画，标题栏左段与侧栏面板共享同一个宽度。
     sidebar_motion: PanelMotion,
@@ -156,7 +154,6 @@ impl VulkarsApp {
         let plugin_navigation = navigation.clone();
         let plugin = cx.new(|cx| plugin::Screen::new(cx, plugin_navigation));
         let terminal = cx.new(terminal::Screen::new);
-        let editor = cx.new(editor::Screen::new);
         let side_panel = cx.new(|_| SidePanel::new());
         let sidebar_motion = PanelMotion::new(if layout.sidebar.opened {
             layout.sidebar.width
@@ -183,7 +180,6 @@ impl VulkarsApp {
             connect_dialog: None,
             _connect_dialog_subscription: None,
             connect_poll: 0,
-            editor,
             layout,
             sidebar_motion,
             side_panel_motion,
@@ -331,14 +327,8 @@ impl VulkarsApp {
                 this.apply_appearance(cx);
             }
         });
-        let editor = cx.observe(&self.editor, |_, editor, cx| {
-            if editor.update(cx, |screen, _| screen.take_close_requested()) {
-                editor.update(cx, |screen, cx| screen.close(cx));
-            }
-            cx.notify();
-        });
         self._subscriptions = vec![
-            composer, session, side_panel, inbox, connect, scheduled, navigation, settings, editor,
+            composer, session, side_panel, inbox, connect, scheduled, navigation, settings,
         ];
     }
 
@@ -1557,41 +1547,6 @@ impl VulkarsApp {
             .update(cx, |navigation, cx| navigation.navigate(route, cx));
     }
 
-    /// 弹出系统文件选择器并打开所选文件到编辑器。
-    pub(crate) fn open_file_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let receiver = cx.prompt_for_paths(gpui::PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: None,
-        });
-        cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(paths))) = receiver.await else {
-                return;
-            };
-            let Some(path) = paths.into_iter().next() else {
-                return;
-            };
-            let content = match std::fs::read_to_string(&path) {
-                Ok(content) => content,
-                Err(error) => {
-                    let _ = this.update(cx, |app, cx| {
-                        app.error = Some(format!("无法打开 {}：{error}", path.display()));
-                        cx.notify();
-                    });
-                    return;
-                }
-            };
-            let _ = this.update_in(cx, |app, window, cx| {
-                app.editor.update(cx, |screen, cx| {
-                    screen.open(editor::OpenFile::new(path, content), window, cx);
-                });
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
     pub(crate) fn toggle_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.layout.toggle_terminal() {
             let cwd = terminal_working_directory();
@@ -1679,32 +1634,6 @@ impl VulkarsApp {
         cx.notify();
     }
 
-    /// 把当前编辑器文档写回原路径；失败时显示到根横幅。
-    pub(crate) fn save_editor(&mut self, cx: &mut Context<Self>) {
-        let (path, text) = {
-            let editor = self.editor.read(cx);
-            if !editor.is_open() {
-                return;
-            }
-            let Some(path) = editor.path().map(PathBuf::from) else {
-                return;
-            };
-            let Some(text) = editor.text(cx) else {
-                return;
-            };
-            (path, text)
-        };
-        match std::fs::write(&path, text) {
-            Ok(()) => {
-                self.editor.update(cx, |screen, cx| screen.mark_saved(cx));
-                self.error = None;
-            }
-            Err(error) => {
-                self.error = Some(format!("保存 {} 失败：{error}", path.display()));
-            }
-        }
-        cx.notify();
-    }
 }
 
 /// 注册窗口级动作监听；只应在应用启动时调用一次。
@@ -1809,9 +1738,7 @@ impl Render for VulkarsApp {
             &route
         };
 
-        let (main, footer): (AnyElement, Option<AnyElement>) = if self.editor.read(cx).is_open() {
-            (self.editor.clone().into_any_element(), None)
-        } else {
+        let (main, footer): (AnyElement, Option<AnyElement>) = {
             let composer = Some(self.composer.clone().into_any_element());
             match effective_route {
                 // 新建会话页的输入区位于页面垂直中心，由屏幕内部容纳。
