@@ -11,7 +11,7 @@ use ui::icons::Icon;
 use super::search::{self, SearchField};
 
 /// 左侧栏宽度：比主侧栏窄，给内容区留出阅读宽度。
-const RAIL_WIDTH: f32 = 188.;
+pub(crate) const RAIL_WIDTH: f32 = 188.;
 
 /// 设置分区，顺序与导航一致。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,6 +68,7 @@ pub fn render(
         .min_h(px(0.))
         .flex()
         .flex_col()
+        .rounded_bl(theme.layout.radius_dialog)
         .px(px(12.))
         .pt(px(8.))
         .pb(px(12.))

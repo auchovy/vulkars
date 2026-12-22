@@ -22,13 +22,12 @@ pub fn render(
     on_search_key: impl Fn(&KeyDownEvent, &mut Window, &mut App) -> bool + 'static,
     on_close: impl Fn(&ClickEvent, &mut Window, &mut App) + Clone + 'static,
 ) -> AnyElement {
-    let header = div()
+    let title = div()
         .flex_shrink_0()
         .h(px(48.))
         .px(px(20.))
         .flex()
         .items_center()
-        .justify_between()
         .child(
             div()
                 .text_size(px(13.))
@@ -36,7 +35,15 @@ pub fn render(
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.colors.text_base)
                 .child("设置"),
-        )
+        );
+
+    let close = div()
+        .flex_shrink_0()
+        .h(px(48.))
+        .px(px(20.))
+        .flex()
+        .items_center()
+        .justify_end()
         .child(
             div()
                 .id("settings-close")
@@ -56,28 +63,48 @@ pub fn render(
         .max_w(px(800.))
         .h_full()
         .max_h(px(780.))
-        .flex_col()
+        .flex_row()
         .rounded(theme.layout.radius_dialog)
         .bg(theme.colors.main_bg)
-        .child(header)
+        .child(
+            div()
+                .w(px(sidebar::RAIL_WIDTH))
+                .h_full()
+                .flex_shrink_0()
+                .flex()
+                .flex_col()
+                .rounded_l(theme.layout.radius_dialog)
+                .bg(theme.colors.sidebar_bg)
+                .child(title)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h(px(0.))
+                        .flex()
+                        .child(sidebar::render(
+                            theme,
+                            active,
+                            search,
+                            on_select,
+                            on_search_key,
+                        )),
+                ),
+        )
+        .child(widgets::vertical_hairline(theme.colors.divider))
         .child(
             div()
                 .flex_1()
+                .min_w(px(0.))
                 .min_h(px(0.))
+                .h_full()
                 .flex()
-                .child(sidebar::render(
-                    theme,
-                    active,
-                    search,
-                    on_select,
-                    on_search_key,
-                ))
+                .flex_col()
+                .child(close)
                 .child(
                     div()
                         .flex_1()
                         .min_w(px(0.))
                         .min_h(px(0.))
-                        .h_full()
                         .flex()
                         .flex_col()
                         .child(content),
