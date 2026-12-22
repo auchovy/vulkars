@@ -20,7 +20,7 @@ server ──▶ protocol
   │
 client ──▶ protocol
 
-app ──▶ ui ──▶ gpui
+app ──▶ ui ──▶ theme ──▶ gpui
  │
  ├────▶ protocol
  ├────▶ client
@@ -33,7 +33,7 @@ ui、platform、store、service、client 互不依赖 app；任何下层都不�
 
 模块化硬约束（评审时逐条检查）：
 
-1. **单一职责**：每个 crate / `app` 子模块只有一个变化原因。UI 控件只在 `ui`；
+1. **单一职责**：每个 crate / `app` 子模块只有一个变化原因。设计 token 只在 `theme`，UI 控件只在 `ui`；
    平台能力只在 `platform`；持久化只在 `store`；服务生命周期只在 `service`；
    远端契约只在 `client`/`protocol`；业务屏幕只在 `app::<domain>`。
 2. **低耦合**：
