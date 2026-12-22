@@ -60,6 +60,7 @@ pub fn render(
                 .w_full()
                 .flex()
                 .flex_col()
+                .overflow_hidden()
                 .child(scroller)
                 .child(div().absolute().inset_0().child(selection_layer))
                 .when(!view.following, |el| {
