@@ -6,10 +6,10 @@
 //! 对应 Electron `packages/app/src/composer/suggestions/machine.ts`
 //! 与 `editor/interaction.ts` 里的斜杠命令、文件提及和历史搜索。
 
-use gpui::{App, ClickEvent, Div, ScrollHandle, Stateful, Window};
+use gpui::{App, ClickEvent, IntoElement, ScrollHandle, Window};
 
 use crate::composer::view::suggestions::{
-    SuggestionEntry, SuggestionEntryKind, SuggestionGroup, SuggestionsView,
+    SuggestionEntry, SuggestionEntryKind, SuggestionsView,
 };
 use theme::Theme;
 
@@ -324,17 +324,13 @@ fn filter(kind: PopoverKind, source: &[Suggestion], query: &str) -> Vec<Suggesti
 pub fn render(
     theme: &Theme,
     list: &SuggestionList,
+    serial: usize,
     scroll: &ScrollHandle,
     on_pick: impl Fn(&str, &ClickEvent, &mut Window, &mut App) + Clone + 'static,
-) -> Option<Stateful<Div>> {
+) -> Option<impl IntoElement> {
     if !list.is_open() {
         return None;
     }
-    let group = match list.kind()? {
-        PopoverKind::Command => SuggestionGroup::Command,
-        PopoverKind::Mention => SuggestionGroup::Mention,
-        PopoverKind::History => SuggestionGroup::History,
-    };
     let items = list
         .items()
         .iter()
@@ -351,9 +347,8 @@ pub fn render(
         })
         .collect::<Vec<_>>();
     let view = SuggestionsView {
-        group,
         active: list.active_index(),
         items: &items,
     };
-    crate::composer::view::suggestions::render(theme, &view, scroll, on_pick)
+    crate::composer::view::suggestions::render(theme, &view, serial, scroll, on_pick)
 }

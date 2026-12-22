@@ -118,6 +118,8 @@ pub struct Screen {
     pub suggestions: SuggestionList,
     /// 补全列表的滚动位置，高亮移动时滚动到可见项。
     suggestion_scroll: ScrollHandle,
+    /// 每次打开补全浮层递增，给弹出动画提供独立且稳定的元素 ID。
+    suggestion_serial: usize,
     /// 打开历史补全前的草稿快照，关闭历史列表时恢复。
     history_restore: Option<String>,
     pub commands: Vec<Suggestion>,
@@ -173,6 +175,7 @@ impl Screen {
             controls: Controls::default(),
             suggestions: SuggestionList::default(),
             suggestion_scroll: ScrollHandle::default(),
+            suggestion_serial: 0,
             history_restore: None,
             commands: default_commands(),
             context_items: Vec::new(),
@@ -384,6 +387,7 @@ impl Screen {
         }
         if self.suggestions.kind() != Some(PopoverKind::History) {
             self.history_restore = Some(self.draft.text().to_string());
+            self.suggestion_serial = self.suggestion_serial.wrapping_add(1);
         }
         self.suggestions.open_history(query, self.history.entries());
         self.scroll_suggestions_top();
@@ -978,6 +982,7 @@ impl Screen {
                     return;
                 }
                 self.history_restore = None;
+                self.suggestion_serial = self.suggestion_serial.wrapping_add(1);
                 self.suggestions.open_commands(&query, &self.commands);
                 self.scroll_suggestions_top();
             }
@@ -989,6 +994,7 @@ impl Screen {
                     }
                 } else {
                     self.history_restore = None;
+                    self.suggestion_serial = self.suggestion_serial.wrapping_add(1);
                     self.suggestions.open_mentions(&query, &self.context_items);
                     self.scroll_suggestions_top();
                 }
@@ -1642,6 +1648,7 @@ impl Render for Screen {
         let popover = suggestions::render(
             &theme,
             &self.suggestions,
+            self.suggestion_serial,
             &self.suggestion_scroll,
             on_pick,
         );

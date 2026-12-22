@@ -46,7 +46,20 @@ where
         .flex()
         .flex_col();
     if let Some(popover) = popover {
-        inner = inner.child(div().mb(px(8.)).child(popover));
+        // 零高锚点：浮层绝对定位在卡片上方 8px，向上增长，不参与布局计算。
+        inner = inner.child(
+            div().relative().w_full().h(px(0.)).child(
+                deferred(
+                    div()
+                        .absolute()
+                        .left(px(0.))
+                        .right(px(0.))
+                        .bottom(px(8.))
+                        .child(popover),
+                )
+                .with_priority(1),
+            ),
+        );
     }
 
     div()
