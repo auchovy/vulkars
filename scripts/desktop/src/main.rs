@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-//! `cargo desktop` 外部子命令：先构建本机服务，再运行桌面客户端。
+//! `cargo desktop` 外部子命令：按生产优化配置构建并运行桌面客户端。
 //!
 //! 客户端会复用同目录的 `vulkars-server` 并托管该子进程。
 
@@ -38,16 +38,24 @@ fn run() -> Result<ExitCode, Box<dyn Error>> {
     }
 }
 
-/// 先构建服务端，再运行客户端；客户端会复用同目录的 `vulkars-server` 并托管它。
+/// 按 release 配置构建服务端，再运行客户端；客户端会复用同目录的
+/// `vulkars-server` 并托管它。
 fn desktop() -> Result<ExitCode, Box<dyn Error>> {
     let status = cargo()
-        .args(["build", "--package", "server", "--bin", "vulkars-server"])
+        .args([
+            "build",
+            "--release",
+            "--package",
+            "server",
+            "--bin",
+            "vulkars-server",
+        ])
         .status()?;
     if !status.success() {
         return Err(format!("构建 vulkars-server 失败: {status}").into());
     }
     let status = cargo()
-        .args(["run", "--package", "app", "--bin", "vulkars"])
+        .args(["run", "--release", "--package", "app", "--bin", "vulkars"])
         .status()?;
     Ok(ExitCode::from(status.code().unwrap_or(1) as u8))
 }
