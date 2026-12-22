@@ -1937,30 +1937,13 @@ impl Render for VulkarsApp {
                             let header_title = session::header::session_title(model);
                             let (status_label, status_variant) =
                                 session::header::status_badge(model);
-                            let actions = session::header::action_views(&screen.command_context());
                             let view = session::header::view(
                                 model,
                                 &header_title,
                                 &status_label,
                                 status_variant,
-                                &actions,
                             );
-                            let session = self.session.clone();
-                            let on_action =
-                                move |action: crate::session::view::header::HeaderAction,
-                                      _window: &mut Window,
-                                      cx: &mut App| {
-                                    let crate::session::view::header::HeaderAction::Command(index) =
-                                        action;
-                                    if let Some(id) =
-                                        session::header::HEADER_COMMANDS.get(index).copied()
-                                    {
-                                        let _ = session.update(cx, |screen, cx| {
-                                            screen.handle_command(id, cx);
-                                        });
-                                    }
-                                };
-                            crate::session::view::header::render(&theme, &view, on_action)
+                            crate::session::view::header::render(&theme, &view)
                         };
                         crate::shell::page::panel()
                             .child(head)
