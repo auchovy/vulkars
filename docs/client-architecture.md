@@ -44,8 +44,9 @@ ui、platform、store、service、client 互不依赖 app；任何下层都不�
    - `ui` 不包含任何业务状态，也不依赖 `app`/`protocol`/`client`。
 3. **可扩展**：新增一个屏幕 = 新增 `crates/app/src/<domain>/` 实现统一的 `Screen` 契约，
    在 `navigation::Route` 加一个变体，在 `root` 的路由分发里挂一项；不改其它域。
-4. **主题与文案**：颜色/圆角/阴影/尺寸只取自 `crates/theme/src/lib.rs`，其值来自
-   `packages/ui/src/styles/tokens/theme.css`；界面文案直接写中文（与现有 Rust 界面一致），
+4. **主题与文案**：颜色/圆角/阴影/尺寸只取自 `crates/theme`，其值来自
+   `packages/ui/src/styles/tokens/theme.css`；每个主题必须同时提供浅色与深色两套配色；
+   界面文案直接写中文（与现有 Rust 界面一致），
    菜单文案取自 `packages/app/src/runtime/i18n/zh.ts` 并落在 `crates/platform/src/menu.rs`。
 
 ## 2. Electron 客户端 → Rust 映射
@@ -63,7 +64,7 @@ ui、platform、store、service、client 互不依赖 app；任何下层都不�
 | `packages/desktop/src/preload`、`shared/ipc-rpc` | IPC 桥与契约 | **消失**；渲染进程直接调 `app::runtime::platform` → `platform`/`store`/`service`，HTTP 走 `client` |
 | `packages/desktop/src/renderer` | 桌面启动、缩放、路由存储、通知 | `app::runtime`（平台适配）、`app::shell`（路由/布局）、`app::root`（启动） |
 | `packages/client`（~19k LOC） | HTTP/SSE 生成式客户端、探活 | `crates/client`（已有 `Client`/`EventStream`/`transport`） |
-| `packages/ui/src/styles/tokens/theme.css` | 唯一设计 token 来源 | `crates/theme/src/lib.rs` |
+| `packages/ui/src/styles/tokens/theme.css` | 唯一设计 token 来源 | `crates/theme/src/themes/vk.rs`（当前主题 `VK`） |
 
 ### 2.2 前端功能域（`packages/app/src` → `crates/app/src`）
 
@@ -206,8 +207,9 @@ impl gpui::Render for Screen {
 
 ### 3.5 UI 接口（`crates/theme`、`crates/ui`）
 
-- `crates/theme/src/lib.rs`：`Colors`（浅/深）、`Layout`、`Theme::{light, dark, from_appearance, menu_shadow}`，
-  以及编辑器与 diff 的 `theme::editor` token。
+- `crates/theme/src`：`themes::{ThemeDefinition, ThemeMode, Vk}` 定义主题标准（每个主题必须
+  同时提供浅色与深色两套配色），默认主题 `VK` 的配色在 `themes/vk.rs`；`Theme::{light, dark, from_mode, from_definition, from_appearance, menu_shadow}`；
+  `colors.rs` 定义 `Colors`，`layout.rs` 定义 `Layout`，`editor.rs` 提供 `theme::editor` token。
 - `crates/ui/src`：只保留通用组件——`icons`（含 `icons/*.svg`）、`widgets`（基础控件）、
   `markdown`（Markdown 渲染）与 `selection`（跨块文本选区）。所有控件只接收 `&Theme`
   与数据/回调，不持业务状态。
