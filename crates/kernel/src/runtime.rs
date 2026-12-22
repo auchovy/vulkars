@@ -1332,6 +1332,7 @@ impl Runtime {
         }
         if let Some(archived) = update.archived {
             session.archived = archived;
+            session.info.archived = archived;
             if archived {
                 self.cancel_turn(session_id)?;
             }

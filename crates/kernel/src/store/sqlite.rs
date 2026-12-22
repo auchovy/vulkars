@@ -372,7 +372,7 @@ impl SessionStore for SqliteStore {
         let connection = self.lock();
         let mut statement = connection
             .prepare(
-                "SELECT id, title, time_created, time_updated,
+                "SELECT id, title, time_created, time_updated, time_archived,
                  tokens_input, tokens_output, tokens_reasoning,
                  tokens_cache_read, tokens_cache_write,
                  stat_turns, stat_steps, stat_model_time, stat_tool_time,
@@ -414,7 +414,7 @@ impl SessionStore for SqliteStore {
     fn load_info(&self, id: &SessionId) -> Result<Option<SessionInfo>, KernelError> {
         self.lock()
             .query_row(
-                "SELECT id, title, time_created, time_updated,
+                "SELECT id, title, time_created, time_updated, time_archived,
                  tokens_input, tokens_output, tokens_reasoning,
                  tokens_cache_read, tokens_cache_write,
                  stat_turns, stat_steps, stat_model_time, stat_tool_time,
@@ -1426,6 +1426,7 @@ fn read_session_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SessionInfo> {
         title: row.get("title")?,
         created_at: row.get("time_created")?,
         updated_at: row.get("time_updated")?,
+        archived: row.get::<_, Option<i64>>("time_archived")?.is_some(),
         tokens: Some(read_tokens(row)?),
         stats: read_stats(row)?,
     })

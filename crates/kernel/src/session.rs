@@ -50,6 +50,7 @@ impl Session {
                 title,
                 created_at: now,
                 updated_at: now,
+                archived: false,
                 tokens: Some(TokenUsage::default()),
                 stats: Some(SessionStats::default()),
             },

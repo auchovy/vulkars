@@ -8,12 +8,13 @@
 //! 数据投影和动作到路由的映射由 app 层负责。
 
 use gpui::{
-    AnyElement, App, BoxShadow, Div, FontWeight, Pixels, SharedString, Stateful, Window, div,
+    AnyElement, App, Div, FontWeight, Pixels, ScrollHandle, SharedString, Stateful, Window, div,
     prelude::*, px,
 };
 
-use ui::icons::{self, Icon};
 use theme::{Theme, ui_rem};
+use ui::icons::{self, Icon};
+use ui::widgets::{BadgeVariant, ButtonVariant, badge, button, checkbox};
 
 /// 侧栏一级导航的目的地，顺序与 Electron `primary-nav.tsx` 的
 /// `DESTINATIONS` 一致。
@@ -62,9 +63,17 @@ impl RailDestination {
 pub enum SidebarAction {
     NewSession,
     Navigate(RailDestination),
+    Search,
+    Archive,
+    Locate,
     ToggleProject(usize),
     OpenSession { project: usize, session: usize },
     Settings,
+    ManagerClose,
+    ManagerRefresh,
+    ManagerToggle(usize),
+    ManagerArchive,
+    ManagerUnarchive,
 }
 
 /// 会话行的只读数据。
@@ -82,6 +91,20 @@ pub trait SidebarProjectData {
     fn sessions(&self) -> &[Self::Session];
 }
 
+/// 会话管理面板里的单行只读数据。
+pub struct SidebarManagerEntry<'a> {
+    pub title: &'a str,
+    pub archived: bool,
+    pub selected: bool,
+}
+
+/// 会话管理面板的视图数据；`Some` 时滚动区显示会话管理列表。
+pub struct SidebarManagerView<'a> {
+    pub entries: &'a [SidebarManagerEntry<'a>],
+    pub loading: bool,
+    pub error: Option<&'a str>,
+}
+
 /// 侧栏视图数据；`projects` 直接借用调用方模型，不复制行。
 pub struct SidebarView<'a, P> {
     /// 侧栏宽度，由调用方按布局状态给出。
@@ -90,17 +113,31 @@ pub struct SidebarView<'a, P> {
     pub active_project: Option<usize>,
     pub selected_session: Option<(usize, usize)>,
     pub projects: &'a [P],
+    /// 侧栏滚动区句柄，用于定位按钮滚动到当前会话行。
+    pub scroll: &'a ScrollHandle,
+    /// 搜索关键词；非空时只保留标题或项目名匹配的行。
+    pub query: &'a str,
+    /// 会话管理面板数据；`Some` 时滚动区改为会话管理列表。
+    pub manager: Option<SidebarManagerView<'a>>,
     pub account_name: Option<&'a str>,
     pub reconnecting: bool,
 }
 
 /// 渲染可交互侧栏；`on_action` 在点击时收到动作，事件边界只持有
-/// 它捕获的轻量实体或小 id。
-pub fn render<P, F>(theme: &Theme, view: &SidebarView<'_, P>, on_action: F) -> AnyElement
+/// 它捕获的轻量实体或小 id。`search_input` 为 `Some` 时在工作区行下方
+/// 展开搜索框，内容由调用方用通用输入控件构造。
+pub fn render<P, F>(
+    theme: &Theme,
+    view: &SidebarView<'_, P>,
+    search_input: Option<AnyElement>,
+    on_action: F,
+) -> AnyElement
 where
     P: SidebarProjectData,
     F: Fn(SidebarAction, &mut Window, &mut App) + Clone + 'static,
 {
+    let search_open = search_input.is_some();
+    let manager_open = view.manager.is_some();
     div()
         .relative()
         .w(view.width)
@@ -113,6 +150,19 @@ where
         .child(brand(theme))
         .child(new_session_button(theme, &on_action))
         .child(primary_nav(theme, view.active_rail, &on_action))
+        .child(workspace_actions(
+            theme,
+            view.selected_session.is_some() && !manager_open,
+            search_open,
+            manager_open,
+            &on_action,
+        ))
+        .when_some(search_input, |el, input| {
+            el.child(div().flex_shrink_0().px(px(8.)).pb(px(4.)).child(input))
+        })
+        .when_some(view.manager.as_ref(), |el, manager| {
+            el.child(manager_controls(theme, manager, &on_action))
+        })
         .child(scroll_area(theme, view, &on_action))
         .child(footer(theme, view, &on_action))
         .into_any_element()
@@ -123,7 +173,7 @@ pub fn render_static<P: SidebarProjectData>(
     theme: &Theme,
     view: &SidebarView<'_, P>,
 ) -> AnyElement {
-    render(theme, view, |_, _, _| {})
+    render(theme, view, None, |_, _, _| {})
 }
 
 fn brand(theme: &Theme) -> Div {
@@ -144,15 +194,9 @@ fn brand(theme: &Theme) -> Div {
                 .text_size(ui_rem(12.))
                 .line_height(ui_rem(18.))
                 .text_color(theme.colors.sidebar_text_tertiary)
-                .shadow(vec![inset_hairline(theme)])
+                .shadow(vec![ui::widgets::inset_hairline(theme.colors.hairline)])
                 .child("预览版 v3.6.3"),
         )
-}
-
-fn inset_hairline(theme: &Theme) -> BoxShadow {
-    BoxShadow::new(px(0.), px(0.), theme.colors.hairline.into())
-        .spread_radius(px(0.5))
-        .inset()
 }
 
 fn new_session_button<F>(theme: &Theme, on_action: &F) -> Stateful<Div>
@@ -236,7 +280,7 @@ where
                 )
                 .when(selected, |el| {
                     el.bg(theme.colors.raised_bg)
-                        .shadow(vec![inset_hairline(theme)])
+                        .shadow(vec![ui::widgets::inset_hairline(theme.colors.hairline)])
                         .child(selected_bar(theme))
                 });
             nav.child(attach(row, SidebarAction::Navigate(destination), on_action))
@@ -256,94 +300,393 @@ fn selected_bar(theme: &Theme) -> Div {
         .bg(theme.colors.text_row)
 }
 
-fn scroll_area<P, F>(theme: &Theme, view: &SidebarView<'_, P>, on_action: &F) -> AnyElement
+fn workspace_actions<F>(
+    theme: &Theme,
+    locatable: bool,
+    search_open: bool,
+    manager_open: bool,
+    on_action: &F,
+) -> Div
+where
+    F: Fn(SidebarAction, &mut Window, &mut App) + Clone + 'static,
+{
+    div()
+        .mt(px(8.))
+        .h(px(28.))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_end()
+        .gap(px(2.))
+        .pl(px(8.))
+        .pr(px(12.))
+        .child(head_button(
+            theme,
+            "sidebar-workspace-search",
+            Icon::NewMagnifyingGlass,
+            SidebarAction::Search,
+            true,
+            search_open,
+            on_action,
+        ))
+        .child(head_button(
+            theme,
+            "sidebar-workspace-archive",
+            Icon::ArchiveBox,
+            SidebarAction::Archive,
+            true,
+            manager_open,
+            on_action,
+        ))
+        .child(head_button(
+            theme,
+            "sidebar-workspace-locate",
+            Icon::Locate,
+            SidebarAction::Locate,
+            locatable,
+            false,
+            on_action,
+        ))
+}
+
+fn head_button<F>(
+    theme: &Theme,
+    id: &'static str,
+    icon: Icon,
+    action: SidebarAction,
+    enabled: bool,
+    pressed: bool,
+    on_action: &F,
+) -> Stateful<Div>
+where
+    F: Fn(SidebarAction, &mut Window, &mut App) + Clone + 'static,
+{
+    let colors = theme.colors;
+    let icon_color = if pressed {
+        colors.text_row
+    } else {
+        colors.sidebar_icon
+    };
+    let button = div()
+        .id(id)
+        .size(px(24.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(theme.layout.radius_row)
+        .group(id)
+        .when(pressed, |el| el.bg(colors.selected_bg))
+        .child(
+            icon.view(16., icon_color)
+                .group_hover(id, move |style| style.text_color(colors.text_row)),
+        );
+    if !enabled {
+        return button.opacity(0.4);
+    }
+    let on_action = on_action.clone();
+    button
+        .cursor_pointer()
+        .when(!pressed, |el| {
+            el.hover(move |style| style.bg(colors.hover_strong))
+        })
+        .on_click(move |_, window, cx| on_action(action, window, cx))
+}
+
+fn scroll_area<P, F>(theme: &Theme, view: &SidebarView<'_, P>, on_action: &F) -> Stateful<Div>
 where
     P: SidebarProjectData,
     F: Fn(SidebarAction, &mut Window, &mut App) + Clone + 'static,
 {
-    let content = if view.projects.is_empty() {
-        div()
-            .px(px(4.))
-            .py(px(8.))
-            .text_size(ui_rem(13.))
-            .line_height(ui_rem(20.))
-            .text_color(theme.colors.sidebar_text_tertiary)
-            .child("还没有会话")
-    } else {
-        let mut base = 0usize;
-        let blocks = view.projects.iter().enumerate().map(|(index, project)| {
-            let block = project_block(theme, view, project, index, base, on_action);
-            base += project.sessions().len();
-            block
-        });
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(2.))
-            .child(section_header(theme, "工作区"))
-            .child(div().flex().flex_col().gap(px(2.)).children(blocks))
-    };
-
-    div()
+    let scroll = div()
         .id("sidebar-scroll")
         .flex_1()
         .min_h(px(0.))
         .w_full()
         .overflow_y_scroll()
+        .track_scroll(view.scroll)
         .px(px(8.))
         .pb(px(12.))
         .flex()
         .flex_col()
-        .gap(px(12.))
-        .child(content)
-        .into_any_element()
+        .gap(px(2.));
+    if let Some(manager) = view.manager.as_ref() {
+        return scroll.child(manager_list(theme, manager, on_action));
+    }
+    let query = view.query.trim().to_lowercase();
+    let filtering = !query.is_empty();
+    let mut rows: Vec<AnyElement> = Vec::new();
+    if view.projects.is_empty() {
+        rows.push(empty_hint(theme, "还没有会话").into_any_element());
+    } else {
+        rows.push(section_header(theme, "工作区").into_any_element());
+        let mut session_base = 0usize;
+        for (index, project) in view.projects.iter().enumerate() {
+            let project_matches = filtering && project.name().to_lowercase().contains(&query);
+            let visible: Vec<usize> = project
+                .sessions()
+                .iter()
+                .enumerate()
+                .filter(|(_, session)| {
+                    !filtering || project_matches || session.title().to_lowercase().contains(&query)
+                })
+                .map(|(offset, _)| offset)
+                .collect();
+            if filtering && !project_matches && visible.is_empty() {
+                session_base += project.sessions().len();
+                continue;
+            }
+            let expanded = if filtering && !visible.is_empty() {
+                true
+            } else {
+                project.expanded()
+            };
+            let row = project_row(
+                theme,
+                project,
+                expanded,
+                view.active_project == Some(index),
+                index,
+            );
+            rows.push(
+                attach(row, SidebarAction::ToggleProject(index), on_action).into_any_element(),
+            );
+            if expanded {
+                for offset in visible {
+                    let session = &project.sessions()[offset];
+                    let row = session_row(
+                        theme,
+                        session.title(),
+                        session.unread(),
+                        view.selected_session == Some((index, offset)),
+                        session_base + offset,
+                    );
+                    let action = SidebarAction::OpenSession {
+                        project: index,
+                        session: offset,
+                    };
+                    rows.push(attach(row, action, on_action).into_any_element());
+                }
+            }
+            session_base += project.sessions().len();
+        }
+        if filtering && rows.len() == 1 {
+            rows.push(empty_hint(theme, "没有匹配的会话").into_any_element());
+        }
+    }
+    scroll.children(rows)
 }
 
-fn project_block<P, F>(
-    theme: &Theme,
-    view: &SidebarView<'_, P>,
-    project: &P,
-    index: usize,
-    session_base: usize,
-    on_action: &F,
-) -> Div
+fn empty_hint(theme: &Theme, label: &str) -> Div {
+    div()
+        .px(px(4.))
+        .py(px(8.))
+        .text_size(ui_rem(13.))
+        .line_height(ui_rem(20.))
+        .text_color(theme.colors.sidebar_text_tertiary)
+        .child(label.to_owned())
+}
+
+/// 会话管理面板的标题、刷新与关闭按钮，以及批量归档/恢复操作行。
+fn manager_controls<F>(theme: &Theme, manager: &SidebarManagerView<'_>, on_action: &F) -> Div
 where
-    P: SidebarProjectData,
     F: Fn(SidebarAction, &mut Window, &mut App) + Clone + 'static,
 {
-    let active = view.active_project == Some(index);
-    let row = project_row(theme, project, active, index);
-    let row = attach(row, SidebarAction::ToggleProject(index), on_action);
-    let block = div().flex().flex_col().gap(px(2.)).child(row);
-    if !project.expanded() || project.sessions().is_empty() {
-        return block;
-    }
-    let sessions = project
-        .sessions()
+    let title = format!("会话管理 {}", manager.entries.len());
+    let head = div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .px(px(8.))
+        .h(px(28.))
+        .child(
+            div()
+                .min_w(px(0.))
+                .flex_1()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .text_size(ui_rem(13.))
+                .line_height(ui_rem(20.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme.colors.sidebar_text)
+                .child(title),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(2.))
+                .child(small_icon_button(
+                    theme,
+                    "sidebar-manager-refresh",
+                    Icon::Refresh,
+                    SidebarAction::ManagerRefresh,
+                    on_action,
+                ))
+                .child(small_icon_button(
+                    theme,
+                    "sidebar-manager-close",
+                    Icon::XmarkSmall,
+                    SidebarAction::ManagerClose,
+                    on_action,
+                )),
+        );
+    let active = manager
+        .entries
         .iter()
-        .enumerate()
-        .map(|(offset, session)| {
-            let row = session_row(
-                theme,
-                session.title(),
-                session.unread(),
-                view.selected_session == Some((index, offset)),
-                session_base + offset,
-            );
-            let action = SidebarAction::OpenSession {
-                project: index,
-                session: offset,
-            };
-            attach(row, action, on_action)
-        });
-    block.child(
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(2.))
-            .pl(theme.layout.sidebar_child_indent)
-            .children(sessions),
+        .filter(|entry| entry.selected && !entry.archived)
+        .count();
+    let archived = manager
+        .entries
+        .iter()
+        .filter(|entry| entry.selected && entry.archived)
+        .count();
+    let actions = div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .px(px(8.))
+        .pb(px(6.))
+        .child(
+            div()
+                .min_w(px(0.))
+                .flex_1()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .text_size(ui_rem(12.))
+                .line_height(ui_rem(18.))
+                .text_color(theme.colors.sidebar_text_tertiary)
+                .child(format!("已选 {} 项", active + archived)),
+        )
+        .child(manager_button(
+            theme,
+            "sidebar-manager-archive",
+            "归档",
+            manager.loading || active == 0,
+            SidebarAction::ManagerArchive,
+            on_action,
+        ))
+        .child(manager_button(
+            theme,
+            "sidebar-manager-unarchive",
+            "恢复",
+            manager.loading || archived == 0,
+            SidebarAction::ManagerUnarchive,
+            on_action,
+        ));
+    div().flex_shrink_0().pb(px(4.)).child(head).child(actions)
+}
+
+fn small_icon_button<F>(
+    theme: &Theme,
+    id: &'static str,
+    icon: Icon,
+    action: SidebarAction,
+    on_action: &F,
+) -> Stateful<Div>
+where
+    F: Fn(SidebarAction, &mut Window, &mut App) + Clone + 'static,
+{
+    let colors = theme.colors;
+    let on_action = on_action.clone();
+    div()
+        .id(id)
+        .size(px(24.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(theme.layout.radius_row)
+        .group(id)
+        .cursor_pointer()
+        .hover(move |style| style.bg(colors.hover_strong))
+        .child(
+            icon.view(16., colors.sidebar_icon)
+                .group_hover(id, move |style| style.text_color(colors.text_row)),
+        )
+        .on_click(move |_, window, cx| on_action(action, window, cx))
+}
+
+fn manager_button<F>(
+    theme: &Theme,
+    id: &'static str,
+    label: &'static str,
+    disabled: bool,
+    action: SidebarAction,
+    on_action: &F,
+) -> Stateful<Div>
+where
+    F: Fn(SidebarAction, &mut Window, &mut App) + Clone + 'static,
+{
+    let on_action = on_action.clone();
+    button(
+        theme,
+        id,
+        label,
+        ButtonVariant::Secondary,
+        disabled,
+        move |_, window, cx| on_action(action, window, cx),
     )
+    .h(px(28.))
+    .px(px(10.))
+    .text_size(ui_rem(12.))
+    .line_height(ui_rem(18.))
+    .rounded(theme.layout.radius_row)
+}
+
+fn manager_list<F>(theme: &Theme, manager: &SidebarManagerView<'_>, on_action: &F) -> AnyElement
+where
+    F: Fn(SidebarAction, &mut Window, &mut App) + Clone + 'static,
+{
+    if let Some(error) = manager.error {
+        return empty_hint(theme, error)
+            .text_color(theme.colors.danger)
+            .into_any_element();
+    }
+    if manager.loading && manager.entries.is_empty() {
+        return empty_hint(theme, "正在加载会话…").into_any_element();
+    }
+    if manager.entries.is_empty() {
+        return empty_hint(theme, "还没有会话").into_any_element();
+    }
+    let rows = manager.entries.iter().enumerate().map(|(index, entry)| {
+        let handler = on_action.clone();
+        let checkbox = checkbox(
+            theme,
+            ("sidebar-manager-row", index),
+            entry.title.to_owned(),
+            entry.selected,
+            false,
+            move |_, window, cx| handler(SidebarAction::ManagerToggle(index), window, cx),
+        );
+        let row = div()
+            .id(("sidebar-manager-line", index))
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .h(theme.layout.sidebar_row_height)
+            .px(px(8.))
+            .rounded(theme.layout.radius_row)
+            .hover(|style| style.bg(theme.colors.hover_strong))
+            .child(
+                div()
+                    .min_w(px(0.))
+                    .flex_1()
+                    .overflow_hidden()
+                    .child(checkbox.flex_1().min_w(px(0.))),
+            );
+        if entry.archived {
+            row.child(badge(theme, "已归档", BadgeVariant::Subtle).flex_shrink_0())
+        } else {
+            row
+        }
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(2.))
+        .children(rows)
+        .into_any_element()
 }
 
 fn section_header(theme: &Theme, label: &'static str) -> Div {
@@ -363,10 +706,11 @@ fn section_header(theme: &Theme, label: &'static str) -> Div {
 fn project_row<P: SidebarProjectData>(
     theme: &Theme,
     project: &P,
+    expanded: bool,
     active: bool,
     index: usize,
 ) -> Stateful<Div> {
-    let icon = if project.expanded() {
+    let icon = if expanded {
         Icon::FolderOpen
     } else {
         Icon::Folder
@@ -418,7 +762,8 @@ fn session_row(
         .items_center()
         .gap(px(8.))
         .rounded(theme.layout.radius_row)
-        .px(px(8.))
+        .pl(px(8.) + theme.layout.sidebar_child_indent)
+        .pr(px(8.))
         .text_size(ui_rem(14.))
         .line_height(ui_rem(20.))
         .text_color(theme.colors.text_row)
@@ -444,7 +789,7 @@ fn session_row(
         })
         .when(selected, |el| {
             el.bg(theme.colors.raised_bg)
-                .shadow(vec![inset_hairline(theme)])
+                .shadow(vec![ui::widgets::inset_hairline(theme.colors.hairline)])
                 .child(selected_bar(theme))
         })
 }

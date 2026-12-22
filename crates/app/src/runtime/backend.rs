@@ -543,6 +543,14 @@ pub fn start(url: String) -> (Backend, mpsc::UnboundedReceiver<BackendEvent>) {
     )
 }
 
+/// 在共享后端运行时上调度一次性任务；任务通过通道把结果送回界面。
+///
+/// 侧栏等不持有 [`Backend`] 句柄的实体用它直接读取或修改后端状态，
+/// 避免把一次性请求塞进主命令通道再转发。
+pub fn spawn_task(future: impl std::future::Future<Output = ()> + Send + 'static) {
+    runtime().spawn(future);
+}
+
 /// GPUI 自身执行器不能承载 reqwest 的 tokio IO，网络任务统一放在这里。
 fn runtime() -> &'static Runtime {
     static RUNTIME: OnceLock<Runtime> = OnceLock::new();

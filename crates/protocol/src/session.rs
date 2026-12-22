@@ -38,6 +38,9 @@ pub struct SessionInfo {
     pub title: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
+    /// 是否已归档；已归档会话不在工作区侧栏展示，但保留在会话管理面板。
+    #[serde(default)]
+    pub archived: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tokens: Option<TokenUsage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
