@@ -38,13 +38,14 @@ fn run() -> Result<ExitCode, Box<dyn Error>> {
     }
 }
 
-/// 按 release 配置构建服务端，再运行客户端；客户端会复用同目录的
+/// 按生产优化 profile 构建服务端，再运行客户端；客户端会复用同目录的
 /// `vulkars-server` 并托管它。
 fn desktop() -> Result<ExitCode, Box<dyn Error>> {
     let status = cargo()
         .args([
             "build",
-            "--release",
+            "--profile",
+            "desktop",
             "--package",
             "server",
             "--bin",
@@ -55,7 +56,15 @@ fn desktop() -> Result<ExitCode, Box<dyn Error>> {
         return Err(format!("构建 vulkars-server 失败: {status}").into());
     }
     let status = cargo()
-        .args(["run", "--release", "--package", "app", "--bin", "vulkars"])
+        .args([
+            "run",
+            "--profile",
+            "desktop",
+            "--package",
+            "app",
+            "--bin",
+            "vulkars",
+        ])
         .status()?;
     Ok(ExitCode::from(status.code().unwrap_or(1) as u8))
 }

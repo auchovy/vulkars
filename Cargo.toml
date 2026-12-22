@@ -48,3 +48,9 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+# `cargo desktop` 沿用发布优化，但用 16 个 codegen unit 让代码生成并行；
+# 发布包仍保持单 codegen unit。
+[profile.desktop]
+inherits = "release"
+codegen-units = 16
