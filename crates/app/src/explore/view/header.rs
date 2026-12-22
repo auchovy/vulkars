@@ -8,7 +8,7 @@ use gpui::{App, ClickEvent, Div, KeyDownEvent, Window, div, px};
 
 use crate::module;
 use theme::Theme;
-use ui::widgets;
+use ui::widgets::{self, SegmentedDrag, SegmentedEvent};
 
 use crate::explore::catalog::ExploreSection;
 
@@ -50,10 +50,15 @@ where
             Some(view.section.description()),
             actions,
         ))
-        .child(tabs(theme, view.section, on_action))
+        .child(tabs(theme, view.section, view.segmented_drag, on_action))
 }
 
-fn tabs<F>(theme: &Theme, section: ExploreSection, on_action: &F) -> Div
+fn tabs<F>(
+    theme: &Theme,
+    section: ExploreSection,
+    drag: Option<SegmentedDrag>,
+    on_action: &F,
+) -> Div
 where
     F: Fn(ExploreAction, &mut Window, &mut App) + Clone + 'static,
 {
@@ -62,8 +67,10 @@ where
         ExploreSection::Skills => 1,
     };
     let handler = on_action.clone();
-    let on_select = move |index: usize, window: &mut Window, cx: &mut App| {
-        handler(ExploreAction::OpenTab(index), window, cx);
+    let on_event = move |event: SegmentedEvent, window: &mut Window, cx: &mut App| match event {
+        SegmentedEvent::Drag(drag) => handler(ExploreAction::DragTab(drag), window, cx),
+        SegmentedEvent::Commit(index) => handler(ExploreAction::OpenTab(index), window, cx),
+        SegmentedEvent::Cancel => handler(ExploreAction::CancelTabDrag, window, cx),
     };
     let labels = [
         ExploreSection::Plugins.label(),
@@ -75,6 +82,7 @@ where
         "explore-tabs",
         &labels,
         selected,
-        on_select,
+        drag,
+        on_event,
     ))
 }

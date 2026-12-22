@@ -97,11 +97,11 @@ pub struct Colors {
     pub switch_thumb: Rgba,
     /// 开关开启态滑块底色：--v2-grey-300
     pub switch_thumb_on: Rgba,
-    /// 分段控件轨道：浅色 --v2-alpha-light-30，深色 grey-1100 36% 透明
+    /// 分段控件轨道：浅色暖黑 8% 透明，深色 6% 白
     pub segmented_track: Rgba,
-    /// 分段控件选中滑块：浅色 --v2-alpha-light-70，深色 --v2-alpha-light-16
+    /// 分段控件选中滑块：浅色 raised_bg 米白，深色 14% 白
     pub segmented_pill: Rgba,
-    /// 分段控件未选中项悬停：浅色 --v2-alpha-light-30，深色 --v2-alpha-light-8
+    /// 分段控件未选中项悬停：浅色暖黑 5% 透明，深色 4% 白
     pub segmented_hover: Rgba,
     /// --v2-replica-hover-strong：导航栏行悬停
     pub hover_strong: Rgba,

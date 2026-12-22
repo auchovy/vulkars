@@ -6,6 +6,7 @@
 use gpui::{ClickEvent, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, Render, Window};
 
 use theme::Theme;
+use ui::widgets::SegmentedDrag;
 
 use crate::navigation::{Navigation, Route};
 
@@ -20,6 +21,7 @@ pub struct Screen {
     section: ExploreSection,
     query: String,
     selected_id: Option<String>,
+    segmented_drag: Option<SegmentedDrag>,
     search_focus: FocusHandle,
     installed_plugins: Vec<PluginInfo>,
     installed_skills: Vec<InstalledSkill>,
@@ -41,6 +43,7 @@ impl Screen {
             section,
             query: String::new(),
             selected_id,
+            segmented_drag: None,
             search_focus: cx.focus_handle(),
             installed_plugins: Vec::new(),
             installed_skills: Vec::new(),
@@ -92,6 +95,7 @@ impl Screen {
         if changed {
             self.section = next_section;
             self.selected_id = id.clone();
+            self.segmented_drag = None;
             cx.notify();
         }
     }
@@ -188,12 +192,22 @@ impl Screen {
     fn on_action(&mut self, action: ExploreAction, cx: &mut Context<Self>) {
         match action {
             ExploreAction::OpenTab(index) => {
+                self.segmented_drag = None;
+                cx.notify();
                 let section = if index == 0 {
                     ExploreSection::Plugins
                 } else {
                     ExploreSection::Skills
                 };
                 self.open_section(section, cx);
+            }
+            ExploreAction::DragTab(drag) => {
+                self.segmented_drag = Some(drag);
+                cx.notify();
+            }
+            ExploreAction::CancelTabDrag => {
+                self.segmented_drag = None;
+                cx.notify();
             }
             ExploreAction::SelectEntry(index) => {
                 if let Some(id) = self.entry_id_at(index) {
@@ -230,6 +244,7 @@ impl Render for Screen {
             search_focus: &self.search_focus,
             groups: &groups,
             selected,
+            segmented_drag: self.segmented_drag,
         };
         let this = cx.weak_entity();
         let on_action = move |action: ExploreAction, _window: &mut Window, cx: &mut gpui::App| {

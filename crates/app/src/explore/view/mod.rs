@@ -17,14 +17,19 @@ use gpui::{App, ClickEvent, Div, FocusHandle, KeyDownEvent, Stateful, Window};
 
 use crate::module;
 use theme::Theme;
+use ui::widgets::SegmentedDrag;
 
 use super::catalog::{ExploreSection, MarketEntry, MarketGroup};
 
 /// 探索页交互动作；条目索引按市场列表的分组、分类、条目顺序扁平计数。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ExploreAction {
     /// 切换到第若干分段（0 插件、1 技能）。
     OpenTab(usize),
+    /// 分段控件的拖动状态更新。
+    DragTab(SegmentedDrag),
+    /// 放弃分段控件的本次拖动。
+    CancelTabDrag,
     /// 打开一条市场条目的详情页。
     SelectEntry(usize),
     /// 从详情页返回市场列表。
@@ -38,6 +43,7 @@ pub struct ExploreView<'a> {
     pub search_focus: &'a FocusHandle,
     pub groups: &'a [MarketGroup],
     pub selected: Option<&'a MarketEntry>,
+    pub segmented_drag: Option<SegmentedDrag>,
 }
 
 /// 渲染探索页：有选中条目时展示详情页，否则展示宽页市场列表。
