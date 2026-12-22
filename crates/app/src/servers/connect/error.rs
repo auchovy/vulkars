@@ -91,13 +91,13 @@ pub fn server_connect_error_field(
     let error = error?;
 
     match error {
-        ServerConnectError::LinkInvalid | ServerConnectError::LinkLegacy => Some(
-            if method == ConnectMethod::Password {
+        ServerConnectError::LinkInvalid | ServerConnectError::LinkLegacy => {
+            Some(if method == ConnectMethod::Password {
                 ServerConnectField::Url
             } else {
                 ServerConnectField::Link
-            },
-        ),
+            })
+        }
         ServerConnectError::AddressInvalid => Some(ServerConnectField::Url),
         ServerConnectError::Unauthorized => Some(if method == ConnectMethod::Password {
             ServerConnectField::Password

@@ -17,7 +17,12 @@ pub const MAX_FILE_CONTENT_BYTES: usize = 20 * 1024 * 1024;
 pub fn approx_bytes(content: &FileContent) -> usize {
     let body = content.bytes_len.unwrap_or_else(|| {
         let units = content.content.encode_utf16().count();
-        units * if content.encoding == FileEncoding::Base64 { 1 } else { 2 }
+        units
+            * if content.encoding == FileEncoding::Base64 {
+                1
+            } else {
+                2
+            }
     });
     body + (content.diff_chars + content.patch_chars) * 2
 }
@@ -36,7 +41,11 @@ impl FileContentCache {
 
     /// 触碰条目（可同时更新字节数）；不存在且未给字节数时忽略。
     pub fn touch(&mut self, path: &str, bytes: Option<usize>) {
-        let previous = self.entries.iter().find(|(key, _)| key == path).map(|(_, v)| *v);
+        let previous = self
+            .entries
+            .iter()
+            .find(|(key, _)| key == path)
+            .map(|(_, v)| *v);
         if previous.is_none() && bytes.is_none() {
             return;
         }

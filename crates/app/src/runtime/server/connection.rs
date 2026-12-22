@@ -28,10 +28,7 @@ impl ServerHttpBase {
     }
 
     /// 构造一个带密码的端点。
-    pub fn with_password(
-        url: impl Into<String>,
-        password: Option<String>,
-    ) -> Self {
+    pub fn with_password(url: impl Into<String>, password: Option<String>) -> Self {
         Self {
             url: url.into(),
             password,
@@ -98,11 +95,7 @@ pub enum ServerConnection {
         /// 端点信息。
         http: ServerHttpBase,
         /// 启动参数提供的令牌覆盖了持久化凭据。
-        #[serde(
-            default,
-            rename = "authToken",
-            skip_serializing_if = "Option::is_none"
-        )]
+        #[serde(default, rename = "authToken", skip_serializing_if = "Option::is_none")]
         auth_token: Option<bool>,
         /// 用户自定义显示名。
         #[serde(
@@ -192,13 +185,11 @@ impl ServerConnection {
             Self::Plugin {
                 status, managed, ..
             } => match status {
-                PluginServerStatus::Ready { http } => {
-                    ServerHealthInput::Endpoint {
-                        key,
-                        http: http.clone(),
-                        managed: *managed,
-                    }
-                }
+                PluginServerStatus::Ready { http } => ServerHealthInput::Endpoint {
+                    key,
+                    http: http.clone(),
+                    managed: *managed,
+                },
                 other => match other.stage() {
                     Some(stage) => ServerHealthInput::Staged { key, stage },
                     None => ServerHealthInput::Staged {
@@ -231,9 +222,7 @@ pub fn normalize_server_url(input: &str) -> Option<String> {
     if trimmed.is_empty() {
         return None;
     }
-    let with_protocol = if trimmed.starts_with("http://")
-        || trimmed.starts_with("https://")
-    {
+    let with_protocol = if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
         trimmed.to_owned()
     } else {
         format!("http://{trimmed}")
@@ -251,10 +240,7 @@ fn display_url_name(url: &str) -> String {
 }
 
 /// 服务器列表中的名称。
-pub fn server_name(
-    conn: Option<&ServerConnection>,
-    ignore_display_name: bool,
-) -> String {
+pub fn server_name(conn: Option<&ServerConnection>, ignore_display_name: bool) -> String {
     let Some(conn) = conn else {
         return String::new();
     };
@@ -282,10 +268,7 @@ pub struct ServerLabelCurrent {
 /// 切换器与标题使用的服务器名称。
 ///
 /// 自定义显示名优先；当前服务器使用主机名或回退名；其余服务器显示地址。
-pub fn server_label(
-    conn: &ServerConnection,
-    current: Option<&ServerLabelCurrent>,
-) -> String {
+pub fn server_label(conn: &ServerConnection, current: Option<&ServerLabelCurrent>) -> String {
     if let Some(name) = conn.display_name() {
         if !name.is_empty() {
             return name.to_owned();
@@ -383,10 +366,7 @@ pub fn loopback_origin(url: &str) -> Option<String> {
 ///
 /// 内置 sidecar 总是本地；HTTP 连接需与 `own_url` 指向同一回环来源。
 /// 其他回环端口可能属于 WSL 服务器、隧道或容器，不算本地。
-pub fn local(
-    conn: Option<&ServerConnection>,
-    own_url: Option<&str>,
-) -> bool {
+pub fn local(conn: Option<&ServerConnection>, own_url: Option<&str>) -> bool {
     let Some(conn) = conn else {
         return false;
     };
@@ -406,10 +386,7 @@ pub fn local(
 }
 
 /// 合并两个同键 HTTP 连接的字段：`incoming` 的已设置字段覆盖 `existing`。
-fn merge_connection(
-    existing: &ServerConnection,
-    incoming: &ServerConnection,
-) -> ServerConnection {
+fn merge_connection(existing: &ServerConnection, incoming: &ServerConnection) -> ServerConnection {
     match (existing, incoming) {
         (
             ServerConnection::Http {
@@ -433,9 +410,7 @@ fn merge_connection(
                     .or_else(|| old_http.password.clone()),
             },
             auth_token: new_auth.or(*old_auth),
-            display_name: new_display
-                .clone()
-                .or_else(|| old_display.clone()),
+            display_name: new_display.clone().or_else(|| old_display.clone()),
             label: new_label.clone().or_else(|| old_label.clone()),
         },
         _ => incoming.clone(),
@@ -495,12 +470,7 @@ pub fn resolve_visible_servers(
 ) -> Vec<ServerConnection> {
     let visible: Vec<ServerConnection> = servers
         .iter()
-        .filter(|conn| {
-            !hidden
-                .get(conn.key().as_str())
-                .copied()
-                .unwrap_or(false)
-        })
+        .filter(|conn| !hidden.get(conn.key().as_str()).copied().unwrap_or(false))
         .cloned()
         .collect();
     if !visible.is_empty() || servers.is_empty() {

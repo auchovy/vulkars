@@ -13,17 +13,36 @@ use std::time::Duration;
 use client::Client;
 use client::EventStream;
 use futures_util::StreamExt;
-use protocol::config::{ConfigEntry, ConfigPatch, MemoryAutoInject};
+use protocol::agent::AgentInfo;
+use protocol::command::{CommandInfo, CommandRequest};
+use protocol::config::{ConfigEntry, ConfigPatch, MemoryAutoInject, ShellOption};
 use protocol::credential::{CredentialCreateInput, CredentialEntry};
+use protocol::diff::FileDiffInfo;
 use protocol::event::Event;
-use protocol::id::{CredentialId, PermissionId, SessionId};
+use protocol::id::{CredentialId, MessageId, PermissionId, PluginId, SessionId};
+use protocol::inbox::{InboxDelivery, InboxInfo};
+use protocol::integration::{
+    CommandConnectInput, ExternalConnectInput, IntegrationAttempt, IntegrationAttemptStatus,
+    IntegrationCommandAttempt, IntegrationCommandAttemptStatus, IntegrationInfo, KeyConnectInput,
+    OAuthCompleteInput, OAuthConnectInput,
+};
+use protocol::message::{Message, SessionMessagesQuery, SessionMessagesResponse};
 use protocol::model::{ModelInfo, ModelRef, ProviderInfo};
 use protocol::permission::PermissionReply;
+use protocol::plugin::{
+    GuiBundle, InboxPublish, InboxRecord, PluginBundleRequest, PluginCheckRequest,
+    PluginIdResponse, PluginInfo, PluginInstallResponse, PluginLocalEntry, PluginReadmeResponse,
+    PluginUninstallResponse, PluginUpdateRequest,
+};
 use protocol::server::ServerInfo;
-use protocol::session::{SessionCreateRequest, SessionInfo, SessionSnapshot};
+use protocol::session::{
+    SessionCompactionRequest, SessionCreateRequest, SessionInfo, SessionPromptRequest,
+    SessionSnapshot, SessionUpdateRequest,
+};
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::mpsc;
 
+use crate::providers::connect::ProviderPollOutcome;
 use crate::runtime::server::launch;
 use crate::settings::model::{MemoryInjectionMode, MemorySettings};
 
@@ -47,13 +66,73 @@ pub enum BackendCommand {
         title: Option<String>,
         model: Option<ModelRef>,
     },
-    LoadSession { session_id: SessionId },
-    SubmitPrompt { session_id: SessionId, text: String },
+    LoadSession {
+        session_id: SessionId,
+    },
+    SubmitPrompt {
+        session_id: SessionId,
+        text: String,
+    },
     SwitchModel {
         session_id: SessionId,
         model: ModelRef,
     },
-    CancelTurn { session_id: SessionId },
+    CancelTurn {
+        session_id: SessionId,
+    },
+    UpdateSession {
+        session_id: SessionId,
+        update: SessionUpdateRequest,
+        attempt: u32,
+    },
+    SwitchAgent {
+        session_id: SessionId,
+        agent: String,
+    },
+    SubmitPromptRequest {
+        session_id: SessionId,
+        request: SessionPromptRequest,
+    },
+    CompactSession {
+        session_id: SessionId,
+        request: SessionCompactionRequest,
+        attempt: u32,
+    },
+    ListInbox {
+        session_id: SessionId,
+        attempt: u32,
+    },
+    UpdateInbox {
+        session_id: SessionId,
+        message_id: MessageId,
+        delivery: InboxDelivery,
+        attempt: u32,
+    },
+    CancelInbox {
+        session_id: SessionId,
+        message_id: MessageId,
+        attempt: u32,
+    },
+    RunCommand {
+        session_id: SessionId,
+        request: CommandRequest,
+    },
+    ListCommands,
+    ListAgents,
+    ListShells,
+    SessionContext {
+        session_id: SessionId,
+    },
+    SessionDiff {
+        session_id: SessionId,
+        from: Option<MessageId>,
+        to: Option<MessageId>,
+        context: Option<u32>,
+    },
+    SessionMessages {
+        session_id: SessionId,
+        query: SessionMessagesQuery,
+    },
     ResolvePermission {
         session_id: SessionId,
         request_id: PermissionId,
@@ -74,28 +153,310 @@ pub enum BackendCommand {
     DeleteCredential {
         id: CredentialId,
     },
+    UpdateCredential {
+        id: CredentialId,
+        label: String,
+    },
+    GetIntegration {
+        integration_id: String,
+        attempt: u32,
+    },
+    ConnectIntegrationKey {
+        integration_id: String,
+        input: KeyConnectInput,
+        attempt: u32,
+    },
+    ConnectIntegrationExternal {
+        integration_id: String,
+        input: ExternalConnectInput,
+        attempt: u32,
+    },
+    ConnectIntegrationOAuth {
+        integration_id: String,
+        input: OAuthConnectInput,
+        attempt: u32,
+    },
+    OAuthAttemptStatus {
+        integration_id: String,
+        attempt_id: String,
+        attempt: u32,
+    },
+    CompleteOAuthAttempt {
+        integration_id: String,
+        attempt_id: String,
+        input: OAuthCompleteInput,
+        attempt: u32,
+    },
+    CancelOAuthAttempt {
+        integration_id: String,
+        attempt_id: String,
+    },
+    ConnectIntegrationCommand {
+        integration_id: String,
+        input: CommandConnectInput,
+        attempt: u32,
+    },
+    CommandAttemptStatus {
+        integration_id: String,
+        attempt_id: String,
+        attempt: u32,
+    },
+    CancelCommandAttempt {
+        integration_id: String,
+        attempt_id: String,
+    },
+    SyncCatalog {
+        attempt: Option<u32>,
+    },
+    ListPlugins {
+        attempt: u32,
+    },
+    LocalPlugins {
+        attempt: u32,
+    },
+    CatalogPlugins {
+        attempt: u32,
+    },
+    PluginReadme {
+        id: PluginId,
+        version: Option<String>,
+        attempt: u32,
+    },
+    InstallPlugin {
+        request: PluginBundleRequest,
+        attempt: u32,
+    },
+    UninstallPlugin {
+        id: PluginId,
+        attempt: u32,
+    },
+    ReloadPlugin {
+        id: PluginId,
+        attempt: u32,
+    },
+    RetryPluginRuntime {
+        id: PluginId,
+        attempt: u32,
+    },
+    PluginGui {
+        id: PluginId,
+        attempt: u32,
+    },
+    CheckPlugins {
+        request: PluginCheckRequest,
+        attempt: u32,
+    },
+    UpdatePlugins {
+        request: PluginUpdateRequest,
+        attempt: u32,
+    },
+    ListPluginInbox {
+        attempt: u32,
+    },
+    PublishPluginInbox {
+        payload: InboxPublish,
+        attempt: u32,
+    },
+    MarkPluginInbox {
+        id: String,
+        attempt: u32,
+    },
+    DeletePluginInbox {
+        id: String,
+        attempt: u32,
+    },
 }
 
 /// 后端任务发回界面的事件。
 #[derive(Debug)]
 pub enum BackendEvent {
     Connecting,
-    Connected { info: ServerInfo },
-    Disconnected { error: String },
-    Sessions { sessions: Vec<SessionInfo> },
+    Connected {
+        info: ServerInfo,
+    },
+    Disconnected {
+        error: String,
+    },
+    Sessions {
+        sessions: Vec<SessionInfo>,
+    },
     Models {
         models: Vec<ModelInfo>,
         default: Option<ModelInfo>,
     },
-    SessionCreated { session: SessionInfo },
-    Snapshot { snapshot: SessionSnapshot },
-    PromptAccepted { session_id: SessionId },
-    ModelSwitched { session_id: SessionId, model: ModelRef },
-    Memory { memory: MemorySettings },
-    Providers { providers: Vec<ProviderInfo> },
-    Credentials { credentials: Vec<CredentialEntry> },
+    SessionCreated {
+        session: SessionInfo,
+    },
+    Snapshot {
+        snapshot: SessionSnapshot,
+    },
+    PromptAccepted {
+        session_id: SessionId,
+    },
+    ModelSwitched {
+        session_id: SessionId,
+        model: ModelRef,
+    },
+    SessionUpdated {
+        attempt: u32,
+        session_id: SessionId,
+    },
+    AgentSwitched {
+        session_id: SessionId,
+        agent: String,
+    },
+    SessionCompacted {
+        attempt: u32,
+        session_id: SessionId,
+        inbox: InboxInfo,
+    },
+    InboxListed {
+        attempt: u32,
+        session_id: SessionId,
+        items: Vec<InboxInfo>,
+    },
+    InboxUpdated {
+        attempt: u32,
+        session_id: SessionId,
+        message_id: MessageId,
+    },
+    InboxCancelled {
+        attempt: u32,
+        session_id: SessionId,
+        message_id: MessageId,
+    },
+    Commands {
+        commands: Vec<CommandInfo>,
+    },
+    Agents {
+        agents: Vec<AgentInfo>,
+    },
+    Shells {
+        shells: Vec<ShellOption>,
+    },
+    SessionContextLoaded {
+        session_id: SessionId,
+        messages: Vec<Message>,
+    },
+    SessionDiffLoaded {
+        session_id: SessionId,
+        diffs: Vec<FileDiffInfo>,
+    },
+    SessionMessagesLoaded {
+        session_id: SessionId,
+        response: SessionMessagesResponse,
+    },
+    Memory {
+        memory: MemorySettings,
+    },
+    Providers {
+        providers: Vec<ProviderInfo>,
+    },
+    Credentials {
+        credentials: Vec<CredentialEntry>,
+    },
+    IntegrationLoaded {
+        attempt: u32,
+        integration: Option<IntegrationInfo>,
+    },
+    IntegrationStartFailed {
+        attempt: u32,
+        error: String,
+    },
+    OAuthStarted {
+        attempt: u32,
+        authorization: IntegrationAttempt,
+    },
+    CommandStarted {
+        attempt: u32,
+        command: IntegrationCommandAttempt,
+    },
+    IntegrationExternalSaved {
+        attempt: u32,
+    },
+    IntegrationPolled {
+        attempt: u32,
+        outcome: ProviderPollOutcome,
+    },
+    IntegrationSubmitted {
+        attempt: u32,
+    },
+    IntegrationSubmitFailed {
+        attempt: u32,
+        error: String,
+    },
+    IntegrationRefreshed {
+        attempt: u32,
+    },
+    Plugins {
+        attempt: u32,
+        plugins: Vec<PluginInfo>,
+    },
+    LocalPlugins {
+        attempt: u32,
+        plugins: Vec<PluginLocalEntry>,
+    },
+    CatalogPlugins {
+        attempt: u32,
+        plugins: Vec<PluginLocalEntry>,
+    },
+    PluginReadme {
+        attempt: u32,
+        id: PluginId,
+        readme: PluginReadmeResponse,
+    },
+    PluginInstalled {
+        attempt: u32,
+        result: PluginInstallResponse,
+    },
+    PluginUninstalled {
+        attempt: u32,
+        result: PluginUninstallResponse,
+    },
+    PluginReloaded {
+        attempt: u32,
+        result: PluginIdResponse,
+    },
+    PluginRuntimeRetried {
+        attempt: u32,
+        result: PluginIdResponse,
+    },
+    PluginGui {
+        attempt: u32,
+        id: PluginId,
+        bundle: GuiBundle,
+    },
+    PluginsChecked {
+        attempt: u32,
+        plugins: Vec<PluginInfo>,
+    },
+    PluginsUpdated {
+        attempt: u32,
+    },
+    PluginInbox {
+        attempt: u32,
+        items: Vec<InboxRecord>,
+    },
+    PluginInboxPublished {
+        attempt: u32,
+        id: String,
+    },
+    PluginInboxMarked {
+        attempt: u32,
+        id: String,
+    },
+    PluginInboxDeleted {
+        attempt: u32,
+        id: String,
+    },
+    ActionFailed {
+        attempt: u32,
+        error: String,
+    },
     Event(Event),
-    Failed { message: String },
+    Failed {
+        message: String,
+    },
 }
 
 /// 界面侧后端句柄；克隆后共享同一条命令通道。
@@ -234,12 +595,7 @@ async fn handle_command(
     events: &mpsc::UnboundedSender<BackendEvent>,
 ) {
     match command {
-        BackendCommand::ListSessions => match client.list_sessions().await {
-            Ok(sessions) => {
-                let _ = events.send(BackendEvent::Sessions { sessions });
-            }
-            Err(error) => send_failure(events, error),
-        },
+        BackendCommand::ListSessions => refresh_sessions(client, events).await,
         BackendCommand::ListModels => load_models(client, events).await,
         BackendCommand::CreateSession { title, model } => {
             let request = SessionCreateRequest {
@@ -279,6 +635,160 @@ async fn handle_command(
         BackendCommand::CancelTurn { session_id } => {
             if let Err(error) = client.cancel_turn(&session_id).await {
                 send_failure(events, error);
+            }
+        }
+        BackendCommand::UpdateSession {
+            session_id,
+            update,
+            attempt,
+        } => match client.update_session(&session_id, &update).await {
+            Ok(()) => {
+                let _ = events.send(BackendEvent::SessionUpdated {
+                    attempt,
+                    session_id,
+                });
+                refresh_sessions(client, events).await;
+            }
+            Err(error) => send_action_failure(events, attempt, error),
+        },
+        BackendCommand::SwitchAgent { session_id, agent } => {
+            match client.switch_agent(&session_id, &agent).await {
+                Ok(()) => {
+                    let _ = events.send(BackendEvent::AgentSwitched { session_id, agent });
+                }
+                Err(error) => send_failure(events, error),
+            }
+        }
+        BackendCommand::SubmitPromptRequest {
+            session_id,
+            request,
+        } => match client.submit_prompt_request(&session_id, &request).await {
+            Ok(()) => {
+                let _ = events.send(BackendEvent::PromptAccepted { session_id });
+            }
+            Err(error) => send_failure(events, error),
+        },
+        BackendCommand::CompactSession {
+            session_id,
+            request,
+            attempt,
+        } => match client.compact_session(&session_id, &request).await {
+            Ok(inbox) => {
+                let _ = events.send(BackendEvent::SessionCompacted {
+                    attempt,
+                    session_id,
+                    inbox,
+                });
+            }
+            Err(error) => send_action_failure(events, attempt, error),
+        },
+        BackendCommand::ListInbox {
+            session_id,
+            attempt,
+        } => match client.list_inbox(&session_id).await {
+            Ok(items) => {
+                let _ = events.send(BackendEvent::InboxListed {
+                    attempt,
+                    session_id,
+                    items,
+                });
+            }
+            Err(error) => send_action_failure(events, attempt, error),
+        },
+        BackendCommand::UpdateInbox {
+            session_id,
+            message_id,
+            delivery,
+            attempt,
+        } => match client
+            .update_inbox(&session_id, &message_id, delivery)
+            .await
+        {
+            Ok(()) => {
+                let _ = events.send(BackendEvent::InboxUpdated {
+                    attempt,
+                    session_id,
+                    message_id,
+                });
+            }
+            Err(error) => send_action_failure(events, attempt, error),
+        },
+        BackendCommand::CancelInbox {
+            session_id,
+            message_id,
+            attempt,
+        } => match client.cancel_inbox(&session_id, &message_id, None).await {
+            Ok(()) => {
+                let _ = events.send(BackendEvent::InboxCancelled {
+                    attempt,
+                    session_id,
+                    message_id,
+                });
+            }
+            Err(error) => send_action_failure(events, attempt, error),
+        },
+        BackendCommand::RunCommand {
+            session_id,
+            request,
+        } => {
+            if let Err(error) = client.run_command(&session_id, &request).await {
+                send_failure(events, error);
+            }
+        }
+        BackendCommand::ListCommands => match client.list_commands().await {
+            Ok(commands) => {
+                let _ = events.send(BackendEvent::Commands { commands });
+            }
+            Err(error) => send_failure(events, error),
+        },
+        BackendCommand::ListAgents => match client.list_agents().await {
+            Ok(agents) => {
+                let _ = events.send(BackendEvent::Agents { agents });
+            }
+            Err(error) => send_failure(events, error),
+        },
+        BackendCommand::ListShells => match client.list_shells().await {
+            Ok(shells) => {
+                let _ = events.send(BackendEvent::Shells { shells });
+            }
+            Err(error) => send_failure(events, error),
+        },
+        BackendCommand::SessionContext { session_id } => {
+            match client.session_context(&session_id).await {
+                Ok(messages) => {
+                    let _ = events.send(BackendEvent::SessionContextLoaded {
+                        session_id,
+                        messages,
+                    });
+                }
+                Err(error) => send_failure(events, error),
+            }
+        }
+        BackendCommand::SessionDiff {
+            session_id,
+            from,
+            to,
+            context,
+        } => {
+            match client
+                .session_diff(&session_id, from.as_ref(), to.as_ref(), context)
+                .await
+            {
+                Ok(diffs) => {
+                    let _ = events.send(BackendEvent::SessionDiffLoaded { session_id, diffs });
+                }
+                Err(error) => send_failure(events, error),
+            }
+        }
+        BackendCommand::SessionMessages { session_id, query } => {
+            match client.session_messages(&session_id, &query).await {
+                Ok(response) => {
+                    let _ = events.send(BackendEvent::SessionMessagesLoaded {
+                        session_id,
+                        response,
+                    });
+                }
+                Err(error) => send_failure(events, error),
             }
         }
         BackendCommand::ResolvePermission {
@@ -325,16 +835,383 @@ async fn handle_command(
                 Err(error) => send_failure(events, error),
             }
         }
-        BackendCommand::ActivateCredential { id } => {
-            match client.activate_credential(&id).await {
-                Ok(()) => refresh_providers(client, events).await,
-                Err(error) => send_failure(events, error),
-            }
-        }
+        BackendCommand::ActivateCredential { id } => match client.activate_credential(&id).await {
+            Ok(()) => refresh_providers(client, events).await,
+            Err(error) => send_failure(events, error),
+        },
         BackendCommand::DeleteCredential { id } => match client.delete_credential(&id).await {
             Ok(()) => refresh_providers(client, events).await,
             Err(error) => send_failure(events, error),
         },
+        BackendCommand::UpdateCredential { id, label } => {
+            match client.update_credential(&id, &label).await {
+                Ok(()) => refresh_providers(client, events).await,
+                Err(error) => send_failure(events, error),
+            }
+        }
+        BackendCommand::GetIntegration {
+            integration_id,
+            attempt,
+        } => {
+            let integration = match client.get_integration(&integration_id, None).await {
+                Ok(response) => Some(response.data),
+                Err(_) => None,
+            };
+            let _ = events.send(BackendEvent::IntegrationLoaded {
+                attempt,
+                integration,
+            });
+        }
+        BackendCommand::ConnectIntegrationKey {
+            integration_id,
+            input,
+            attempt,
+        } => match client
+            .connect_integration_key(&integration_id, &input)
+            .await
+        {
+            Ok(()) => {
+                let _ = events.send(BackendEvent::IntegrationSubmitted { attempt });
+            }
+            Err(error) => {
+                let _ = events.send(BackendEvent::IntegrationSubmitFailed {
+                    attempt,
+                    error: error_message(error, "保存 API 密钥失败"),
+                });
+            }
+        },
+        BackendCommand::ConnectIntegrationExternal {
+            integration_id,
+            input,
+            attempt,
+        } => match client
+            .connect_integration_external(&integration_id, &input)
+            .await
+        {
+            Ok(()) => {
+                let _ = events.send(BackendEvent::IntegrationExternalSaved { attempt });
+            }
+            Err(error) => {
+                let _ = events.send(BackendEvent::IntegrationStartFailed {
+                    attempt,
+                    error: error_message(error, "保存外部连接失败"),
+                });
+            }
+        },
+        BackendCommand::ConnectIntegrationOAuth {
+            integration_id,
+            input,
+            attempt,
+        } => match client
+            .connect_integration_oauth(&integration_id, &input, None)
+            .await
+        {
+            Ok(response) => {
+                let _ = events.send(BackendEvent::OAuthStarted {
+                    attempt,
+                    authorization: response.data,
+                });
+            }
+            Err(error) => {
+                let _ = events.send(BackendEvent::IntegrationStartFailed {
+                    attempt,
+                    error: error_message(error, "启动 OAuth 授权失败"),
+                });
+            }
+        },
+        BackendCommand::OAuthAttemptStatus {
+            integration_id,
+            attempt_id,
+            attempt,
+        } => {
+            let outcome = match client
+                .oauth_attempt_status(&integration_id, &attempt_id, None)
+                .await
+            {
+                Ok(response) => match response.data {
+                    IntegrationAttemptStatus::Pending { .. } => {
+                        ProviderPollOutcome::Pending { output: None }
+                    }
+                    IntegrationAttemptStatus::Complete { .. } => ProviderPollOutcome::Complete,
+                    IntegrationAttemptStatus::Expired { .. } => ProviderPollOutcome::Failed {
+                        error: "授权已过期".to_owned(),
+                    },
+                    IntegrationAttemptStatus::Failed { message, .. } => {
+                        ProviderPollOutcome::Failed {
+                            error: if message.is_empty() {
+                                "授权失败".to_owned()
+                            } else {
+                                message
+                            },
+                        }
+                    }
+                },
+                Err(error) => ProviderPollOutcome::Unreachable {
+                    error: error_message(error, "查询授权状态失败"),
+                },
+            };
+            let _ = events.send(BackendEvent::IntegrationPolled { attempt, outcome });
+        }
+        BackendCommand::CompleteOAuthAttempt {
+            integration_id,
+            attempt_id,
+            input,
+            attempt,
+        } => match client
+            .complete_oauth_attempt(&integration_id, &attempt_id, &input, None)
+            .await
+        {
+            Ok(()) => {
+                let _ = events.send(BackendEvent::IntegrationSubmitted { attempt });
+            }
+            Err(error) => {
+                let _ = events.send(BackendEvent::IntegrationSubmitFailed {
+                    attempt,
+                    error: error_message(error, "授权码无效"),
+                });
+            }
+        },
+        BackendCommand::CancelOAuthAttempt {
+            integration_id,
+            attempt_id,
+        } => {
+            let _ = client
+                .cancel_oauth_attempt(&integration_id, &attempt_id, None)
+                .await;
+        }
+        BackendCommand::ConnectIntegrationCommand {
+            integration_id,
+            input,
+            attempt,
+        } => match client
+            .connect_integration_command(&integration_id, &input, None)
+            .await
+        {
+            Ok(response) => {
+                let _ = events.send(BackendEvent::CommandStarted {
+                    attempt,
+                    command: response.data,
+                });
+            }
+            Err(error) => {
+                let _ = events.send(BackendEvent::IntegrationStartFailed {
+                    attempt,
+                    error: error_message(error, "启动命令行认证失败"),
+                });
+            }
+        },
+        BackendCommand::CommandAttemptStatus {
+            integration_id,
+            attempt_id,
+            attempt,
+        } => {
+            let outcome = match client
+                .command_attempt_status(&integration_id, &attempt_id, None)
+                .await
+            {
+                Ok(response) => match response.data {
+                    IntegrationCommandAttemptStatus::Pending { message, .. } => {
+                        ProviderPollOutcome::Pending {
+                            output: Some(message.unwrap_or_default()),
+                        }
+                    }
+                    IntegrationCommandAttemptStatus::Complete { .. } => {
+                        ProviderPollOutcome::Complete
+                    }
+                    IntegrationCommandAttemptStatus::Expired { .. } => {
+                        ProviderPollOutcome::Failed {
+                            error: "认证已过期".to_owned(),
+                        }
+                    }
+                    IntegrationCommandAttemptStatus::Failed { message, .. } => {
+                        ProviderPollOutcome::Failed {
+                            error: if message.is_empty() {
+                                "认证失败".to_owned()
+                            } else {
+                                message
+                            },
+                        }
+                    }
+                },
+                Err(error) => ProviderPollOutcome::Failed {
+                    error: error_message(error, "查询认证状态失败"),
+                },
+            };
+            let _ = events.send(BackendEvent::IntegrationPolled { attempt, outcome });
+        }
+        BackendCommand::CancelCommandAttempt {
+            integration_id,
+            attempt_id,
+        } => {
+            let _ = client
+                .cancel_command_attempt(&integration_id, &attempt_id, None)
+                .await;
+        }
+        BackendCommand::SyncCatalog { attempt } => {
+            refresh_providers(client, events).await;
+            if let Some(attempt) = attempt {
+                let _ = events.send(BackendEvent::IntegrationRefreshed { attempt });
+            }
+        }
+        BackendCommand::ListPlugins { attempt } => match client.list_plugins(None).await {
+            Ok(response) => {
+                let _ = events.send(BackendEvent::Plugins {
+                    attempt,
+                    plugins: response.data,
+                });
+            }
+            Err(error) => send_action_failure(events, attempt, error),
+        },
+        BackendCommand::LocalPlugins { attempt } => match client.local_plugins(None).await {
+            Ok(response) => {
+                let _ = events.send(BackendEvent::LocalPlugins {
+                    attempt,
+                    plugins: response.data,
+                });
+            }
+            Err(error) => send_action_failure(events, attempt, error),
+        },
+        BackendCommand::CatalogPlugins { attempt } => match client.catalog_plugins(None).await {
+            Ok(response) => {
+                let _ = events.send(BackendEvent::CatalogPlugins {
+                    attempt,
+                    plugins: response.data,
+                });
+            }
+            Err(error) => send_action_failure(events, attempt, error),
+        },
+        BackendCommand::PluginReadme {
+            id,
+            version,
+            attempt,
+        } => match client.plugin_readme(&id, version.as_deref(), None).await {
+            Ok(response) => {
+                let _ = events.send(BackendEvent::PluginReadme {
+                    attempt,
+                    id,
+                    readme: response.data,
+                });
+            }
+            Err(error) => send_action_failure(events, attempt, error),
+        },
+        BackendCommand::InstallPlugin { request, attempt } => {
+            match client.install_plugin(&request, None).await {
+                Ok(response) => {
+                    let _ = events.send(BackendEvent::PluginInstalled {
+                        attempt,
+                        result: response.data,
+                    });
+                }
+                Err(error) => send_action_failure(events, attempt, error),
+            }
+        }
+        BackendCommand::UninstallPlugin { id, attempt } => {
+            match client.uninstall_plugin(&id, None).await {
+                Ok(response) => {
+                    let _ = events.send(BackendEvent::PluginUninstalled {
+                        attempt,
+                        result: response.data,
+                    });
+                }
+                Err(error) => send_action_failure(events, attempt, error),
+            }
+        }
+        BackendCommand::ReloadPlugin { id, attempt } => {
+            match client.reload_plugin(&id, None).await {
+                Ok(response) => {
+                    let _ = events.send(BackendEvent::PluginReloaded {
+                        attempt,
+                        result: response.data,
+                    });
+                }
+                Err(error) => send_action_failure(events, attempt, error),
+            }
+        }
+        BackendCommand::RetryPluginRuntime { id, attempt } => {
+            match client.runtime_retry(&id, None).await {
+                Ok(response) => {
+                    let _ = events.send(BackendEvent::PluginRuntimeRetried {
+                        attempt,
+                        result: response.data,
+                    });
+                }
+                Err(error) => send_action_failure(events, attempt, error),
+            }
+        }
+        BackendCommand::PluginGui { id, attempt } => match client.get_plugin_gui(&id, None).await {
+            Ok(response) => {
+                let _ = events.send(BackendEvent::PluginGui {
+                    attempt,
+                    id,
+                    bundle: response.data,
+                });
+            }
+            Err(error) => send_action_failure(events, attempt, error),
+        },
+        BackendCommand::CheckPlugins { request, attempt } => {
+            match client.check_plugins(&request, None).await {
+                Ok(response) => {
+                    let _ = events.send(BackendEvent::PluginsChecked {
+                        attempt,
+                        plugins: response.data,
+                    });
+                }
+                Err(error) => send_action_failure(events, attempt, error),
+            }
+        }
+        BackendCommand::UpdatePlugins { request, attempt } => {
+            match client.update_plugins(&request, None).await {
+                Ok(()) => {
+                    let _ = events.send(BackendEvent::PluginsUpdated { attempt });
+                }
+                Err(error) => send_action_failure(events, attempt, error),
+            }
+        }
+        BackendCommand::ListPluginInbox { attempt } => match client.plugin_inbox_list(None).await {
+            Ok(response) => {
+                let _ = events.send(BackendEvent::PluginInbox {
+                    attempt,
+                    items: response.data,
+                });
+            }
+            Err(error) => send_action_failure(events, attempt, error),
+        },
+        BackendCommand::PublishPluginInbox { payload, attempt } => {
+            match client.publish_plugin_inbox(&payload, None).await {
+                Ok(response) => {
+                    let _ = events.send(BackendEvent::PluginInboxPublished {
+                        attempt,
+                        id: response.data.id,
+                    });
+                }
+                Err(error) => send_action_failure(events, attempt, error),
+            }
+        }
+        BackendCommand::MarkPluginInbox { id, attempt } => {
+            match client.mark_plugin_inbox(&id, None).await {
+                Ok(()) => {
+                    let _ = events.send(BackendEvent::PluginInboxMarked { attempt, id });
+                }
+                Err(error) => send_action_failure(events, attempt, error),
+            }
+        }
+        BackendCommand::DeletePluginInbox { id, attempt } => {
+            match client.delete_plugin_inbox(&id, None).await {
+                Ok(()) => {
+                    let _ = events.send(BackendEvent::PluginInboxDeleted { attempt, id });
+                }
+                Err(error) => send_action_failure(events, attempt, error),
+            }
+        }
+    }
+}
+
+async fn refresh_sessions(client: &Client, events: &mpsc::UnboundedSender<BackendEvent>) {
+    match client.list_sessions().await {
+        Ok(sessions) => {
+            let _ = events.send(BackendEvent::Sessions { sessions });
+        }
+        Err(error) => send_failure(events, error),
     }
 }
 
@@ -414,4 +1291,24 @@ fn send_failure(events: &mpsc::UnboundedSender<BackendEvent>, error: client::Cli
     let _ = events.send(BackendEvent::Failed {
         message: error.to_string(),
     });
+}
+
+fn send_action_failure(
+    events: &mpsc::UnboundedSender<BackendEvent>,
+    attempt: u32,
+    error: client::ClientError,
+) {
+    let _ = events.send(BackendEvent::ActionFailed {
+        attempt,
+        error: error.to_string(),
+    });
+}
+
+/// 界面只需展示服务端错误消息本身；空消息与传输错误回退到可读文本。
+fn error_message(error: client::ClientError, fallback: &str) -> String {
+    match error {
+        client::ClientError::Status { message, .. } if !message.is_empty() => message,
+        client::ClientError::Status { .. } => fallback.to_owned(),
+        other => other.to_string(),
+    }
 }

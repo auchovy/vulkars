@@ -3,9 +3,7 @@
 
 //! 会话页屏幕骨架：滚动时间线、回到底部按钮与请求停靠区。
 
-use gpui::{
-    AnyElement, App, ClickEvent, Div, ScrollHandle, Window, div, prelude::*, px,
-};
+use gpui::{AnyElement, App, ClickEvent, Div, ScrollHandle, Window, div, prelude::*, px};
 
 use crate::theme::Theme;
 use crate::widgets;

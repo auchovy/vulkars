@@ -164,7 +164,10 @@ pub fn is_builtin_skill(path: &str) -> bool {
 }
 
 /// 只返回比已安装版本更新的目录项：安装版本必须出现在 newest-first 版本列表中且不在首位。
-pub fn update_of<'a>(entry: Option<&'a CatalogPlugin>, installed: Option<&str>) -> Option<&'a CatalogPlugin> {
+pub fn update_of<'a>(
+    entry: Option<&'a CatalogPlugin>,
+    installed: Option<&str>,
+) -> Option<&'a CatalogPlugin> {
     let entry = entry?;
     let installed = installed?;
     let index = entry
@@ -291,7 +294,10 @@ pub fn compose_skill(input: &SkillDraft) -> String {
         input.instructions.trim().to_string()
     };
 
-    let mut lines = vec!["---".to_string(), format!("name: {}", json_quote(&input.name))];
+    let mut lines = vec![
+        "---".to_string(),
+        format!("name: {}", json_quote(&input.name)),
+    ];
 
     if let Some(category) = input.category.as_deref() {
         if !category.is_empty() {
@@ -526,7 +532,10 @@ pub fn item_text(item: &ExploreItem) -> String {
             format!("{}\n{}\n{}", skill.name, skill.description, skill.id)
         }
         ExploreItem::CatalogPlugin(entry) => {
-            format!("{}\n{}\n{}\n{}", entry.name, entry.description, entry.package, entry.author)
+            format!(
+                "{}\n{}\n{}\n{}",
+                entry.name, entry.description, entry.package, entry.author
+            )
         }
         ExploreItem::CatalogSkill(entry) => {
             format!("{}\n{}\n{}", entry.title, entry.description, entry.id)
@@ -583,7 +592,10 @@ pub fn update_for_plugin<'a>(
     }
 
     let id = plugin.id.as_deref()?;
-    update_of(catalog_by_id.get(id).copied(), plugin.source.local_version())
+    update_of(
+        catalog_by_id.get(id).copied(),
+        plugin.source.local_version(),
+    )
 }
 
 pub fn item_detail(
@@ -597,7 +609,11 @@ pub fn item_detail(
     match section {
         ExploreSection::Plugins => {
             if let Some(plugin) = installed_plugins.iter().find(|plugin| {
-                plugin.id.as_deref().filter(|id| !id.is_empty()).unwrap_or("")
+                plugin
+                    .id
+                    .as_deref()
+                    .filter(|id| !id.is_empty())
+                    .unwrap_or("")
                     == target
                     || plugin_label(plugin) == target
             }) {
@@ -655,7 +671,11 @@ pub struct MarketGroup {
     pub sections: Vec<MarketSection>,
 }
 
-fn market_entry(item: &ExploreItem, _plugins: &[PluginInfo], catalog_plugins: &[CatalogPlugin]) -> MarketEntry {
+fn market_entry(
+    item: &ExploreItem,
+    _plugins: &[PluginInfo],
+    catalog_plugins: &[CatalogPlugin],
+) -> MarketEntry {
     let id = item_id(item);
     let source = item_source(item);
     let base_tone = tone_of(&id);
@@ -767,10 +787,18 @@ fn market_entry(item: &ExploreItem, _plugins: &[PluginInfo], catalog_plugins: &[
     }
 }
 
-fn sections_of(items: &[ExploreItem], plugins: &[PluginInfo], catalog_plugins: &[CatalogPlugin]) -> Vec<MarketSection> {
+fn sections_of(
+    items: &[ExploreItem],
+    plugins: &[PluginInfo],
+    catalog_plugins: &[CatalogPlugin],
+) -> Vec<MarketSection> {
     let mut sections = Vec::new();
 
-    for category in CATEGORIES.into_iter().map(Some).chain(std::iter::once(None)) {
+    for category in CATEGORIES
+        .into_iter()
+        .map(Some)
+        .chain(std::iter::once(None))
+    {
         let group = items
             .iter()
             .filter(|item| category_of_item(item, plugins) == category)
@@ -843,8 +871,18 @@ pub fn explore_groups(
 
     match section {
         ExploreSection::Plugins => [
-            ("installed", "已安装", "plugin:installed", &installed_matches),
-            ("available", "可安装", "plugin:available", &available_matches),
+            (
+                "installed",
+                "已安装",
+                "plugin:installed",
+                &installed_matches,
+            ),
+            (
+                "available",
+                "可安装",
+                "plugin:available",
+                &available_matches,
+            ),
         ]
         .into_iter()
         .filter_map(|(shelf, title, key, items)| {
@@ -958,10 +996,7 @@ pub fn demo_installed_plugins() -> Vec<PluginInfo> {
                     description: "根据差异生成清晰的提交信息。".to_string(),
                     icon: None,
                 }]),
-                tools: Some(vec![
-                    "git_status".to_string(),
-                    "git_diff".to_string(),
-                ]),
+                tools: Some(vec!["git_status".to_string(), "git_diff".to_string()]),
             }),
             details: None,
             runtime: None,

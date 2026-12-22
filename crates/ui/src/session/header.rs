@@ -69,10 +69,7 @@ where
         .when_some(view.usage, |el, usage| {
             el.child(widgets::badge(
                 theme,
-                format!(
-                    "输入 {} · 输出 {}",
-                    usage.input_tokens, usage.output_tokens
-                ),
+                format!("输入 {} · 输出 {}", usage.input_tokens, usage.output_tokens),
                 BadgeVariant::Subtle,
             ))
         })

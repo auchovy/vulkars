@@ -26,12 +26,8 @@ pub struct PendingSession {
 #[derive(Clone, Debug, PartialEq)]
 pub enum PromotionPhase {
     Preparing,
-    Completing {
-        target: ComposerSnapshot,
-    },
-    RollingBack {
-        worktree: Option<String>,
-    },
+    Completing { target: ComposerSnapshot },
+    RollingBack { worktree: Option<String> },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -181,10 +177,7 @@ fn remove_promotions(state: &TabPromotionState, keys: &[String]) -> TabPromotion
     }
 }
 
-fn abandon_promotions(
-    state: TabPromotionState,
-    matched: &[String],
-) -> TabPromotionTransition {
+fn abandon_promotions(state: TabPromotionState, matched: &[String]) -> TabPromotionTransition {
     let TabPromotionState::Active { entries, .. } = &state else {
         return promotion_unchanged(state);
     };
@@ -324,11 +317,7 @@ pub fn transition_tab_promotion(
     }
 
     match event {
-        TabPromotionEvent::CompleteStart {
-            key,
-            target,
-            ..
-        } => {
+        TabPromotionEvent::CompleteStart { key, target, .. } => {
             if entry.phase != PromotionPhase::Preparing {
                 return promotion_unchanged(TabPromotionState::Active { attempt, entries });
             }
@@ -348,11 +337,7 @@ pub fn transition_tab_promotion(
                 effects: Vec::new(),
             }
         }
-        TabPromotionEvent::RollbackStart {
-            key,
-            worktree,
-            ..
-        } => {
+        TabPromotionEvent::RollbackStart { key, worktree, .. } => {
             if entry.phase != PromotionPhase::Preparing {
                 return promotion_unchanged(TabPromotionState::Active { attempt, entries });
             }
@@ -427,10 +412,7 @@ pub fn transition_tab_promotion(
                     cleanup,
                 ]
             } else {
-                vec![
-                    cleanup,
-                    TabPromotionEffect::DraftDispose { draft },
-                ]
+                vec![cleanup, TabPromotionEffect::DraftDispose { draft }]
             };
             TabPromotionTransition {
                 state: remove_promotions(

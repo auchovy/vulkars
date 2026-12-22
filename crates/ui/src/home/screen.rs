@@ -39,10 +39,17 @@ pub struct SessionGroupView<'a> {
 /// 右侧会话区的内容状态。
 pub enum HomeBody<'a> {
     Loading,
-    Error { message: &'a str },
+    Error {
+        message: &'a str,
+    },
     Empty,
-    Ready { groups: &'a [SessionGroupView<'a>] },
-    Search { query: &'a str, rows: &'a [SearchRowView<'a>] },
+    Ready {
+        groups: &'a [SessionGroupView<'a>],
+    },
+    Search {
+        query: &'a str,
+        rows: &'a [SearchRowView<'a>],
+    },
 }
 
 /// 项目重命名浮层视图。
@@ -87,12 +94,7 @@ pub enum HomeAction {
 }
 
 /// 渲染首页；`sidebar` 由调用方传入已渲染的项目侧栏。
-pub fn render<F>(
-    theme: &Theme,
-    view: &HomeView<'_>,
-    sidebar: impl IntoElement,
-    on_action: F,
-) -> Div
+pub fn render<F>(theme: &Theme, view: &HomeView<'_>, sidebar: impl IntoElement, on_action: F) -> Div
 where
     F: Fn(HomeAction, &mut Window, &mut App) + Clone + 'static,
 {
@@ -462,11 +464,7 @@ where
     list
 }
 
-fn session_row<F>(
-    theme: &Theme,
-    session: &SessionRowView<'_>,
-    on_action: &F,
-) -> AnyElement
+fn session_row<F>(theme: &Theme, session: &SessionRowView<'_>, on_action: &F) -> AnyElement
 where
     F: Fn(HomeAction, &mut Window, &mut App) + Clone + 'static,
 {
@@ -631,13 +629,14 @@ where
             .child(widgets::list_row(
                 theme,
                 format!("home-session-action-pin-{}", session.id),
-                if session.pinned { "取消置顶" } else { "置顶" },
+                if session.pinned {
+                    "取消置顶"
+                } else {
+                    "置顶"
+                },
                 false,
                 false,
-                click(
-                    on_action,
-                    HomeAction::TogglePin(session.id.to_string()),
-                ),
+                click(on_action, HomeAction::TogglePin(session.id.to_string())),
             ))
             .child(widgets::list_row(
                 theme,
@@ -656,10 +655,7 @@ where
                 "重命名",
                 false,
                 false,
-                click(
-                    on_action,
-                    HomeAction::BeginRename(session.id.to_string()),
-                ),
+                click(on_action, HomeAction::BeginRename(session.id.to_string())),
             ));
         container = container.child(
             div()

@@ -3,7 +3,7 @@
 
 //! 提供商设置分页（对应 `packages/app/src/settings/providers`）。
 
-use gpui::{AnyElement, Context, IntoElement, KeyDownEvent, div, prelude::*, px};
+use gpui::{AnyElement, Context, IntoElement, prelude::*};
 
 use protocol::credential::CredentialValue;
 use protocol::model::ProviderInfo;
@@ -11,7 +11,7 @@ use ui::theme::Theme;
 
 use crate::settings::Screen;
 
-use super::{action_button, chip, controls_row, empty_state, note, page_body, page_header, row, section};
+use super::{action_button, chip, empty_state, note, page_body, page_header, row, section};
 
 const POPULAR_PROVIDERS: &[(&str, &str, &str)] = &[
     ("openai", "OpenAI", "通过 API 密钥连接，使用 GPT 系列模型。"),
@@ -33,22 +33,17 @@ const POPULAR_PROVIDERS: &[(&str, &str, &str)] = &[
 ];
 
 pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -> AnyElement {
-    let mut connected_rows: Vec<AnyElement> = screen
+    let connected_rows: Vec<AnyElement> = screen
         .providers()
         .iter()
         .enumerate()
         .map(|(index, provider)| provider_row(screen, theme, index, provider, cx))
         .collect();
-    if let Some(provider_id) = screen.connect_provider() {
-        connected_rows.push(connect_row(screen, theme, provider_id, cx));
-    }
     let connected_rows = if connected_rows.is_empty() {
-        vec![empty_state(
-            theme,
-            "没有可用的提供商",
-            "服务器返回的提供商目录为空。",
-        )
-        .into_any_element()]
+        vec![
+            empty_state(theme, "没有可用的提供商", "服务器返回的提供商目录为空。")
+                .into_any_element(),
+        ]
     } else {
         connected_rows
     };
@@ -94,12 +89,14 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
         })
         .collect();
     let credential_rows = if credential_rows.is_empty() {
-        vec![empty_state(
-            theme,
-            "暂无已保存的凭据",
-            "连接提供商后，API 密钥与账户会显示在这里。",
-        )
-        .into_any_element()]
+        vec![
+            empty_state(
+                theme,
+                "暂无已保存的凭据",
+                "连接提供商后，API 密钥与账户会显示在这里。",
+            )
+            .into_any_element(),
+        ]
     } else {
         credential_rows
     };
@@ -115,6 +112,7 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
             match configured {
                 Some(provider) => {
                     let title = provider.name.clone();
+                    let provider_name = title.clone();
                     let mut view = row(theme, title, *description);
                     let integration_id = integration_of(provider);
                     if has_active_credential(screen, &integration_id) {
@@ -133,7 +131,7 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
                             theme,
                             ("settings-popular-connect", index),
                             "连接",
-                            move |screen| screen.begin_connect(&provider_id),
+                            move |screen| screen.open_connect(&provider_id, &provider_name),
                             cx,
                         ));
                     }
@@ -198,85 +196,14 @@ fn provider_row(
     } else {
         view = view.child(chip(theme, "未连接"));
         let provider_id = provider.id.to_string();
+        let provider_name = provider.name.clone();
         view = view.child(action_button(
             theme,
             ("settings-provider-connect", index),
             "连接",
-            move |screen| screen.begin_connect(&provider_id),
+            move |screen| screen.open_connect(&provider_id, &provider_name),
             cx,
         ));
     }
     view.into_any_element()
-}
-
-fn connect_row(
-    screen: &Screen,
-    theme: &Theme,
-    provider_id: &str,
-    cx: &mut Context<Screen>,
-) -> AnyElement {
-    let provider_name = screen
-        .providers()
-        .iter()
-        .find(|provider| provider.id.as_str() == provider_id)
-        .map(|provider| provider.name.clone())
-        .unwrap_or_else(|| provider_id.to_owned());
-    let focus = screen.connect_focus().clone();
-    let focus_click = focus.clone();
-    let empty = screen.connect_input().is_empty();
-    let text = if empty {
-        "输入 API 密钥".to_owned()
-    } else {
-        screen.connect_input().to_owned()
-    };
-    let input = div()
-        .id("settings-provider-key")
-        .w(px(240.))
-        .h(px(30.))
-        .px_3()
-        .flex()
-        .items_center()
-        .rounded_md()
-        .border_1()
-        .border_color(theme.colors.hairline)
-        .bg(theme.colors.main_bg)
-        .text_size(px(13.))
-        .text_color(if empty {
-            theme.colors.text_muted
-        } else {
-            theme.colors.text_base
-        })
-        .track_focus(&focus)
-        .on_key_down(cx.listener(|screen, event: &KeyDownEvent, _, cx| {
-            if screen.on_connect_key(event) {
-                cx.notify();
-            }
-        }))
-        .on_click(move |_, window, cx| {
-            window.focus(&focus_click, cx);
-        })
-        .child(text);
-    let actions = controls_row()
-        .child(input)
-        .child(action_button(
-            theme,
-            ("settings-provider-save", 0),
-            "保存",
-            |screen| screen.submit_connect(),
-            cx,
-        ))
-        .child(action_button(
-            theme,
-            ("settings-provider-cancel", 0),
-            "取消",
-            |screen| screen.cancel_connect(),
-            cx,
-        ));
-    row(
-        theme,
-        format!("连接 {provider_name}"),
-        "输入 API 密钥，保存后立即创建并激活凭据。",
-    )
-    .child(actions)
-    .into_any_element()
 }

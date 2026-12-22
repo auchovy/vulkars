@@ -8,8 +8,7 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 
 pub const ERROR_DESCRIPTION_KEY: &str = "error.page.description";
-pub const LOCAL_SERVER_STARTUP_DESCRIPTION_KEY: &str =
-    "error.page.description.localServerStartup";
+pub const LOCAL_SERVER_STARTUP_DESCRIPTION_KEY: &str = "error.page.description.localServerStartup";
 
 /// 本地服务启动失败要显示专门的说明文案，其余错误走通用描述。
 pub fn error_description_key(error: &Value) -> &'static str {

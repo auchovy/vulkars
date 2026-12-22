@@ -19,8 +19,8 @@ use crate::theme::Theme;
 pub use checks::{CheckItemView, CheckStatusView};
 pub use context::ContextCardView;
 pub use files::{
-    FileRowView, FileTreeAction, render_file_rows, render_file_rows_static,
-    render_file_tree_empty, render_file_tree_header,
+    FileRowView, FileTreeAction, render_file_rows, render_file_rows_static, render_file_tree_empty,
+    render_file_tree_header,
 };
 
 /// 顶部标签栏中的一个标签。
@@ -48,6 +48,8 @@ pub enum SidePanelAction {
     ToggleDirectory(usize),
     /// 选中可见文件树中的文件行，索引指向 `FileRowView` 切片。
     SelectFile(usize),
+    /// 请求重新列举当前面板的数据源（文件区为工作区文件树）。
+    Refresh,
 }
 
 impl From<FileTreeAction> for SidePanelAction {
@@ -76,6 +78,10 @@ pub struct SidePanelView<'a> {
     /// 当前选中标签在 `tabs` 中的下标；`None` 时展示空态。
     pub active_tab: Option<usize>,
     pub body: SidePanelBody<'a>,
+    /// 宿主能处理新建标签时才显示标签栏末尾的加号。
+    pub show_new_tab: bool,
+    /// 宿主能处理刷新请求时才显示文件区标题行的刷新按钮。
+    pub show_refresh: bool,
 }
 
 /// 渲染可交互侧面板；`on_action` 在点击时收到动作，事件边界只持有
@@ -143,7 +149,9 @@ where
                     let selected = view.active_tab == Some(index);
                     tab_pill(theme, tab, index, selected, on_action)
                 }))
-                .child(new_tab_button(theme, on_action)),
+                .when(view.show_new_tab, |el| {
+                    el.child(new_tab_button(theme, on_action))
+                }),
         )
         .child(panel_action(theme, on_action))
 }
@@ -288,7 +296,9 @@ where
     F: Fn(SidePanelAction, &mut Window, &mut App) + Clone + 'static,
 {
     let content = match (view.active_tab, &view.body) {
-        (Some(_), SidePanelBody::Files(rows)) => files::render_files(theme, rows, on_action),
+        (Some(_), SidePanelBody::Files(rows)) => {
+            files::render_files(theme, rows, on_action, view.show_refresh)
+        }
         (Some(_), SidePanelBody::Context(summary)) => {
             context::render_context(theme, summary.as_ref())
         }
@@ -328,11 +338,7 @@ fn empty_pane(theme: &Theme, message: &str) -> Div {
         .child(message.to_owned())
 }
 
-fn attach<A, F>(
-    element: Stateful<Div>,
-    action: A,
-    on_action: &Option<F>,
-) -> Stateful<Div>
+fn attach<A, F>(element: Stateful<Div>, action: A, on_action: &Option<F>) -> Stateful<Div>
 where
     A: Copy + 'static,
     F: Fn(A, &mut Window, &mut App) + Clone + 'static,

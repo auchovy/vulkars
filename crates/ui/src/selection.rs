@@ -13,9 +13,9 @@ use std::rc::Rc;
 
 use gpui::{
     App, Bounds, ClickEvent, CursorStyle, DispatchPhase, Element, ElementId, GlobalElementId,
-    HighlightStyle, Hitbox, HitboxBehavior, InspectorElementId, IntoElement, LayoutId,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Rgba, SharedString,
-    Size, StyledText, TextLayout, Window, canvas, div, fill, point, prelude::*, px, size,
+    HighlightStyle, Hitbox, HitboxBehavior, InspectorElementId, IntoElement, LayoutId, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Rgba, SharedString, Size,
+    StyledText, TextLayout, Window, canvas, div, fill, point, prelude::*, px, size,
 };
 
 use crate::icons::Icon;
@@ -101,8 +101,8 @@ impl SelectionState {
         let focus = self.focus.as_ref()?;
         let anchor_ix = blocks.iter().position(|block| block.id == anchor.block)?;
         let focus_ix = blocks.iter().position(|block| block.id == focus.block)?;
-        let backward = anchor_ix > focus_ix
-            || (anchor_ix == focus_ix && anchor.offset > focus.offset);
+        let backward =
+            anchor_ix > focus_ix || (anchor_ix == focus_ix && anchor.offset > focus.offset);
         let (start_ix, start_offset, end_ix, end_offset) = if backward {
             (focus_ix, focus.offset, anchor_ix, anchor.offset)
         } else {
@@ -328,8 +328,7 @@ impl SelectionHandle {
         if union.size.width <= px(0.) || union.size.height <= px(0.) {
             return None;
         }
-        let short =
-            f32::from(union.size.height) < f32::from(line_height) * (SHORT_LINES + 0.5);
+        let short = f32::from(union.size.height) < f32::from(line_height) * (SHORT_LINES + 0.5);
         Some(SelectionExtent {
             top: union.top(),
             bottom: union.bottom(),
@@ -354,7 +353,9 @@ impl SelectionHandle {
             let Some(selection) = state.resolve_in(blocks) else {
                 return;
             };
-            let Some(index) = blocks.iter().position(|block| block.id.as_ref() == block_id)
+            let Some(index) = blocks
+                .iter()
+                .position(|block| block.id.as_ref() == block_id)
             else {
                 return;
             };
@@ -568,8 +569,7 @@ impl Element for SelectableText {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
-        self.styled
-            .request_layout(None, inspector_id, window, cx)
+        self.styled.request_layout(None, inspector_id, window, cx)
     }
 
     fn prepaint(

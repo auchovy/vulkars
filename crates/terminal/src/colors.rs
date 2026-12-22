@@ -29,7 +29,11 @@ impl Rgb {
     }
 
     pub(crate) fn to_vte(self) -> VteRgb {
-        VteRgb { r: self.r, g: self.g, b: self.b }
+        VteRgb {
+            r: self.r,
+            g: self.g,
+            b: self.b,
+        }
     }
 
     /// 按 DIM 系数压暗。
@@ -102,11 +106,7 @@ impl Palette {
                         (55 + value * 40) as u8
                     }
                 };
-                Rgb::new(
-                    level(cube / 36),
-                    level((cube % 36) / 6),
-                    level(cube % 6),
-                )
+                Rgb::new(level(cube / 36), level((cube % 36) / 6), level(cube % 6))
             }
             232..=255 => {
                 let gray = (8 + (index - 232) * 10) as u8;

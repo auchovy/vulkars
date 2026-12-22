@@ -40,3 +40,7 @@ pub(crate) fn event_id() -> String {
 pub(crate) fn credential_id() -> CredentialId {
     CredentialId::new(next("cred"))
 }
+
+pub(crate) fn integration_attempt_id() -> String {
+    next("con")
+}

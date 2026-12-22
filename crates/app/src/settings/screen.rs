@@ -27,8 +27,8 @@ use crate::navigation::{Navigation, Route, SettingsPage};
 use super::model::{MemoryInjectionMode, MemorySettings, Settings};
 use super::pages;
 use super::search::{
-    SettingsSearchCategory, SettingsSearchInput, SettingsSearchItem, SettingsSearchProject,
-    SettingsSearchServer, group_results, rank, settings_search_index,
+    SettingsSearchCategory, SettingsSearchInput, SettingsSearchItem, group_results, rank,
+    settings_search_index,
 };
 use super::storage::{self, ModelState};
 use super::{from_ui_section, to_ui_section};
@@ -46,15 +46,6 @@ pub enum SettingsCommand {
     },
 }
 
-/// 配色方案偏好；默认浅色，接入前由主程序统一使用浅色主题。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum ColorScheme {
-    #[default]
-    Light,
-    Dark,
-    System,
-}
-
 /// 设置屏幕实体。主 agent 在路由分发处用 [`Screen::new`] 创建并按需渲染。
 pub struct Screen {
     navigation: Entity<Navigation>,
@@ -66,11 +57,6 @@ pub struct Screen {
     keybind_query: String,
     keybind_focus: FocusHandle,
     close_requested: bool,
-    pub(crate) color_scheme: ColorScheme,
-    pub(crate) zoom_percent: f64,
-    pub(crate) pinch_zoom: bool,
-    pub(crate) spellcheck: bool,
-    pub(crate) sound_preview: Option<String>,
     models: Vec<ModelInfo>,
     default_model: Option<ModelInfo>,
     providers: Vec<ProviderInfo>,
@@ -98,11 +84,6 @@ impl Screen {
             keybind_query: String::new(),
             keybind_focus: cx.focus_handle(),
             close_requested: false,
-            color_scheme: ColorScheme::Light,
-            zoom_percent: 100.,
-            pinch_zoom: true,
-            spellcheck: true,
-            sound_preview: None,
             models: Vec::new(),
             default_model: None,
             providers: Vec::new(),
@@ -356,10 +337,9 @@ impl Screen {
     }
 
     fn search_results(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let servers = search_servers();
         let index = settings_search_index(&SettingsSearchInput {
-            servers: &servers,
-            selected: Some("local"),
+            servers: &[],
+            selected: None,
             desktop: true,
             mobile: false,
         });
@@ -494,18 +474,4 @@ fn apply_key_edit(target: &mut String, event: &KeyDownEvent) -> bool {
     }
 
     false
-}
-
-fn search_servers() -> Vec<SettingsSearchServer> {
-    vec![SettingsSearchServer {
-        key: "local".to_string(),
-        name: "本地服务器".to_string(),
-        connected: true,
-        projects: vec![SettingsSearchProject {
-            id: "project-local".to_string(),
-            name: "Vulkara".to_string(),
-            worktree: "/projects/vulkara".to_string(),
-            custom_icon: false,
-        }],
-    }]
 }

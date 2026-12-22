@@ -20,6 +20,8 @@ pub struct MenuItemView {
     pub key: &'static str,
     pub label: &'static str,
     pub shortcut: Option<SharedString>,
+    /// 未实现的菜单项灰显且不响应点击。
+    pub disabled: bool,
 }
 
 /// 菜单中的一行：分隔线或菜单项。
@@ -88,7 +90,9 @@ where
     div()
         .relative()
         .flex()
-        .items_center()
+        // 绝对定位的 anchored 在 flex 容器里按交叉轴居中计算静态位置，
+        // 会把 Local 锚点推到面板上半高处；起点对齐才能锚在触发按钮左上角。
+        .items_start()
         .child(
             div()
                 .id(format!("menu-trigger-{id}"))
@@ -188,7 +192,7 @@ fn item_row(
     item: &MenuItemView,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    div()
+    let row = div()
         .id(format!("menu-item-{menu_id}-{index}"))
         .flex()
         .items_center()
@@ -199,12 +203,13 @@ fn item_row(
         .rounded(theme.layout.menu_item_radius)
         .text_size(px(13.))
         .line_height(px(20.))
-        .text_color(theme.colors.text_base)
-        .cursor_pointer()
-        .hover(|style| style.bg(theme.colors.menu_item_hover))
+        .text_color(if item.disabled {
+            theme.colors.text_muted
+        } else {
+            theme.colors.text_base
+        })
         // 菜单行点击先于面板处理并阻止传播，不触发拖窗或底层监听。
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(on_click)
         .child(item.label)
         .when_some(item.shortcut.as_ref(), |el, label| {
             el.child(
@@ -214,7 +219,15 @@ fn item_row(
                     .text_color(theme.colors.text_weak)
                     .child(label.clone()),
             )
-        })
+        });
+
+    if item.disabled {
+        row
+    } else {
+        row.cursor_pointer()
+            .hover(|style| style.bg(theme.colors.menu_item_hover))
+            .on_click(on_click)
+    }
 }
 
 fn separator(theme: &Theme) -> Div {

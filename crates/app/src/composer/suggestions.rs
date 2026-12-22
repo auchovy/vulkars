@@ -79,10 +79,7 @@ pub enum Trigger {
 ///
 /// 顺序与 Electron 一致：先看 `@` 提及，再看行首 `/` 命令。
 /// `mention_open` 为真时允许查询里带单个空格（多词会话标题）。
-pub fn detect_trigger(
-    before_cursor: &str,
-    mention_open: bool,
-) -> Option<Trigger> {
+pub fn detect_trigger(before_cursor: &str, mention_open: bool) -> Option<Trigger> {
     if let Some(trigger) = detect_mention(before_cursor, mention_open) {
         return Some(trigger);
     }
@@ -106,9 +103,7 @@ fn detect_mention(before_cursor: &str, open: bool) -> Option<Trigger> {
         return None;
     }
     let raw: String = chars[at + 1..].iter().collect();
-    if raw.contains("  ")
-        || raw.chars().any(|ch| ch != ' ' && ch.is_whitespace())
-    {
+    if raw.contains("  ") || raw.chars().any(|ch| ch != ' ' && ch.is_whitespace()) {
         return None;
     }
     if !open && raw.chars().any(char::is_whitespace) {
@@ -226,9 +221,7 @@ impl SuggestionList {
             Some(index) if self.kind == Some(PopoverKind::History) => {
                 (index as isize + delta).clamp(0, len as isize - 1) as usize
             }
-            Some(index) => {
-                (index as isize + delta).rem_euclid(len as isize) as usize
-            }
+            Some(index) => (index as isize + delta).rem_euclid(len as isize) as usize,
         };
         let changed = self.active != Some(next) || !self.chosen;
         self.active = Some(next);
@@ -243,12 +236,7 @@ impl SuggestionList {
         Some(item)
     }
 
-    fn open(
-        &mut self,
-        kind: PopoverKind,
-        query: &str,
-        source: Vec<Suggestion>,
-    ) {
+    fn open(&mut self, kind: PopoverKind, query: &str, source: Vec<Suggestion>) {
         self.kind = Some(kind);
         self.query = query.to_string();
         self.source = source;
@@ -265,11 +253,7 @@ impl SuggestionList {
     }
 }
 
-fn filter(
-    kind: PopoverKind,
-    source: &[Suggestion],
-    query: &str,
-) -> Vec<Suggestion> {
+fn filter(kind: PopoverKind, source: &[Suggestion], query: &str) -> Vec<Suggestion> {
     let needle = query.trim().to_lowercase();
     let spaced = query.chars().any(char::is_whitespace);
     match kind {

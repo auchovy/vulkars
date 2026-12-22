@@ -220,12 +220,7 @@ pub fn server_row_menu(theme: &Theme, view: &ServerRowMenuView) -> Div {
                     .my(px(4.))
                     .bg(theme.colors.menu_separator),
             )
-            .child(menu_item(
-                theme,
-                "移除",
-                theme.colors.menu_bar_text,
-                true,
-            ))
+            .child(menu_item(theme, "移除", theme.colors.menu_bar_text, true))
         })
 }
 
@@ -286,9 +281,11 @@ pub fn add_server_menu(theme: &Theme, extra_items: &[String], compact: bool) -> 
                         theme.colors.menu_bar_text,
                         true,
                     ))
-                    .children(extra_items.iter().map(|item| {
-                        menu_item(theme, item, theme.colors.menu_bar_text, true)
-                    })),
+                    .children(
+                        extra_items
+                            .iter()
+                            .map(|item| menu_item(theme, item, theme.colors.menu_bar_text, true)),
+                    ),
             )
         })
 }

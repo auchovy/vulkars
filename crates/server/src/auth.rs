@@ -11,16 +11,12 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::extract::{Request, State};
-use axum::http::header::{
-    AUTHORIZATION, COOKIE, WWW_AUTHENTICATE,
-};
+use axum::http::header::{AUTHORIZATION, COOKIE, WWW_AUTHENTICATE};
 use axum::http::{HeaderMap, HeaderValue, Uri};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use base64::Engine;
-use base64::engine::general_purpose::{
-    STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD,
-};
+use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 
@@ -85,9 +81,7 @@ impl AuthConfig {
         let Ok(seconds) = expires.parse::<u64>() else {
             return false;
         };
-        if seconds > 9_007_199_254_740_991
-            || seconds.saturating_mul(1000) <= now_millis()
-        {
+        if seconds > 9_007_199_254_740_991 || seconds.saturating_mul(1000) <= now_millis() {
             return false;
         }
         let expected = sign(password, expires);
@@ -153,8 +147,7 @@ pub(crate) async fn authorize(
 
 /// 未认证响应；非浏览器客户端与页面导航附带 Basic 挑战头。
 pub(crate) fn unauthorized_response(headers: &HeaderMap) -> Response {
-    let mut response =
-        ApiError::unauthorized(UNAUTHORIZED_MESSAGE).into_response();
+    let mut response = ApiError::unauthorized(UNAUTHORIZED_MESSAGE).into_response();
     if challenge_request(headers) {
         response.headers_mut().insert(
             WWW_AUTHENTICATE,
@@ -183,9 +176,7 @@ fn challenge_request(headers: &HeaderMap) -> bool {
 
 /// 浏览器同主机共享 cookie，cookie 名带端口避免同机多个服务互相覆盖。
 pub(crate) fn session_cookie_name(host: Option<&str>) -> String {
-    let port = host
-        .and_then(host_port)
-        .filter(|port| *port != "80");
+    let port = host.and_then(host_port).filter(|port| *port != "80");
     match port {
         Some(port) => format!("vulkara_session_{port}"),
         None => "vulkara_session".to_owned(),
@@ -198,14 +189,11 @@ fn host_port(host: &str) -> Option<&str> {
         return after.strip_prefix(':').filter(|port| !port.is_empty());
     }
     let (_, port) = host.rsplit_once(':')?;
-    (!port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit()))
-        .then_some(port)
+    (!port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit())).then_some(port)
 }
 
 fn header_str<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
-    headers
-        .get(name)
-        .and_then(|value| value.to_str().ok())
+    headers.get(name).and_then(|value| value.to_str().ok())
 }
 
 fn parse_basic(header: &str) -> Option<(String, String)> {
@@ -231,14 +219,9 @@ fn decode_credential(encoded: &str) -> (String, String) {
 }
 
 fn decode_base64(input: &str) -> Option<String> {
-    let bytes = [
-        STANDARD,
-        STANDARD_NO_PAD,
-        URL_SAFE,
-        URL_SAFE_NO_PAD,
-    ]
-    .into_iter()
-    .find_map(|engine| engine.decode(input).ok())?;
+    let bytes = [STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD]
+        .into_iter()
+        .find_map(|engine| engine.decode(input).ok())?;
     String::from_utf8(bytes).ok()
 }
 
@@ -247,8 +230,7 @@ fn sign(password: &str, payload: &str) -> String {
         HmacSha256::new_from_slice(password.as_bytes()).expect("HMAC accepts any key length");
     derive.update(b"vulkara-session-v1");
     let key = derive.finalize().into_bytes();
-    let mut mac =
-        HmacSha256::new_from_slice(&key).expect("HMAC accepts any key length");
+    let mut mac = HmacSha256::new_from_slice(&key).expect("HMAC accepts any key length");
     mac.update(payload.as_bytes());
     URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
 }

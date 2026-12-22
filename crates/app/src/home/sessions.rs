@@ -55,7 +55,10 @@ pub fn parse_home_session_index(sessions: &[HomeSession]) -> Vec<HomeSession> {
 }
 
 /// 合并远端索引与本地已知会话：本地覆盖远端，按 id 去重，再过滤不可见项。
-pub fn merge_home_session_index(fetched: &[HomeSession], known: &[HomeSession]) -> Vec<HomeSession> {
+pub fn merge_home_session_index(
+    fetched: &[HomeSession],
+    known: &[HomeSession],
+) -> Vec<HomeSession> {
     let mut by_id: BTreeMap<&str, &HomeSession> = BTreeMap::new();
     for session in fetched.iter().chain(known.iter()) {
         by_id.insert(session.id.as_str(), session);
@@ -342,13 +345,13 @@ pub fn group_sessions(
     today: i64,
     yesterday: i64,
 ) -> Vec<HomeSessionGroup> {
-    let is_pinned = |record: &HomeSessionRecord| {
-        pinned_ids
-            .iter()
-            .any(|id| id == &record.session.id)
-    };
-    let pinned: Vec<HomeSessionRecord> =
-        records.iter().filter(|record| is_pinned(record)).cloned().collect();
+    let is_pinned =
+        |record: &HomeSessionRecord| pinned_ids.iter().any(|id| id == &record.session.id);
+    let pinned: Vec<HomeSessionRecord> = records
+        .iter()
+        .filter(|record| is_pinned(record))
+        .cloned()
+        .collect();
     let today_sessions: Vec<HomeSessionRecord> = records
         .iter()
         .filter(|record| !is_pinned(record))
@@ -429,7 +432,9 @@ pub fn transition_home_sessions(
         }
         HomeSessionsEvent::Failed { message } => {
             let count = match state {
-                HomeSessionsState::Ready { count } | HomeSessionsState::Error { count, .. } => count,
+                HomeSessionsState::Ready { count } | HomeSessionsState::Error { count, .. } => {
+                    count
+                }
                 _ => 0,
             };
             HomeSessionsState::Error { message, count }
@@ -539,11 +544,7 @@ pub fn should_open_session_in_background(
     if button != 0 || shift || alt {
         return false;
     }
-    if mac {
-        meta && !ctrl
-    } else {
-        ctrl && !meta
-    }
+    if mac { meta && !ctrl } else { ctrl && !meta }
 }
 
 /// 重命名计划：空白或与原标题相同返回 `None`（无需请求）。
@@ -589,7 +590,10 @@ pub struct HomeSessionArchivePlan {
     pub session_ids: Vec<String>,
 }
 
-pub fn plan_archive_session(session: &HomeSession, descendants: &[String]) -> HomeSessionArchivePlan {
+pub fn plan_archive_session(
+    session: &HomeSession,
+    descendants: &[String],
+) -> HomeSessionArchivePlan {
     let mut session_ids = vec![session.id.clone()];
     session_ids.extend(descendants.iter().cloned());
     HomeSessionArchivePlan {
@@ -609,7 +613,10 @@ pub fn plan_open_session(session: &HomeSession, background: bool) -> HomeSession
     }
 }
 
-pub fn plan_delete_session(session: &HomeSession, descendants: &[String]) -> Vec<HomeSessionEffect> {
+pub fn plan_delete_session(
+    session: &HomeSession,
+    descendants: &[String],
+) -> Vec<HomeSessionEffect> {
     let mut effects = vec![HomeSessionEffect::Remove {
         session_id: session.id.clone(),
     }];

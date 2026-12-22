@@ -98,14 +98,8 @@ pub fn render(
             );
         }
         children.push(
-            nav_item(
-                theme,
-                section,
-                section == active,
-                index,
-                on_select.clone(),
-            )
-            .into_any_element(),
+            nav_item(theme, section, section == active, index, on_select.clone())
+                .into_any_element(),
         );
     }
 

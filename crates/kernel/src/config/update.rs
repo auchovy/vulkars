@@ -59,7 +59,10 @@ pub(crate) fn apply_patch(global: &Path, patch: &ConfigPatch) -> Result<bool, Ke
         assigned.entry(home).or_default().push(id.clone());
     }
 
-    let touches = patch.plugins.as_ref().is_some_and(|plugins| !plugins.is_empty())
+    let touches = patch
+        .plugins
+        .as_ref()
+        .is_some_and(|plugins| !plugins.is_empty())
         || patch.shell.is_some()
         || patch.model.is_some()
         || patch.memory.is_some();
@@ -70,7 +73,10 @@ pub(crate) fn apply_patch(global: &Path, patch: &ConfigPatch) -> Result<bool, Ke
         if ids.is_empty() && !(primary && touches) {
             continue;
         }
-        let original = texts.get(file).cloned().unwrap_or_else(|| "{}\n".to_owned());
+        let original = texts
+            .get(file)
+            .cloned()
+            .unwrap_or_else(|| "{}\n".to_owned());
         let rendered = render(&original, patch, ids, primary)?;
         if rendered == original {
             continue;
@@ -84,8 +90,9 @@ pub(crate) fn apply_patch(global: &Path, patch: &ConfigPatch) -> Result<bool, Ke
             fs::create_dir_all(parent)
                 .map_err(|error| KernelError::Storage(format!("create config dir: {error}")))?;
         }
-        fs::write(file, updated)
-            .map_err(|error| KernelError::Storage(format!("write config {}: {error}", file.display())))?;
+        fs::write(file, updated).map_err(|error| {
+            KernelError::Storage(format!("write config {}: {error}", file.display()))
+        })?;
         changed = true;
     }
     Ok(changed)
@@ -97,10 +104,16 @@ fn render(
     ids: &[String],
     primary: bool,
 ) -> Result<String, KernelError> {
-    let mut document = Document::new(original)
-        .map_err(|error| KernelError::InvalidRequest(format!("invalid config document: {error}")))?;
+    let mut document = Document::new(original).map_err(|error| {
+        KernelError::InvalidRequest(format!("invalid config document: {error}"))
+    })?;
 
-    if primary && patch.plugins.as_ref().is_some_and(|plugins| !plugins.is_empty()) {
+    if primary
+        && patch
+            .plugins
+            .as_ref()
+            .is_some_and(|plugins| !plugins.is_empty())
+    {
         let value = document.value();
         let legacy: Vec<String> = string_array(value.get("plugin"));
         let declared: Vec<String> = string_array(value.get("plugins"));
@@ -116,9 +129,8 @@ fn render(
                 merged.push(plugin.clone());
             }
         }
-        merged.retain(|item| {
-            !(item.starts_with('-') && added.iter().any(|name| name == &item[1..]))
-        });
+        merged
+            .retain(|item| !(item.starts_with('-') && added.iter().any(|name| name == &item[1..])));
         document
             .set_member(&[], "plugins", &json!(merged))
             .map_err(config_error)?;
@@ -135,9 +147,7 @@ fn render(
                 Some(value) => document
                     .set_member(&[], "shell", &json!(value))
                     .map_err(config_error)?,
-                None => document
-                    .remove_member(&[], "shell")
-                    .map_err(config_error)?,
+                None => document.remove_member(&[], "shell").map_err(config_error)?,
             }
         }
         if let Some(model) = &patch.model {
@@ -149,9 +159,7 @@ fn render(
                         .set_member(&[], "model", &encoded)
                         .map_err(config_error)?;
                 }
-                None => document
-                    .remove_member(&[], "model")
-                    .map_err(config_error)?,
+                None => document.remove_member(&[], "model").map_err(config_error)?,
             }
         }
         if let Some(memory) = &patch.memory {
@@ -257,7 +265,10 @@ fn string_array(value: Option<&Value>) -> Vec<String> {
 }
 
 fn object_of(value: Option<&Value>) -> Map<String, Value> {
-    value.and_then(Value::as_object).cloned().unwrap_or_default()
+    value
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default()
 }
 
 /// provider 浅合并；`settings` 合并一层，`models` 替换但空对象保留文档原有条目。
@@ -338,7 +349,10 @@ fn merge_legacy_provider(base: Option<&Value>, patch: &Value) -> Value {
         }
     }
     if let Some(models) = models {
-        raw.insert("models".to_owned(), merge_models(raw.get("models"), &models));
+        raw.insert(
+            "models".to_owned(),
+            merge_models(raw.get("models"), &models),
+        );
     }
     Value::Object(raw)
 }

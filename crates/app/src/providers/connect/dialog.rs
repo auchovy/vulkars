@@ -4,77 +4,73 @@
 use gpui::{App, Context, FocusHandle, IntoElement, KeyDownEvent, Render, Window};
 
 use ui::providers::connect::{
-    ConnectAction, ConnectDialogView, InputView, ScreenView,
+    ConnectAction, ConnectDialogView, FormControl, FormFieldView, FormOptionView, InputView,
+    ScreenView,
 };
 use ui::theme::Theme;
 
-use super::model::{
-    IntegrationInfo, IntegrationMethod, ProviderCatalog, connect_methods, provider_form_defaults,
-};
+use crate::runtime::open_in_browser;
+
+use super::model::{field_active, provider_form_defaults};
 use super::state::{
     EntryError, ProviderAuthorization, ProviderConnectEffect, ProviderConnectEvent,
     ProviderConnectState, ProviderConnectStatus, start_provider_connect,
     transition_provider_connect,
 };
-use super::view::{
-    ProviderConnectScreen, ProviderConnectView, select_provider_connect_view,
-};
+use super::view::{ProviderConnectScreen, ProviderConnectView, select_provider_connect_view};
+
+enum FormInput {
+    Text,
+    Custom,
+}
 
 pub struct ConnectDialog {
     provider_id: String,
     provider_name: String,
     state: ProviderConnectState,
+    pending_effects: Vec<ProviderConnectEffect>,
     entry_value: String,
     entry_focus: FocusHandle,
+    form_answer: super::model::FormAnswer,
+    form_index: Option<usize>,
+    form_text: String,
+    form_choice: Option<String>,
+    form_custom_on: bool,
+    form_custom_text: String,
+    form_picked: Vec<String>,
+    form_opened: bool,
+    form_error: Option<String>,
+    form_focus: FocusHandle,
 }
 
 impl ConnectDialog {
-    /// 以已加载的目录打开对话框；`manual` 让方法列表等待用户选择，避免自动进入登录步骤。
     pub fn new(
         cx: &mut Context<Self>,
         provider_id: impl Into<String>,
-        catalog: ProviderCatalog,
+        provider_name: impl Into<String>,
     ) -> Self {
         let provider_id = provider_id.into();
-        let provider_name = catalog
-            .integration
-            .as_ref()
-            .map(|integration| integration.name.clone())
-            .unwrap_or_else(|| provider_id.clone());
+        let provider_name = provider_name.into();
         let initial = start_provider_connect();
-        let transition = transition_provider_connect(
-            &initial.state,
-            ProviderConnectEvent::IntegrationLoaded {
-                attempt: 0,
-                catalog,
-                manual: true,
-            },
-        );
 
         Self {
             provider_id,
             provider_name,
-            state: transition.state,
+            state: initial.state,
+            pending_effects: initial.effects,
             entry_value: String::new(),
             entry_focus: cx.focus_handle(),
+            form_answer: super::model::FormAnswer::new(),
+            form_index: None,
+            form_text: String::new(),
+            form_choice: None,
+            form_custom_on: false,
+            form_custom_text: String::new(),
+            form_picked: Vec::new(),
+            form_opened: false,
+            form_error: None,
+            form_focus: cx.focus_handle(),
         }
-    }
-
-    pub fn demo(cx: &mut Context<Self>) -> Self {
-        let integration = IntegrationInfo {
-            id: "openai".to_string(),
-            name: "OpenAI".to_string(),
-            methods: vec![
-                IntegrationMethod::oauth("oauth", "使用浏览器登录"),
-                IntegrationMethod::key("API 密钥"),
-            ],
-        };
-        let catalog = ProviderCatalog {
-            integration: Some(integration.clone()),
-            methods: connect_methods(&integration),
-        };
-
-        Self::new(cx, "openai", catalog)
     }
 
     pub fn provider_id(&self) -> &str {
@@ -93,15 +89,31 @@ impl ConnectDialog {
         select_provider_connect_view(&self.state)
     }
 
+    pub fn take_effects(&mut self) -> Vec<ProviderConnectEffect> {
+        std::mem::take(&mut self.pending_effects)
+    }
+
     pub fn dispatch(
         &mut self,
         event: ProviderConnectEvent,
         cx: &mut Context<Self>,
     ) -> Vec<ProviderConnectEffect> {
+        if let ProviderConnectEvent::IntegrationLoaded { catalog, .. } = &event {
+            if let Some(integration) = &catalog.integration {
+                if !integration.name.is_empty() {
+                    self.provider_name = integration.name.clone();
+                }
+            }
+        }
+        let was_form = matches!(self.state, ProviderConnectState::Form { .. });
         let transition = transition_provider_connect(&self.state, event);
         self.state = transition.state;
+        let mut effects = transition.effects;
+        if !was_form && matches!(self.state, ProviderConnectState::Form { .. }) {
+            effects.extend(self.start_form(cx));
+        }
         cx.notify();
-        transition.effects
+        effects
     }
 
     pub fn select(&mut self, index: usize, cx: &mut Context<Self>) -> Vec<ProviderConnectEffect> {
@@ -139,35 +151,349 @@ impl ConnectDialog {
 }
 
 impl ConnectDialog {
-    fn handle_action(&mut self, action: ConnectAction, cx: &mut Context<Self>) {
-        match action {
-            ConnectAction::Select(index) => {
-                self.select(index, cx);
+    fn form_fields(&self) -> Vec<super::model::FormField> {
+        self.view()
+            .method
+            .and_then(|method| method.form)
+            .unwrap_or_default()
+    }
+
+    fn reset_form_state(&mut self) {
+        self.form_answer.clear();
+        self.form_index = None;
+        self.form_text.clear();
+        self.form_choice = None;
+        self.form_custom_on = false;
+        self.form_custom_text.clear();
+        self.form_picked.clear();
+        self.form_opened = false;
+        self.form_error = None;
+    }
+
+    fn start_form(&mut self, cx: &mut Context<Self>) -> Vec<ProviderConnectEffect> {
+        self.reset_form_state();
+        self.advance_form(super::model::FormAnswer::new(), cx)
+    }
+
+    fn advance_form(
+        &mut self,
+        answer: super::model::FormAnswer,
+        cx: &mut Context<Self>,
+    ) -> Vec<ProviderConnectEffect> {
+        let fields = self.form_fields();
+        let mut merged = provider_form_defaults(Some(&fields));
+        for (key, value) in &answer {
+            merged.insert(key.clone(), value.clone());
+        }
+        let current = self.form_index;
+        let next = fields.iter().enumerate().find(|(index, field)| {
+            current.is_none_or(|current| *index > current)
+                && (field.kind == super::model::FormFieldKind::External || !field.hidden)
+                && field_active(field, &merged)
+        });
+
+        let Some((index, field)) = next else {
+            self.form_answer = answer.clone();
+            return self.dispatch(ProviderConnectEvent::FormSubmitted { answer }, cx);
+        };
+
+        self.form_answer = answer;
+        self.form_index = Some(index);
+        self.form_text.clear();
+        self.form_choice = None;
+        self.form_custom_on = false;
+        self.form_custom_text.clear();
+        self.form_picked.clear();
+        self.form_opened = false;
+        self.form_error = None;
+
+        match field.kind {
+            super::model::FormFieldKind::Boolean => {
+                if let Some(super::model::FormValue::Bool(value)) = &field.default {
+                    self.form_choice = Some(value.to_string());
+                }
             }
-            ConnectAction::Retry => {
-                self.retry(cx);
+            super::model::FormFieldKind::Number | super::model::FormFieldKind::Integer => {
+                if let Some(super::model::FormValue::Number(value)) = &field.default {
+                    self.form_text = value.to_string();
+                }
             }
-            ConnectAction::SubmitForm => {
-                let view = self.view();
-                let fields = view.method.and_then(|method| method.form).unwrap_or_default();
-                let answer = provider_form_defaults(Some(&fields));
-                self.dispatch(ProviderConnectEvent::FormSubmitted { answer }, cx);
+            super::model::FormFieldKind::Multiselect => {
+                if let Some(super::model::FormValue::Multiple(values)) = &field.default {
+                    self.form_picked = values.clone();
+                }
             }
-            ConnectAction::OpenBrowser => {
-                self.open_browser(cx);
+            super::model::FormFieldKind::String => {
+                if let Some(super::model::FormValue::Text(value)) = &field.default {
+                    if field.options.is_empty() {
+                        self.form_text = value.clone();
+                    } else if field.options.iter().any(|option| option.value == *value) {
+                        self.form_choice = Some(value.clone());
+                    } else if field.custom {
+                        self.form_custom_on = true;
+                        self.form_custom_text = value.clone();
+                    }
+                }
             }
-            ConnectAction::SubmitEntry => {
-                let value = self.entry_value.clone();
-                self.submit_entry(value, cx);
+            super::model::FormFieldKind::External => {}
+        }
+
+        cx.notify();
+        Vec::new()
+    }
+
+    fn multiselect_error(&self, field: &super::model::FormField) -> Option<String> {
+        let count = self.form_picked.len();
+        if field.required && count == 0 {
+            return Some("请至少选择一项。".to_owned());
+        }
+        if let Some(min) = field.min_items {
+            if count < min as usize {
+                return Some(format!("至少选择 {min} 项。"));
             }
-            ConnectAction::Back => {
-                self.back(cx);
+        }
+        if let Some(max) = field.max_items {
+            if count > max as usize {
+                return Some(format!("最多选择 {max} 项。"));
+            }
+        }
+        None
+    }
+
+    fn form_ready(&self) -> bool {
+        let Some(index) = self.form_index else {
+            return false;
+        };
+        let fields = self.form_fields();
+        let Some(field) = fields.get(index) else {
+            return false;
+        };
+        match field.kind {
+            super::model::FormFieldKind::External => self.form_opened,
+            super::model::FormFieldKind::Multiselect => self.multiselect_error(field).is_none(),
+            super::model::FormFieldKind::Boolean => self.form_choice.is_some(),
+            super::model::FormFieldKind::String if !field.options.is_empty() => {
+                if self.form_custom_on {
+                    !self.form_custom_text.trim().is_empty()
+                } else {
+                    self.form_choice.is_some()
+                }
+            }
+            _ => true,
+        }
+    }
+
+    fn confirm_form_value(
+        &mut self,
+        value: Option<super::model::FormValue>,
+        cx: &mut Context<Self>,
+    ) -> Vec<ProviderConnectEffect> {
+        let Some(index) = self.form_index else {
+            return Vec::new();
+        };
+        let fields = self.form_fields();
+        let Some(field) = fields.get(index).cloned() else {
+            return Vec::new();
+        };
+        let required = field.kind != super::model::FormFieldKind::External && field.required;
+        if value.is_none() && required {
+            self.form_error = Some("此项为必填项。".to_owned());
+            cx.notify();
+            return Vec::new();
+        }
+        let mut answer = self.form_answer.clone();
+        if let Some(value) = value {
+            answer.insert(field.key.clone(), value);
+        }
+        self.advance_form(answer, cx)
+    }
+
+    fn submit_form_field(&mut self, cx: &mut Context<Self>) -> Vec<ProviderConnectEffect> {
+        if !self.form_ready() {
+            return Vec::new();
+        }
+        let Some(index) = self.form_index else {
+            return Vec::new();
+        };
+        let fields = self.form_fields();
+        let Some(field) = fields.get(index).cloned() else {
+            return Vec::new();
+        };
+        match field.kind {
+            super::model::FormFieldKind::External => {
+                self.confirm_form_value(Some(super::model::FormValue::Bool(true)), cx)
+            }
+            super::model::FormFieldKind::Multiselect => {
+                let value = if self.form_picked.is_empty() {
+                    None
+                } else {
+                    Some(super::model::FormValue::Multiple(self.form_picked.clone()))
+                };
+                self.confirm_form_value(value, cx)
+            }
+            super::model::FormFieldKind::Boolean => {
+                let value = self
+                    .form_choice
+                    .as_deref()
+                    .and_then(|choice| match choice {
+                        "true" => Some(true),
+                        "false" => Some(false),
+                        _ => None,
+                    })
+                    .map(super::model::FormValue::Bool);
+                self.confirm_form_value(value, cx)
+            }
+            super::model::FormFieldKind::String if !field.options.is_empty() => {
+                let value = if self.form_custom_on {
+                    let text = self.form_custom_text.trim();
+                    if text.is_empty() {
+                        None
+                    } else {
+                        Some(super::model::FormValue::Text(text.to_owned()))
+                    }
+                } else {
+                    self.form_choice.clone().map(super::model::FormValue::Text)
+                };
+                self.confirm_form_value(value, cx)
+            }
+            super::model::FormFieldKind::String => {
+                let text = self.form_text.trim();
+                if text.is_empty() {
+                    self.confirm_form_value(None, cx)
+                } else {
+                    self.confirm_form_value(
+                        Some(super::model::FormValue::Text(text.to_owned())),
+                        cx,
+                    )
+                }
+            }
+            super::model::FormFieldKind::Number | super::model::FormFieldKind::Integer => {
+                let text = self.form_text.trim();
+                if text.is_empty() {
+                    return self.confirm_form_value(None, cx);
+                }
+                match text.parse::<f64>() {
+                    Ok(value)
+                        if value.is_finite()
+                            && (field.kind != super::model::FormFieldKind::Integer
+                                || value.fract() == 0.0) =>
+                    {
+                        self.confirm_form_value(Some(super::model::FormValue::Number(value)), cx)
+                    }
+                    _ => {
+                        self.form_error = Some("请输入有效数字。".to_owned());
+                        cx.notify();
+                        Vec::new()
+                    }
+                }
             }
         }
     }
 
+    fn open_form_link(&mut self, cx: &mut Context<Self>) {
+        let Some(index) = self.form_index else {
+            return;
+        };
+        let fields = self.form_fields();
+        let Some(field) = fields.get(index) else {
+            return;
+        };
+        if field.kind != super::model::FormFieldKind::External {
+            return;
+        }
+        let Some(url) = field.url.as_deref() else {
+            return;
+        };
+        if open_in_browser(url) {
+            self.form_opened = true;
+            cx.notify();
+        }
+    }
+
+    fn form_input_target(&self) -> FormInput {
+        let Some(index) = self.form_index else {
+            return FormInput::Text;
+        };
+        let fields = self.form_fields();
+        let Some(field) = fields.get(index) else {
+            return FormInput::Text;
+        };
+        match field.kind {
+            super::model::FormFieldKind::Multiselect if field.custom => FormInput::Custom,
+            super::model::FormFieldKind::String
+                if !field.options.is_empty() && self.form_custom_on =>
+            {
+                FormInput::Custom
+            }
+            _ => FormInput::Text,
+        }
+    }
+
+    fn handle_action(&mut self, action: ConnectAction, cx: &mut Context<Self>) {
+        let effects = match action {
+            ConnectAction::Select(index) => self.select(index, cx),
+            ConnectAction::Retry => self.retry(cx),
+            ConnectAction::SubmitForm => self.submit_form_field(cx),
+            ConnectAction::SkipFormField => self.confirm_form_value(None, cx),
+            ConnectAction::PickOption(value) => {
+                self.form_choice = Some(value);
+                self.form_custom_on = false;
+                self.form_error = None;
+                cx.notify();
+                Vec::new()
+            }
+            ConnectAction::PickCustom => {
+                self.form_custom_on = true;
+                self.form_choice = None;
+                self.form_error = None;
+                cx.notify();
+                Vec::new()
+            }
+            ConnectAction::TogglePick(value) => {
+                if let Some(position) = self.form_picked.iter().position(|item| item == &value) {
+                    self.form_picked.remove(position);
+                } else {
+                    self.form_picked.push(value);
+                }
+                self.form_error = None;
+                cx.notify();
+                Vec::new()
+            }
+            ConnectAction::AddCustomPick => {
+                let value = self.form_custom_text.trim().to_owned();
+                if !value.is_empty() && !self.form_picked.contains(&value) {
+                    self.form_picked.push(value);
+                }
+                self.form_custom_text.clear();
+                self.form_error = None;
+                cx.notify();
+                Vec::new()
+            }
+            ConnectAction::OpenFieldLink => {
+                self.open_form_link(cx);
+                Vec::new()
+            }
+            ConnectAction::OpenBrowser => self.open_browser(cx),
+            ConnectAction::SubmitEntry => {
+                let value = self.entry_value.clone();
+                self.submit_entry(value, cx)
+            }
+            ConnectAction::Back => {
+                self.reset_form_state();
+                self.back(cx)
+            }
+            ConnectAction::Close => self.dispose(cx),
+        };
+        self.pending_effects.extend(effects);
+        cx.notify();
+    }
+
     fn on_entry_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         if self.view().submitting {
+            return;
+        }
+        if matches!(self.state, ProviderConnectState::Form { .. }) {
+            self.on_form_key(event, cx);
             return;
         }
 
@@ -182,13 +508,40 @@ impl ConnectDialog {
 
         if key == "enter" {
             let value = self.entry_value.clone();
-            self.submit_entry(value, cx);
+            let effects = self.submit_entry(value, cx);
+            self.pending_effects.extend(effects);
             return;
         }
 
         if let Some(ch) = event.keystroke.key_char.as_deref() {
             if !ch.is_empty() && !ch.chars().any(|c| c.is_control()) {
                 self.entry_value.push_str(ch);
+                cx.notify();
+            }
+        }
+    }
+
+    fn on_form_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        let key = event.keystroke.key.to_lowercase();
+        if key == "enter" {
+            let effects = self.submit_form_field(cx);
+            self.pending_effects.extend(effects);
+            return;
+        }
+        let target = self.form_input_target();
+        let buffer = match target {
+            FormInput::Text => &mut self.form_text,
+            FormInput::Custom => &mut self.form_custom_text,
+        };
+        if key == "backspace" {
+            if buffer.pop().is_some() {
+                cx.notify();
+            }
+            return;
+        }
+        if let Some(ch) = event.keystroke.key_char.as_deref() {
+            if !ch.is_empty() && !ch.chars().any(|c| c.is_control()) {
+                buffer.push_str(ch);
                 cx.notify();
             }
         }
@@ -212,14 +565,6 @@ impl Render for ConnectDialog {
         let code_error = entry_error_label(&view.entry_error, true);
         let browser_code = view.authorization.as_ref().and_then(authorization_code);
         let command_output = view.command_output.trim().to_string();
-        let form_title = {
-            let fields = view.method.clone().and_then(|method| method.form).unwrap_or_default();
-            fields
-                .iter()
-                .find(|field| !field.hidden)
-                .and_then(|field| field.title.clone().or_else(|| Some(field.key.clone())))
-                .unwrap_or_else(|| "填写配置".to_string())
-        };
         let code_method_label = view
             .method
             .as_ref()
@@ -228,6 +573,130 @@ impl Render for ConnectDialog {
         let can_back = view.method_index.is_some()
             && view.status != ProviderConnectStatus::Connected
             && view.screen != ProviderConnectScreen::Methods;
+
+        let form_fields: Vec<super::model::FormField> = view
+            .method
+            .as_ref()
+            .and_then(|method| method.form.clone())
+            .unwrap_or_default();
+        let form_field = self.form_index.and_then(|index| form_fields.get(index));
+        let form_title = form_field
+            .map(|field| {
+                field.title.clone().unwrap_or_else(|| match field.kind {
+                    super::model::FormFieldKind::External => {
+                        field.url.clone().unwrap_or_else(|| field.key.clone())
+                    }
+                    _ => field.key.clone(),
+                })
+            })
+            .unwrap_or_default();
+        let form_description = form_field.and_then(|field| field.description.clone());
+        let form_error = self.form_error.clone();
+        let form_placeholder = form_field
+            .and_then(|field| field.placeholder.clone())
+            .unwrap_or_default();
+        let form_custom_placeholder = if form_placeholder.is_empty() {
+            "输入自定义值".to_owned()
+        } else {
+            form_placeholder.clone()
+        };
+        let form_owned_options: Vec<(String, String, Option<String>)> =
+            match form_field.map(|field| field.kind) {
+                Some(super::model::FormFieldKind::Boolean) => {
+                    let default_false = form_field.and_then(|field| field.default.as_ref())
+                        == Some(&super::model::FormValue::Bool(false));
+                    let rows = vec![
+                        ("true".to_owned(), "是".to_owned()),
+                        ("false".to_owned(), "否".to_owned()),
+                    ];
+                    let rows: Vec<_> = if default_false {
+                        rows.into_iter().rev().collect()
+                    } else {
+                        rows
+                    };
+                    rows.into_iter()
+                        .map(|(value, label)| (value, label, None))
+                        .collect()
+                }
+                Some(_) => match form_field {
+                    Some(field) => {
+                        let mut rows: Vec<(String, String, Option<String>)> = field
+                            .options
+                            .iter()
+                            .map(|option| {
+                                (
+                                    option.value.clone(),
+                                    option.label.clone(),
+                                    option.description.clone(),
+                                )
+                            })
+                            .collect();
+                        if field.kind == super::model::FormFieldKind::Multiselect {
+                            for value in &self.form_picked {
+                                if !field.options.iter().any(|option| option.value == *value) {
+                                    rows.push((value.clone(), value.clone(), None));
+                                }
+                            }
+                        }
+                        rows
+                    }
+                    None => Vec::new(),
+                },
+                None => Vec::new(),
+            };
+        let form_options: Vec<FormOptionView<'_>> = form_owned_options
+            .iter()
+            .map(|(value, label, description)| FormOptionView {
+                value: value.as_str(),
+                label: label.as_str(),
+                description: description.as_deref(),
+            })
+            .collect();
+        let form_field_view = form_field.map(|field| FormFieldView {
+            title: form_title.as_str(),
+            description: form_description.as_deref(),
+            control: match field.kind {
+                super::model::FormFieldKind::External => FormControl::External {
+                    url: field.url.as_deref().unwrap_or_default(),
+                    opened: self.form_opened,
+                },
+                super::model::FormFieldKind::Boolean => FormControl::Select {
+                    options: &form_options,
+                    selected: self.form_choice.as_deref(),
+                    custom_enabled: false,
+                    custom_selected: false,
+                    custom_text: "",
+                    custom_placeholder: None,
+                    focus: &self.form_focus,
+                },
+                super::model::FormFieldKind::String if !field.options.is_empty() => {
+                    FormControl::Select {
+                        options: &form_options,
+                        selected: self.form_choice.as_deref(),
+                        custom_enabled: field.custom,
+                        custom_selected: self.form_custom_on,
+                        custom_text: &self.form_custom_text,
+                        custom_placeholder: Some(form_custom_placeholder.as_str()),
+                        focus: &self.form_focus,
+                    }
+                }
+                super::model::FormFieldKind::Multiselect => FormControl::Multiselect {
+                    options: &form_options,
+                    picked: &self.form_picked,
+                    custom: field.custom,
+                    custom_text: &self.form_custom_text,
+                    focus: &self.form_focus,
+                },
+                _ => FormControl::Text {
+                    value: &self.form_text,
+                    placeholder: form_placeholder.as_str(),
+                    focus: &self.form_focus,
+                },
+            },
+            error: form_error.as_deref(),
+            required: field.required,
+            ready: self.form_ready(),
+        });
 
         let screen = match view.screen {
             ProviderConnectScreen::Methods => ScreenView::Methods {
@@ -238,7 +707,9 @@ impl Render for ConnectDialog {
             ProviderConnectScreen::Failed => ScreenView::Failed {
                 error: view.error.as_deref().unwrap_or_default(),
             },
-            ProviderConnectScreen::Form => ScreenView::Form { title: &form_title },
+            ProviderConnectScreen::Form => ScreenView::Form {
+                field: form_field_view,
+            },
             ProviderConnectScreen::Key => ScreenView::Key {
                 description: &key_description,
                 input: InputView {
@@ -332,4 +803,3 @@ fn authorization_code(authorization: &ProviderAuthorization) -> Option<String> {
 
     Some(instructions.to_string())
 }
-

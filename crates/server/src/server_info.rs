@@ -13,9 +13,7 @@ pub(crate) fn build(urls: Vec<String>) -> ServerInfo {
         pid: std::process::id(),
         hostname: hostname(),
         urls,
-        paths: ServerPaths {
-            tmp: global_tmp(),
-        },
+        paths: ServerPaths { tmp: global_tmp() },
         capabilities: Some(ServerCapabilities {
             persistent_pty: Some(false),
         }),
@@ -34,9 +32,7 @@ pub fn connection_urls(host: &str, port: u16) -> Vec<String> {
     };
     let loopback = if ipv6 { "[::1]" } else { "127.0.0.1" };
     let mut urls = Vec::new();
-    for address in std::iter::once(loopback.to_owned())
-        .chain(interface_addresses(ipv6))
-    {
+    for address in std::iter::once(loopback.to_owned()).chain(interface_addresses(ipv6)) {
         let url = format_url(&address, port);
         if !urls.contains(&url) {
             urls.push(url);
@@ -64,9 +60,7 @@ fn global_tmp() -> String {
 fn hostname() -> Option<String> {
     let mut buffer = [0u8; 256];
     // SAFETY: `buffer` is valid for writes of `buffer.len()` bytes.
-    let result = unsafe {
-        libc::gethostname(buffer.as_mut_ptr().cast(), buffer.len())
-    };
+    let result = unsafe { libc::gethostname(buffer.as_mut_ptr().cast(), buffer.len()) };
     if result != 0 {
         return None;
     }

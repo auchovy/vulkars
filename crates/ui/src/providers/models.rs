@@ -107,12 +107,7 @@ where
         )
 }
 
-fn model_row<F>(
-    theme: &Theme,
-    row: &ModelRowView<'_>,
-    index: usize,
-    on_action: &F,
-) -> Div
+fn model_row<F>(theme: &Theme, row: &ModelRowView<'_>, index: usize, on_action: &F) -> Div
 where
     F: Fn(ModelAction, &mut Window, &mut App) + Clone + 'static,
 {
@@ -165,10 +160,8 @@ where
                     .text_size(px(11.))
                     .text_color(theme.colors.text_secondary)
                     .when(row.has_variants, |el| {
-                        el.cursor_pointer().on_click(click(
-                            on_action,
-                            ModelAction::CycleVariant(index),
-                        ))
+                        el.cursor_pointer()
+                            .on_click(click(on_action, ModelAction::CycleVariant(index)))
                     })
                     .child(variant.to_owned()),
             )

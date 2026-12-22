@@ -29,13 +29,8 @@ pub struct SearchReadyView<'a> {
 /// 检索面各阶段视图。
 pub enum SearchView<'a> {
     Idle,
-    Searching {
-        query: &'a str,
-    },
-    Failed {
-        query: &'a str,
-        message: &'a str,
-    },
+    Searching { query: &'a str },
+    Failed { query: &'a str, message: &'a str },
     Ready(SearchReadyView<'a>),
 }
 
@@ -124,11 +119,7 @@ where
                     "换一个更短的关键词，或勾选更多知识库。",
                 ));
             } else {
-                let cards: Vec<Div> = ready
-                    .hits
-                    .iter()
-                    .map(|hit| hit_card(theme, hit))
-                    .collect();
+                let cards: Vec<Div> = ready.hits.iter().map(|hit| hit_card(theme, hit)).collect();
                 body = body.child(div().flex().flex_col().gap_2().children(cards));
             }
         }

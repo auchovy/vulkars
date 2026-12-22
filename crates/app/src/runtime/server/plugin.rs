@@ -165,53 +165,30 @@ fn plugin_target(entry: &PluginEntrySnapshot) -> PluginTarget {
             // 报告 ready 却没有端点无法访问，永远不显示为就绪。
             None => PluginTarget::Stage(PluginStage::Failed),
         },
-        PluginEntryState::Stopped => {
-            PluginTarget::Stage(PluginStage::Stopped)
-        }
-        PluginEntryState::Starting => {
-            PluginTarget::Stage(PluginStage::Starting)
-        }
+        PluginEntryState::Stopped => PluginTarget::Stage(PluginStage::Stopped),
+        PluginEntryState::Starting => PluginTarget::Stage(PluginStage::Starting),
         PluginEntryState::Auth => PluginTarget::Stage(PluginStage::Auth),
         PluginEntryState::Failed => PluginTarget::Stage(PluginStage::Failed),
-        PluginEntryState::Incompatible => {
-            PluginTarget::Stage(PluginStage::Incompatible)
-        }
+        PluginEntryState::Incompatible => PluginTarget::Stage(PluginStage::Incompatible),
     }
 }
 
-fn plugin_state_from_target(
-    target: PluginTarget,
-    attempt: u32,
-) -> PluginServerState {
+fn plugin_state_from_target(target: PluginTarget, attempt: u32) -> PluginServerState {
     match target {
-        PluginTarget::Stage(status) => {
-            PluginServerState::Stage { status, attempt }
-        }
-        PluginTarget::Ready(http) => {
-            PluginServerState::Ready { attempt, http }
-        }
+        PluginTarget::Stage(status) => PluginServerState::Stage { status, attempt },
+        PluginTarget::Ready(http) => PluginServerState::Ready { attempt, http },
     }
 }
 
-fn plugin_target_matches(
-    state: &PluginServerState,
-    target: &PluginTarget,
-) -> bool {
+fn plugin_target_matches(state: &PluginServerState, target: &PluginTarget) -> bool {
     match (state, target) {
-        (
-            PluginServerState::Stage { status, .. },
-            PluginTarget::Stage(next),
-        ) => status == next,
-        (PluginServerState::Ready { http, .. }, PluginTarget::Ready(next)) => {
-            http == next
-        }
+        (PluginServerState::Stage { status, .. }, PluginTarget::Stage(next)) => status == next,
+        (PluginServerState::Ready { http, .. }, PluginTarget::Ready(next)) => http == next,
         _ => false,
     }
 }
 
-fn plugin_unchanged(
-    state: PluginServerState,
-) -> PluginServerTransition {
+fn plugin_unchanged(state: PluginServerState) -> PluginServerTransition {
     PluginServerTransition {
         state,
         effects: Vec::new(),
@@ -219,9 +196,7 @@ fn plugin_unchanged(
 }
 
 /// 由插件条目快照创建初始状态，对应 TS `createPluginServerState`。
-pub fn create_plugin_server_state(
-    entry: PluginEntrySnapshot,
-) -> PluginServerState {
+pub fn create_plugin_server_state(entry: PluginEntrySnapshot) -> PluginServerState {
     let target = plugin_target(&entry);
     plugin_state_from_target(target, 0)
 }
@@ -232,9 +207,7 @@ pub fn transition_plugin_server(
     event: PluginServerEvent,
 ) -> PluginServerTransition {
     match event {
-        PluginServerEvent::EntryUpdated { entry } => {
-            plugin_updated(state, &entry)
-        }
+        PluginServerEvent::EntryUpdated { entry } => plugin_updated(state, &entry),
         PluginServerEvent::Authenticate { on_connected } => {
             plugin_authenticate(state, on_connected)
         }
@@ -248,10 +221,7 @@ pub fn transition_plugin_server(
     }
 }
 
-fn plugin_updated(
-    state: PluginServerState,
-    entry: &PluginEntrySnapshot,
-) -> PluginServerTransition {
+fn plugin_updated(state: PluginServerState, entry: &PluginEntrySnapshot) -> PluginServerTransition {
     let target = plugin_target(entry);
     match state {
         PluginServerState::Authenticating {
@@ -262,18 +232,14 @@ fn plugin_updated(
             PluginTarget::Ready(http) => {
                 let mut effects = vec![PluginServerEffect::TimeoutCancel];
                 if !callbacks.is_empty() {
-                    effects.push(PluginServerEffect::NotifyConnected {
-                        callbacks,
-                    });
+                    effects.push(PluginServerEffect::NotifyConnected { callbacks });
                 }
                 PluginServerTransition {
                     state: PluginServerState::Ready { attempt, http },
                     effects,
                 }
             }
-            PluginTarget::Stage(
-                stage @ (PluginStage::Auth | PluginStage::Starting),
-            ) => {
+            PluginTarget::Stage(stage @ (PluginStage::Auth | PluginStage::Starting)) => {
                 let next_reported = if stage == PluginStage::Auth {
                     ReportedStage::Auth
                 } else {
@@ -383,10 +349,7 @@ fn plugin_disposed(state: PluginServerState) -> PluginServerTransition {
         return plugin_unchanged(state);
     }
     let attempt = state.attempt();
-    let cancelling = matches!(
-        &state,
-        PluginServerState::Authenticating { .. }
-    );
+    let cancelling = matches!(&state, PluginServerState::Authenticating { .. });
     PluginServerTransition {
         state: PluginServerState::Stage {
             status: PluginStage::Stopped,
@@ -437,32 +400,22 @@ fn plugin_connect_finished(
 }
 
 /// 应用看到并连接的插件服务器状态；登录进行中显示为 Starting。
-pub fn select_plugin_status(
-    state: &PluginServerState,
-) -> PluginServerStatus {
+pub fn select_plugin_status(state: &PluginServerState) -> PluginServerStatus {
     match state {
-        PluginServerState::Ready { http, .. } => {
-            PluginServerStatus::Ready { http: http.clone() }
-        }
-        PluginServerState::Authenticating { .. } => {
-            PluginServerStatus::Starting
-        }
+        PluginServerState::Ready { http, .. } => PluginServerStatus::Ready { http: http.clone() },
+        PluginServerState::Authenticating { .. } => PluginServerStatus::Starting,
         PluginServerState::Stage { status, .. } => match status {
             PluginStage::Stopped => PluginServerStatus::Stopped,
             PluginStage::Starting => PluginServerStatus::Starting,
             PluginStage::Auth => PluginServerStatus::Auth,
             PluginStage::Failed => PluginServerStatus::Failed,
-            PluginStage::Incompatible => {
-                PluginServerStatus::Incompatible
-            }
+            PluginStage::Incompatible => PluginServerStatus::Incompatible,
         },
     }
 }
 
 /// 服务器是否等待登录，或登录进行中可加入。
-pub fn can_authenticate_plugin_server(
-    state: &PluginServerState,
-) -> bool {
+pub fn can_authenticate_plugin_server(state: &PluginServerState) -> bool {
     matches!(
         state,
         PluginServerState::Stage {

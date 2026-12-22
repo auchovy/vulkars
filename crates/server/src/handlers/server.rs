@@ -57,14 +57,11 @@ pub async fn connect(
     if !browser {
         return Ok(Json(PairingSession { token }).into_response());
     }
-    let name = auth::session_cookie_name(
-        headers.get(HOST).and_then(|value| value.to_str().ok()),
-    );
-    let cookie = format!(
-        "{name}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SESSION_TTL_SECONDS}"
-    );
-    let cookie = HeaderValue::from_str(&cookie)
-        .map_err(|error| ApiError::internal(error.to_string()))?;
+    let name = auth::session_cookie_name(headers.get(HOST).and_then(|value| value.to_str().ok()));
+    let cookie =
+        format!("{name}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SESSION_TTL_SECONDS}");
+    let cookie =
+        HeaderValue::from_str(&cookie).map_err(|error| ApiError::internal(error.to_string()))?;
     let mut response = StatusCode::FOUND.into_response();
     let headers = response.headers_mut();
     headers.insert(LOCATION, HeaderValue::from_static("/"));

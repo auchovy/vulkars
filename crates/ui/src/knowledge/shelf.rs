@@ -91,10 +91,7 @@ where
     if view.cards.is_empty() {
         let (title, hint) = if view.libraries_empty {
             if view.loaded {
-                (
-                    "还没有知识库",
-                    "新建知识库后，导入文件夹或文件来建立索引。",
-                )
+                ("还没有知识库", "新建知识库后，导入文件夹或文件来建立索引。")
             } else {
                 ("正在加载知识库…", "连接服务端后显示全部知识库。")
             }

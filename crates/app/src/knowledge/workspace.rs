@@ -35,6 +35,15 @@ impl LibrarySort {
             Self::Count => "文档数",
         }
     }
+
+    /// 单按钮排序入口：每次点击切到下一个排序方式。
+    pub fn next(self) -> Self {
+        match self {
+            Self::Updated => Self::Name,
+            Self::Name => Self::Count,
+            Self::Count => Self::Updated,
+        }
+    }
 }
 
 /// 目录页一次只按一种处理状态收窄章节列表。

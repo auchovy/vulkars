@@ -292,7 +292,9 @@ pub enum TimelineChild {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TimelineEntry {
-    Node { key: String },
+    Node {
+        key: String,
+    },
     Fold {
         turn: usize,
         key: String,

@@ -194,22 +194,20 @@ where
     }
 
     match &view.chapters {
-        ChapterListView::EmptyLibrary => toc.child(
-            div().p_4().child(widgets::empty_state_with_icon(
+        ChapterListView::EmptyLibrary => {
+            toc.child(div().p_4().child(widgets::empty_state_with_icon(
                 theme,
                 "◫",
                 "这个知识库还是空的",
                 "添加资料，或拖入文件夹为其中的文档建立索引。",
-            )),
-        ),
-        ChapterListView::NoMatch => toc.child(
-            div().p_4().child(widgets::empty_state_with_icon(
-                theme,
-                "◫",
-                "没有符合条件的资料",
-                "换个关键词，或清除筛选条件。",
-            )),
-        ),
+            )))
+        }
+        ChapterListView::NoMatch => toc.child(div().p_4().child(widgets::empty_state_with_icon(
+            theme,
+            "◫",
+            "没有符合条件的资料",
+            "换个关键词，或清除筛选条件。",
+        ))),
         ChapterListView::Paged { rows, pager } => {
             let rows: Vec<Stateful<Div>> = rows
                 .iter()

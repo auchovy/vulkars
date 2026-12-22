@@ -117,9 +117,7 @@ fn resolve_config_path(explicit: Option<&Path>) -> Result<Option<PathBuf>, Confi
 fn read_file(path: &Path) -> Result<ServerConfig, ConfigError> {
     let raw = std::fs::read_to_string(path)
         .map_err(|error| ConfigError::new(format!("read config {}: {error}", path.display())))?;
-    let base_dir = path
-        .parent()
-        .filter(|dir| !dir.as_os_str().is_empty());
+    let base_dir = path.parent().filter(|dir| !dir.as_os_str().is_empty());
     let text = substitute(&raw, base_dir)?;
     let file: FileConfig = serde_json::from_str(&text)
         .map_err(|error| ConfigError::new(format!("parse config {}: {error}", path.display())))?;
@@ -214,7 +212,9 @@ fn build(file: FileConfig, base_dir: Option<&Path>) -> Result<ServerConfig, Conf
     let system_prompt = env_nonempty("VULKARS_SYSTEM_PROMPT")
         .or(system_prompt)
         .unwrap_or(defaults.system_prompt);
-    let max_steps = env_usize("VULKARS_MAX_STEPS")?.or(max_steps).unwrap_or(defaults.max_steps);
+    let max_steps = env_usize("VULKARS_MAX_STEPS")?
+        .or(max_steps)
+        .unwrap_or(defaults.max_steps);
 
     let mut providers = Vec::with_capacity(provider_entries.len());
     for (id, entry) in provider_entries {
@@ -284,7 +284,9 @@ fn apply_env_provider(providers: &mut Vec<ProviderConfig>) -> Result<(), ConfigE
     let base_url = env_nonempty("VULKARS_BASE_URL");
     let api_key = env_nonempty("VULKARS_API_KEY");
 
-    if let Some(existing) = providers.iter_mut().find(|provider| provider.id.as_str() == provider_id)
+    if let Some(existing) = providers
+        .iter_mut()
+        .find(|provider| provider.id.as_str() == provider_id)
     {
         if let Some(base_url) = base_url {
             existing.base_url = base_url;
@@ -351,9 +353,7 @@ fn validate(
 }
 
 fn env_nonempty(name: &str) -> Option<String> {
-    env::var(name)
-        .ok()
-        .filter(|value| !value.trim().is_empty())
+    env::var(name).ok().filter(|value| !value.trim().is_empty())
 }
 
 fn env_port() -> Result<Option<u16>, ConfigError> {

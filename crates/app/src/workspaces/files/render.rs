@@ -9,8 +9,7 @@
 use gpui::{AnyElement, Context, Div, Render, Window, prelude::*};
 
 use ui::side_panel::{
-    FileRowView, FileTreeAction, render_file_rows, render_file_rows_static,
-    render_file_tree_empty,
+    FileRowView, FileTreeAction, render_file_rows, render_file_rows_static, render_file_tree_empty,
 };
 use ui::theme::Theme;
 
@@ -160,9 +159,7 @@ fn row_view(row: &FileTreeRow, selected: bool) -> FileRowView<'_> {
 
 fn root_loading(state: &FileTreeState) -> bool {
     match state {
-        FileTreeState::Active { dirs, .. } => {
-            dirs.get("").is_some_and(DirectoryState::is_loading)
-        }
+        FileTreeState::Active { dirs, .. } => dirs.get("").is_some_and(DirectoryState::is_loading),
         FileTreeState::Disposed => false,
     }
 }

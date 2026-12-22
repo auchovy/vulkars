@@ -13,8 +13,7 @@ use gpui::{AnyElement, Context, Entity, Pixels, Render, Window, prelude::*};
 use crate::navigation::{Navigation, Route};
 use ui::icons::Icon;
 use ui::sidebar::{
-    RailDestination, SidebarAction, SidebarProjectData, SidebarSessionData,
-    SidebarView,
+    RailDestination, SidebarAction, SidebarProjectData, SidebarSessionData, SidebarView,
 };
 use ui::theme::Theme;
 
@@ -41,12 +40,7 @@ impl SidebarDestination {
     ];
 
     /// 侧栏顶部实际展示的四个目的地，顺序与 Electron 一致。
-    pub const RAIL: [Self; 4] = [
-        Self::Inbox,
-        Self::Scheduled,
-        Self::Knowledge,
-        Self::Explore,
-    ];
+    pub const RAIL: [Self; 4] = [Self::Inbox, Self::Scheduled, Self::Knowledge, Self::Explore];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -137,11 +131,7 @@ pub struct SidebarSession {
 }
 
 impl SidebarSession {
-    pub fn new(
-        server: impl Into<String>,
-        id: impl Into<String>,
-        title: impl Into<String>,
-    ) -> Self {
+    pub fn new(server: impl Into<String>, id: impl Into<String>, title: impl Into<String>) -> Self {
         Self {
             server: server.into(),
             id: id.into(),
@@ -298,12 +288,7 @@ impl Sidebar {
     }
 
     fn session_route(&self, project: usize, session: usize) -> Option<Route> {
-        let session = self
-            .model
-            .projects
-            .get(project)?
-            .sessions
-            .get(session)?;
+        let session = self.model.projects.get(project)?.sessions.get(session)?;
         Some(session.route())
     }
 
@@ -314,10 +299,7 @@ impl Sidebar {
             .and_then(SidebarDestination::rail)
     }
 
-    fn selection(
-        model: &SidebarModel,
-        route: &Route,
-    ) -> Option<(usize, usize)> {
+    fn selection(model: &SidebarModel, route: &Route) -> Option<(usize, usize)> {
         let Route::Session { server, session_id } = route else {
             return None;
         };
@@ -329,20 +311,14 @@ impl Sidebar {
                 project
                     .sessions
                     .iter()
-                    .position(|session| {
-                        &session.server == server && &session.id == session_id
-                    })
+                    .position(|session| &session.server == server && &session.id == session_id)
                     .map(|session_index| (project_index, session_index))
             })
     }
 }
 
 impl Render for Sidebar {
-    fn render(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::from_appearance(window.appearance());
         let (active_rail, active_project, selected_session) = {
             let route = self.navigation.read(cx).route();

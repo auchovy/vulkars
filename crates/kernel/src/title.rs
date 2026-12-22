@@ -32,10 +32,7 @@ const MAX_FIRST_MESSAGE_LENGTH: usize = 2_000;
 const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(8);
 // 首轮会与目录刷新和会话自身的模型请求竞争，短暂失败要有界重试。
 const GENERATE_ATTEMPTS: usize = 3;
-const GENERATE_RETRY_DELAY: [Duration; 2] = [
-    Duration::from_secs(2),
-    Duration::from_secs(5),
-];
+const GENERATE_RETRY_DELAY: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(5)];
 const MINIMAL_REASONING_VARIANTS: [&str; 3] = ["none", "minimal", "low"];
 
 /// 后台生成标题所需的依赖快照；由 `Runtime` 在回合开始时收集。
@@ -114,11 +111,7 @@ fn message_text(message: &Message) -> String {
         .collect()
 }
 
-fn prompt_text(
-    session: &Session,
-    first_id: &MessageId,
-    first_text: &str,
-) -> String {
+fn prompt_text(session: &Session, first_id: &MessageId, first_text: &str) -> String {
     if session.is_untitled() {
         return message_prompt(first_text);
     }
@@ -184,11 +177,7 @@ fn conversation_prompt(text: &str) -> String {
     )
 }
 
-async fn generate_title(
-    deps: &TitleDeps,
-    session: &Session,
-    text: &str,
-) -> Option<String> {
+async fn generate_title(deps: &TitleDeps, session: &Session, text: &str) -> Option<String> {
     for round in 0..GENERATE_ATTEMPTS {
         if let Some(choice) = select_title(deps, session) {
             let model = if round == 0 {
@@ -208,14 +197,9 @@ async fn generate_title(
 }
 
 fn select_title(deps: &TitleDeps, session: &Session) -> Option<ModelChoice> {
-    let title_agent =
-        agent::get(&deps.info, deps.home.as_deref(), "title")?;
+    let title_agent = agent::get(&deps.info, deps.home.as_deref(), "title")?;
     let agent_model = title_agent.model;
-    let resolver = ModelResolver::new(
-        &deps.models,
-        &deps.providers,
-        &deps.credentials,
-    );
+    let resolver = ModelResolver::new(&deps.models, &deps.providers, &deps.credentials);
     let primary = match resolver.resolve(session.model.clone()) {
         Ok(Some(model)) => model,
         Ok(None) => resolver.resolve(None).ok().flatten()?,
@@ -223,9 +207,7 @@ fn select_title(deps: &TitleDeps, session: &Session) -> Option<ModelChoice> {
     };
     let candidate = agent_model
         .and_then(|selection| {
-            let info = deps
-                .models
-                .get(&selection.provider_id, &selection.model)?;
+            let info = deps.models.get(&selection.provider_id, &selection.model)?;
             let variant = selection
                 .variant
                 .or_else(|| minimal_variant(info).map(str::to_owned));
@@ -241,9 +223,7 @@ fn select_title(deps: &TitleDeps, session: &Session) -> Option<ModelChoice> {
         })
         .or_else(|| {
             lower_variant(&primary.selected, primary.variant.as_deref())
-                .map(|variant| {
-                    (primary.selected.clone(), Some(variant.to_owned()))
-                })
+                .map(|variant| (primary.selected.clone(), Some(variant.to_owned())))
         });
     let selected = candidate
         .and_then(|(info, variant)| {
@@ -255,21 +235,15 @@ fn select_title(deps: &TitleDeps, session: &Session) -> Option<ModelChoice> {
 }
 
 fn minimal_variant(info: &ModelInfo) -> Option<&str> {
-    MINIMAL_REASONING_VARIANTS.iter().copied().find(|id| {
-        info.variants.iter().any(|variant| variant.id == *id)
-    })
+    MINIMAL_REASONING_VARIANTS
+        .iter()
+        .copied()
+        .find(|id| info.variants.iter().any(|variant| variant.id == *id))
 }
 
 /// `none`/`minimal` 总是减少推理；`low` 只在排名低于会话已选变体时使用。
-fn lower_variant(
-    info: &ModelInfo,
-    selected: Option<&str>,
-) -> Option<&'static str> {
-    let rank = |id: &str| {
-        info.variants
-            .iter()
-            .position(|variant| variant.id == id)
-    };
+fn lower_variant(info: &ModelInfo, selected: Option<&str>) -> Option<&'static str> {
+    let rank = |id: &str| info.variants.iter().position(|variant| variant.id == id);
     let selected_rank = selected.and_then(|id| rank(id));
     MINIMAL_REASONING_VARIANTS.iter().copied().find(|id| {
         let Some(id_rank) = rank(*id) else {
@@ -279,11 +253,7 @@ fn lower_variant(
     })
 }
 
-async fn attempt(
-    deps: &TitleDeps,
-    model: &ResolvedModel,
-    text: &str,
-) -> Option<String> {
+async fn attempt(deps: &TitleDeps, model: &ResolvedModel, text: &str) -> Option<String> {
     let provider = deps
         .registry
         .get(&model.selected.provider_id)
@@ -296,11 +266,7 @@ async fn attempt(
         }],
         created_at: crate::clock::now_millis(),
     };
-    let request = model.request(
-        PROMPT_TITLE.to_owned(),
-        vec![message],
-        Vec::new(),
-    );
+    let request = model.request(PROMPT_TITLE.to_owned(), vec![message], Vec::new());
     let reply = tokio::time::timeout(
         ATTEMPT_TIMEOUT,
         crate::model::stream_text(provider.as_ref(), request),
@@ -312,10 +278,7 @@ async fn attempt(
 }
 
 fn parse_title(reply: &str) -> Option<String> {
-    let line = reply
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty())?;
+    let line = reply.lines().map(str::trim).find(|line| !line.is_empty())?;
     let line = strip_quotes(line).trim();
     if line.is_empty() {
         return None;
@@ -324,12 +287,7 @@ fn parse_title(reply: &str) -> Option<String> {
 }
 
 fn strip_quotes(value: &str) -> &str {
-    for (open, close) in [
-        ('"', '"'),
-        ('\'', '\''),
-        ('“', '”'),
-        ('‘', '’'),
-    ] {
+    for (open, close) in [('"', '"'), ('\'', '\''), ('“', '”'), ('‘', '’')] {
         if let Some(inner) = value
             .strip_prefix(open)
             .and_then(|rest| rest.strip_suffix(close))

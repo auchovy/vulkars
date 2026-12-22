@@ -242,13 +242,9 @@ impl Menu {
 
 static APP_ITEMS: &[Entry] = &[
     Entry::Item(Item::new("about", "关于 Vulkara").role(Role::About)),
-    Entry::Item(
-        Item::new("view.reload", "重新加载 Webview").action(Action::ViewReload),
-    ),
+    Entry::Item(Item::new("view.reload", "重新加载 Webview").action(Action::ViewReload)),
     Entry::Item(Item::new("app.relaunch", "重启").action(Action::AppRelaunch)),
-    Entry::Item(
-        Item::new("logs.export", "导出日志…").command(Command::LogsExport),
-    ),
+    Entry::Item(Item::new("logs.export", "导出日志…").command(Command::LogsExport)),
     Entry::Separator,
     Entry::Item(Item::new("hide", "隐藏 Vulkara").role(Role::Hide)),
     Entry::Item(Item::new("hideOthers", "隐藏其他").role(Role::HideOthers)),
@@ -410,40 +406,28 @@ static GO_ITEMS: &[Entry] = &[
 ];
 
 static WINDOW_ITEMS: &[Entry] = &[
-    Entry::Item(
-        Item::new("window.minimize", "最小化").action(Action::WindowMinimize),
-    ),
-    Entry::Item(
-        Item::new("window.toggleMaximize", "最大化").action(Action::WindowToggleMaximize),
-    ),
+    Entry::Item(Item::new("window.minimize", "最小化").action(Action::WindowMinimize)),
+    Entry::Item(Item::new("window.toggleMaximize", "最大化").action(Action::WindowToggleMaximize)),
     Entry::Separator,
-    Entry::Item(
-        Item::new("window.close", "关闭窗口").action(Action::WindowClose),
-    ),
+    Entry::Item(Item::new("window.close", "关闭窗口").action(Action::WindowClose)),
 ];
 
 static HELP_ITEMS: &[Entry] = &[
     Entry::Item(
-        Item::new("help.documentation", "Vulkara 文档")
-            .href("https://vulk.auchovy.com/v2/docs"),
+        Item::new("help.documentation", "Vulkara 文档").href("https://vulk.auchovy.com/v2/docs"),
     ),
     Entry::Item(
-        Item::new("help.supportForum", "支持论坛")
-            .href("https://discord.com/invite/vulkara"),
+        Item::new("help.supportForum", "支持论坛").href("https://discord.com/invite/vulkara"),
     ),
-    Entry::Item(
-        Item::new("logs.export", "导出日志…").command(Command::LogsExport),
-    ),
+    Entry::Item(Item::new("logs.export", "导出日志…").command(Command::LogsExport)),
     Entry::Separator,
     Entry::Item(
-        Item::new("help.shareFeedback", "提供反馈").href(
-            "https://github.com/auchovy/vulkara/issues/new?template=feature_request.yml",
-        ),
+        Item::new("help.shareFeedback", "提供反馈")
+            .href("https://github.com/auchovy/vulkara/issues/new?template=feature_request.yml"),
     ),
     Entry::Item(
-        Item::new("help.reportBug", "报告错误").href(
-            "https://github.com/auchovy/vulkara/issues/new?template=bug_report.yml",
-        ),
+        Item::new("help.reportBug", "报告错误")
+            .href("https://github.com/auchovy/vulkara/issues/new?template=bug_report.yml"),
     ),
 ];
 

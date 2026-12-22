@@ -153,22 +153,25 @@ impl DraftTab {
             .get("branch")
             .and_then(Value::as_str)
             .map(str::to_string);
-        let mcp = object.get("mcp").and_then(Value::as_object).and_then(|raw| {
-            let target = raw.get("target")?.as_str()?.to_string();
-            let states = raw
-                .get("states")
-                .and_then(Value::as_object)
-                .map(|states| {
-                    states
-                        .iter()
-                        .filter_map(|(key, value)| {
-                            value.as_bool().map(|flag| (key.clone(), flag))
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            Some(McpSelection { target, states })
-        });
+        let mcp = object
+            .get("mcp")
+            .and_then(Value::as_object)
+            .and_then(|raw| {
+                let target = raw.get("target")?.as_str()?.to_string();
+                let states = raw
+                    .get("states")
+                    .and_then(Value::as_object)
+                    .map(|states| {
+                        states
+                            .iter()
+                            .filter_map(|(key, value)| {
+                                value.as_bool().map(|flag| (key.clone(), flag))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                Some(McpSelection { target, states })
+            });
         Some(Self {
             draft_id,
             server,
@@ -217,7 +220,11 @@ impl Tab {
         Self::Session(SessionTab::new(server, session_id))
     }
 
-    pub fn draft(draft_id: impl Into<String>, server: impl Into<String>, directory: impl Into<String>) -> Self {
+    pub fn draft(
+        draft_id: impl Into<String>,
+        server: impl Into<String>,
+        directory: impl Into<String>,
+    ) -> Self {
         Self::Draft(DraftTab::new(draft_id, server, directory))
     }
 
@@ -260,8 +267,7 @@ impl Tab {
 }
 
 fn base64url_encode(value: &str) -> String {
-    const ALPHABET: &[u8; 64] =
-        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     let bytes = value.as_bytes();
     let mut encoded = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
@@ -286,7 +292,10 @@ fn encode_uri_component(value: &str) -> String {
     let mut encoded = String::with_capacity(value.len());
     for byte in value.bytes() {
         let unreserved = byte.is_ascii_alphanumeric()
-            || matches!(byte, b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')');
+            || matches!(
+                byte,
+                b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')'
+            );
         if unreserved {
             encoded.push(byte as char);
         } else {
@@ -313,10 +322,7 @@ pub fn tab_href(tab: &Tab) -> String {
     match tab {
         Tab::Draft(draft) => draft_href(&draft.draft_id),
         Tab::Session(tab) => {
-            let session_id = tab
-                .route_session_id
-                .as_deref()
-                .unwrap_or(&tab.session_id);
+            let session_id = tab.route_session_id.as_deref().unwrap_or(&tab.session_id);
             session_href(&tab.server, session_id)
         }
     }
@@ -326,7 +332,11 @@ pub fn tab_href(tab: &Tab) -> String {
 pub fn tab_key(tab: &Tab) -> String {
     match tab {
         Tab::Draft(draft) => format!("draft:{}", draft.draft_id),
-        Tab::Session(tab) => format!("{}\n{}", tab.server, session_href(&tab.server, &tab.session_id)),
+        Tab::Session(tab) => format!(
+            "{}\n{}",
+            tab.server,
+            session_href(&tab.server, &tab.session_id)
+        ),
     }
 }
 

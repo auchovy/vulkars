@@ -108,6 +108,7 @@ pub enum TimelineRow {
         #[serde(rename = "userMessageID")]
         user_message_id: String,
         group: PartGroup,
+        #[serde(rename = "previousAssistantPart")]
         previous_assistant_part: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         spacing: Option<AssistantSpacing>,
@@ -167,9 +168,15 @@ impl TimelineRow {
             Self::AssistantPart { group, .. } => {
                 format!("assistant-part:{}:{}", group.kind(), group.key())
             }
-            Self::Thinking { user_message_id, .. } => format!("thinking:{user_message_id}"),
-            Self::Error { user_message_id, .. } => format!("error:{user_message_id}"),
-            Self::Retry { user_message_id, .. } => format!("retry:{user_message_id}"),
+            Self::Thinking {
+                user_message_id, ..
+            } => format!("thinking:{user_message_id}"),
+            Self::Error {
+                user_message_id, ..
+            } => format!("error:{user_message_id}"),
+            Self::Retry {
+                user_message_id, ..
+            } => format!("retry:{user_message_id}"),
             Self::CompactionQueued { inbox_id, .. } => format!("compaction-queued:{inbox_id}"),
             Self::TurnDiff { message_id, .. } => format!("turn-diff:{message_id}"),
             Self::Activity { .. } => "activity".to_string(),
@@ -181,15 +188,31 @@ impl TimelineRow {
         match self {
             Self::TurnGap { user_message_id }
             | Self::UserMessage { user_message_id }
-            | Self::Shell { user_message_id, .. }
-            | Self::Notice { user_message_id, .. }
+            | Self::Shell {
+                user_message_id, ..
+            }
+            | Self::Notice {
+                user_message_id, ..
+            }
             | Self::TurnDivider { user_message_id }
-            | Self::AssistantPart { user_message_id, .. }
-            | Self::Thinking { user_message_id, .. }
-            | Self::Error { user_message_id, .. }
-            | Self::Retry { user_message_id, .. }
-            | Self::CompactionQueued { user_message_id, .. }
-            | Self::TurnDiff { user_message_id, .. }
+            | Self::AssistantPart {
+                user_message_id, ..
+            }
+            | Self::Thinking {
+                user_message_id, ..
+            }
+            | Self::Error {
+                user_message_id, ..
+            }
+            | Self::Retry {
+                user_message_id, ..
+            }
+            | Self::CompactionQueued {
+                user_message_id, ..
+            }
+            | Self::TurnDiff {
+                user_message_id, ..
+            }
             | Self::Activity { user_message_id } => user_message_id,
         }
     }
@@ -197,9 +220,7 @@ impl TimelineRow {
     /// 行携带的消息 ID；只有壳体、通知与变更摘要行有。
     pub fn message_id(&self) -> Option<&str> {
         match self {
-            Self::Shell { message_id, .. } | Self::Notice { message_id, .. } => {
-                Some(message_id)
-            }
+            Self::Shell { message_id, .. } | Self::Notice { message_id, .. } => Some(message_id),
             Self::TurnDiff { message_id, .. } => Some(message_id),
             _ => None,
         }

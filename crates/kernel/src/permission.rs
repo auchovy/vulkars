@@ -10,8 +10,8 @@ use std::sync::{Mutex, MutexGuard};
 use protocol::id::{PermissionId, SessionId};
 use protocol::message::ToolCall;
 use protocol::permission::{
-    PermissionEffect, PermissionReply, PermissionRequest, PermissionRule,
-    PermissionSavedInfo, PermissionSavedTime, PermissionSource,
+    PermissionEffect, PermissionReply, PermissionRequest, PermissionRule, PermissionSavedInfo,
+    PermissionSavedTime, PermissionSource,
 };
 use serde_json::json;
 use tokio::sync::oneshot;
@@ -182,9 +182,7 @@ impl PermissionBroker {
         id: &PermissionId,
     ) -> Result<PermissionRequest, KernelError> {
         match self.lock().get(id) {
-            Some(pending) if &pending.session_id == session_id => {
-                Ok(pending.request.clone())
-            }
+            Some(pending) if &pending.session_id == session_id => Ok(pending.request.clone()),
             _ => Err(KernelError::PermissionNotFound(id.clone())),
         }
     }
@@ -196,17 +194,12 @@ impl PermissionBroker {
             .values()
             .map(|pending| pending.request.clone())
             .collect();
-        requests.sort_by(|left, right| {
-            left.id.as_str().cmp(right.id.as_str())
-        });
+        requests.sort_by(|left, right| left.id.as_str().cmp(right.id.as_str()));
         requests
     }
 
     /// 列出某个会话的挂起请求，按请求 id 升序。
-    pub(crate) fn for_session(
-        &self,
-        session_id: &SessionId,
-    ) -> Vec<PermissionRequest> {
+    pub(crate) fn for_session(&self, session_id: &SessionId) -> Vec<PermissionRequest> {
         self.session_requests(session_id)
             .into_iter()
             .map(|pending| pending.request)
@@ -214,10 +207,7 @@ impl PermissionBroker {
     }
 
     /// 列出某个会话的挂起请求与发起代理，供 `always` 后重建规则。
-    pub(crate) fn session_requests(
-        &self,
-        session_id: &SessionId,
-    ) -> Vec<PendingPermission> {
+    pub(crate) fn session_requests(&self, session_id: &SessionId) -> Vec<PendingPermission> {
         let mut requests: Vec<PendingPermission> = self
             .lock()
             .values()
@@ -227,12 +217,7 @@ impl PermissionBroker {
                 agent: pending.agent.clone(),
             })
             .collect();
-        requests.sort_by(|left, right| {
-            left.request
-                .id
-                .as_str()
-                .cmp(right.request.id.as_str())
-        });
+        requests.sort_by(|left, right| left.request.id.as_str().cmp(right.request.id.as_str()));
         requests
     }
 
@@ -267,9 +252,7 @@ pub(crate) fn saved_info(item: SavedPermission) -> PermissionSavedInfo {
 }
 
 /// 读取基线项目的已保存权限并转换为 `allow` 规则。
-pub(crate) fn saved_rules(
-    store: &dyn SessionStore,
-) -> Result<Vec<PermissionRule>, KernelError> {
+pub(crate) fn saved_rules(store: &dyn SessionStore) -> Result<Vec<PermissionRule>, KernelError> {
     Ok(store
         .permission_saved_list(Some(BASELINE_PROJECT_ID))?
         .into_iter()
@@ -337,21 +320,13 @@ pub(crate) fn evaluate(
     PermissionEffect::Allow
 }
 
-fn matches_rule(
-    rule: &PermissionRule,
-    action: &str,
-    resource: &str,
-    ignore_case: bool,
-) -> bool {
+fn matches_rule(rule: &PermissionRule, action: &str, resource: &str, ignore_case: bool) -> bool {
     wildcard_match(action, &rule.action, false)
         && wildcard_match(resource, &rule.resource, ignore_case)
 }
 
 /// 把工具调用映射为权限动作与资源。
-pub(crate) fn tool_access(
-    call: &ToolCall,
-    workspace: Option<&Path>,
-) -> ToolAccess {
+pub(crate) fn tool_access(call: &ToolCall, workspace: Option<&Path>) -> ToolAccess {
     let action = match call.name.as_str() {
         "write" | "edit" => "edit",
         other => other,
@@ -407,8 +382,7 @@ fn path_resource(workspace: Option<&Path>, raw: Option<&str>) -> String {
 
 /// macOS 卷默认忽略大小写，路径类动作的规则匹配也忽略。
 fn ignores_case(action: &str) -> bool {
-    cfg!(target_os = "macos")
-        && matches!(action, "external_directory" | "read" | "edit")
+    cfg!(target_os = "macos") && matches!(action, "external_directory" | "read" | "edit")
 }
 
 /// 与 TS `Wildcard.match` 一致的通配匹配：`*` 匹配任意序列，`?` 匹配单个字符。

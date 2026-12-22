@@ -8,6 +8,7 @@
 mod agent;
 mod config;
 mod credential;
+mod integration;
 mod model;
 mod permission;
 mod plugin;
@@ -18,14 +19,19 @@ mod session;
 pub use agent::{get_agent, list_agents, list_commands};
 pub use config::{get_config, list_shells, update_config};
 pub use credential::{
-    activate_credential, create_credential, delete_credential, list_credentials,
-    update_credential,
+    activate_credential, create_credential, delete_credential, list_credentials, update_credential,
+};
+pub use integration::{
+    add_integration_wellknown, cancel_command_attempt, cancel_oauth_attempt,
+    command_attempt_status, complete_oauth_attempt, connect_integration_command,
+    connect_integration_external, connect_integration_key, connect_integration_oauth,
+    get_integration, list_integrations, oauth_attempt_status,
 };
 pub use model::{default_model, list_models};
 pub use permission::{
     create_session_permission, get_session_permission, list_permission_requests,
-    list_saved_permissions, list_session_permissions, remove_saved_permission,
-    reply_permission, update_saved_permission,
+    list_saved_permissions, list_session_permissions, remove_saved_permission, reply_permission,
+    update_saved_permission,
 };
 pub use plugin::{
     catalog_plugins, check_plugins, delete_plugin_inbox, get_plugin_gui, install_plugin,
@@ -35,10 +41,9 @@ pub use plugin::{
 pub use provider::{get_provider, list_provider_models, list_providers};
 pub use server::{connect, info, pair};
 pub use session::{
-    cancel_inbox, compact_session, create_session, events, get_session, interrupt,
-    list_inbox, list_sessions, run_command, session_context, session_diff,
-    session_log, session_messages, submit_prompt, switch_agent, switch_model,
-    update_inbox, update_session,
+    cancel_inbox, compact_session, create_session, events, get_session, interrupt, list_inbox,
+    list_sessions, run_command, session_context, session_diff, session_log, session_messages,
+    submit_prompt, switch_agent, switch_model, update_inbox, update_session,
 };
 
 use axum::Json;
@@ -70,9 +75,7 @@ where
         .map_err(|error| ApiError::bad_request(format!("invalid request body: {error}")))
 }
 
-pub(crate) fn parse_query<T>(
-    query: Result<Query<T>, QueryRejection>,
-) -> Result<T, ApiError> {
+pub(crate) fn parse_query<T>(query: Result<Query<T>, QueryRejection>) -> Result<T, ApiError> {
     query
         .map(|Query(value)| value)
         .map_err(|rejection| ApiError::bad_request(rejection.body_text()))

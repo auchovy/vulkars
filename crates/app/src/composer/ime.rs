@@ -7,18 +7,15 @@
 use std::ops::Range;
 
 use gpui::{
-    Bounds, Context, EntityInputHandler, Font, Pixels, Point, SharedString,
-    TextRun, UTF16Selection, Window, hsla, point, px,
+    Bounds, Context, EntityInputHandler, Font, Pixels, Point, SharedString, TextRun,
+    UTF16Selection, Window, hsla, point, px,
 };
 
 use super::Screen;
 use super::editor::{LINE_HEIGHT, TEXT_SIZE};
 
 fn char_to_utf16(text: &str, char_index: usize) -> usize {
-    text.chars()
-        .take(char_index)
-        .map(char::len_utf16)
-        .sum()
+    text.chars().take(char_index).map(char::len_utf16).sum()
 }
 
 fn utf16_to_char(text: &str, utf16_index: usize) -> usize {
@@ -100,13 +97,10 @@ impl Screen {
             Some(range) => utf16_to_char_range(&text, &range),
             None => match self.marked_range.clone() {
                 Some(range) => utf16_to_char_range(&text, &range),
-                None => self
-                    .draft
-                    .selection_range()
-                    .unwrap_or_else(|| {
-                        let cursor = self.draft.cursor();
-                        cursor..cursor
-                    }),
+                None => self.draft.selection_range().unwrap_or_else(|| {
+                    let cursor = self.draft.cursor();
+                    cursor..cursor
+                }),
             },
         };
         let old_char_count = self.draft.char_count();
@@ -115,15 +109,11 @@ impl Screen {
         }
 
         let updated = self.draft.text().to_owned();
-        let inserted_chars =
-            self.draft.char_count() + (range.end - range.start) - old_char_count;
+        let inserted_chars = self.draft.char_count() + (range.end - range.start) - old_char_count;
         let inserted_start = range.start;
         let inserted_end = inserted_start + inserted_chars;
         self.marked_range = if mark && inserted_chars > 0 {
-            Some(
-                char_to_utf16(&updated, inserted_start)
-                    ..char_to_utf16(&updated, inserted_end),
-            )
+            Some(char_to_utf16(&updated, inserted_start)..char_to_utf16(&updated, inserted_end))
         } else {
             None
         };
@@ -134,8 +124,7 @@ impl Screen {
                 .skip(inserted_start)
                 .take(inserted_chars)
                 .collect();
-            let start =
-                inserted_start + utf16_to_char(&inserted, selected.start);
+            let start = inserted_start + utf16_to_char(&inserted, selected.start);
             let end = inserted_start + utf16_to_char(&inserted, selected.end);
             self.draft.set_selection(start.min(end), start.max(end));
         }
@@ -195,11 +184,7 @@ impl EntityInputHandler for Screen {
             .filter(|range| !range.is_empty())
     }
 
-    fn unmark_text(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.marked_range = None;
         window.notify_text_input_changed(&self.focus_handle);
         cx.notify();
@@ -244,8 +229,7 @@ impl EntityInputHandler for Screen {
         let text = self.draft.text().to_owned();
         let range = utf16_to_char_range(&text, &range_utf16);
         let total = text.chars().count();
-        let (line_index, line_start, line_end) =
-            line_at_char(&text, range.start.min(total));
+        let (line_index, line_start, line_end) = line_at_char(&text, range.start.min(total));
         let line_text: String = text
             .chars()
             .skip(line_start)
@@ -258,16 +242,13 @@ impl EntityInputHandler for Screen {
             (px(0.), px(2.))
         } else {
             let shaped = shape_line(window, &line_text);
-            let start_col =
-                range.start.min(line_end).saturating_sub(line_start);
+            let start_col = range.start.min(line_end).saturating_sub(line_start);
             let end_col = range
                 .end
                 .clamp(range.start.min(line_end), line_end)
                 .saturating_sub(line_start);
-            let x_start =
-                shaped.x_for_index(byte_index_for_char(&line_text, start_col));
-            let x_end =
-                shaped.x_for_index(byte_index_for_char(&line_text, end_col));
+            let x_start = shaped.x_for_index(byte_index_for_char(&line_text, start_col));
+            let x_end = shaped.x_for_index(byte_index_for_char(&line_text, end_col));
             (x_start, x_end.max(x_start + px(2.)))
         };
         Some(Bounds::from_corners(
@@ -286,8 +267,7 @@ impl EntityInputHandler for Screen {
         let text = self.draft.text().to_owned();
         let local_y = (point.y.as_f32() - bounds.top().as_f32()).max(0.);
         let lines: Vec<&str> = text.split('\n').collect();
-        let line_index =
-            ((local_y / LINE_HEIGHT).floor() as usize).min(lines.len() - 1);
+        let line_index = ((local_y / LINE_HEIGHT).floor() as usize).min(lines.len() - 1);
         let local_x = px(point.x.as_f32() - bounds.left().as_f32());
         let mut line_start = 0;
         for (index, line) in lines.iter().enumerate() {

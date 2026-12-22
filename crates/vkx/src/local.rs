@@ -12,9 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::UNIX_EPOCH;
 
-use protocol::plugin::{
-    PluginLocalEntry, PluginLocalVersion,
-};
+use protocol::plugin::{PluginLocalEntry, PluginLocalVersion};
 use serde_json::Value;
 
 use crate::manifest;

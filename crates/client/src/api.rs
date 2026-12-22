@@ -3,6 +3,8 @@
 
 //! 本地服务的核心接口封装：会话、配置、provider、模型、凭据、权限与事件订阅。
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use protocol::agent::AgentInfo;
 use protocol::command::{CommandInfo, CommandRequest};
 use protocol::config::{ConfigEntry, ConfigPatch, ShellOption};
@@ -10,16 +12,19 @@ use protocol::credential::{CredentialCreateInput, CredentialEntry};
 use protocol::diff::FileDiffInfo;
 use protocol::id::{CredentialId, MessageId, PermissionId, PluginId, SessionId};
 use protocol::inbox::{InboxDelivery, InboxInfo, InboxUpdateRequest};
+use protocol::integration::{
+    CommandConnectInput, ExternalConnectInput, IntegrationAttempt, IntegrationAttemptStatus,
+    IntegrationCommandAttempt, IntegrationCommandAttemptStatus, IntegrationInfo, KeyConnectInput,
+    OAuthCompleteInput, OAuthConnectInput,
+};
 use protocol::location::LocationResponse;
 use protocol::message::{
-    Message, MessageOrder, Role, SessionMessagesQuery,
-    SessionMessagesResponse,
+    Message, MessageOrder, Role, SessionMessagesQuery, SessionMessagesResponse,
 };
 use protocol::model::{ModelInfo, ModelRef, ProviderId, ProviderInfo};
 use protocol::permission::{
-    PermissionAskRequest, PermissionAskResponse, PermissionReply,
-    PermissionReplyRequest, PermissionRequest, PermissionSavedInfo,
-    PermissionSavedUpdate,
+    PermissionAskRequest, PermissionAskResponse, PermissionReply, PermissionReplyRequest,
+    PermissionRequest, PermissionSavedInfo, PermissionSavedUpdate,
 };
 use protocol::plugin::{
     GuiBundle, InboxIdRequest, InboxPublish, InboxPublishResponse, InboxRecord,
@@ -34,8 +39,6 @@ use protocol::session::{
     SessionLogEntry, SessionModelRequest, SessionPromptRequest, SessionSnapshot,
     SessionUpdateRequest,
 };
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
 use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue};
 use serde::{Deserialize, Serialize};
 
@@ -57,17 +60,13 @@ impl Client {
     }
 
     /// 按服务地址与可选 Basic 密码创建客户端；所有请求都会携带凭据。
-    pub fn with_password(
-        base_url: impl Into<String>,
-        password: Option<String>,
-    ) -> Self {
+    pub fn with_password(base_url: impl Into<String>, password: Option<String>) -> Self {
         let http = match password {
             Some(password) => {
                 let encoded = STANDARD.encode(format!("vulkara:{password}"));
                 let mut headers = HeaderMap::new();
-                let value =
-                    HeaderValue::from_str(&format!("Basic {encoded}"))
-                        .expect("basic auth header contains only ASCII");
+                let value = HeaderValue::from_str(&format!("Basic {encoded}"))
+                    .expect("basic auth header contains only ASCII");
                 headers.insert(AUTHORIZATION, value);
                 reqwest::Client::builder()
                     .default_headers(headers)
@@ -182,12 +181,9 @@ impl Client {
         agent: &str,
     ) -> Result<(), ClientError> {
         let path = format!("/api/session/{}/agent", session_id.as_str());
-        let request = self
-            .http
-            .post(self.url(&path))
-            .json(&SessionAgentRequest {
-                agent: agent.to_owned(),
-            });
+        let request = self.http.post(self.url(&path)).json(&SessionAgentRequest {
+            agent: agent.to_owned(),
+        });
         transport::send(request).await?;
         Ok(())
     }
@@ -199,12 +195,9 @@ impl Client {
         model: &ModelRef,
     ) -> Result<(), ClientError> {
         let path = format!("/api/session/{}/model", session_id.as_str());
-        let request = self
-            .http
-            .post(self.url(&path))
-            .json(&SessionModelRequest {
-                model: model.clone(),
-            });
+        let request = self.http.post(self.url(&path)).json(&SessionModelRequest {
+            model: model.clone(),
+        });
         transport::send(request).await?;
         Ok(())
     }
@@ -283,10 +276,7 @@ impl Client {
     }
 
     /// `GET /api/session/:session_id/inbox`：列出待办输入队列。
-    pub async fn list_inbox(
-        &self,
-        session_id: &SessionId,
-    ) -> Result<Vec<InboxInfo>, ClientError> {
+    pub async fn list_inbox(&self, session_id: &SessionId) -> Result<Vec<InboxInfo>, ClientError> {
         let path = format!("/api/session/{}/inbox", session_id.as_str());
         let response = transport::send(self.http.get(self.url(&path))).await?;
         transport::read_json(response).await
@@ -376,8 +366,7 @@ impl Client {
         session_id: &SessionId,
         after: i64,
     ) -> Result<Vec<SessionLogEntry>, ClientError> {
-        let path =
-            format!("/api/experimental/session/{}/log", session_id.as_str());
+        let path = format!("/api/experimental/session/{}/log", session_id.as_str());
         let params = [("after", after.to_string())];
         let url = self.url_with_query(&path, &params);
         let request = self.http.get(url).header(ACCEPT, "text/event-stream");
@@ -391,12 +380,8 @@ impl Client {
         session_id: &SessionId,
         after: i64,
     ) -> Result<LogStream, ClientError> {
-        let path =
-            format!("/api/experimental/session/{}/log", session_id.as_str());
-        let params = [
-            ("after", after.to_string()),
-            ("follow", "true".to_owned()),
-        ];
+        let path = format!("/api/experimental/session/{}/log", session_id.as_str());
+        let params = [("after", after.to_string()), ("follow", "true".to_owned())];
         let url = self.url_with_query(&path, &params);
         let request = self.http.get(url).header(ACCEPT, "text/event-stream");
         let response = transport::send(request).await?;
@@ -443,10 +428,7 @@ impl Client {
         &self,
         directory: Option<&str>,
     ) -> Result<LocationResponse<Vec<PermissionRequest>>, ClientError> {
-        let url = self.url_with_query(
-            "/api/permission/request",
-            &location_params(directory),
-        );
+        let url = self.url_with_query("/api/permission/request", &location_params(directory));
         let response = transport::send(self.http.get(url)).await?;
         transport::read_json(response).await
     }
@@ -456,13 +438,9 @@ impl Client {
         &self,
         session_id: &SessionId,
     ) -> Result<Vec<PermissionRequest>, ClientError> {
-        let path = format!(
-            "/api/session/{}/permission",
-            session_id.as_str()
-        );
+        let path = format!("/api/session/{}/permission", session_id.as_str());
         let response = transport::send(self.http.get(self.url(&path))).await?;
-        let parsed: DataResponse<Vec<PermissionRequest>> =
-            transport::read_json(response).await?;
+        let parsed: DataResponse<Vec<PermissionRequest>> = transport::read_json(response).await?;
         Ok(parsed.data)
     }
 
@@ -478,8 +456,7 @@ impl Client {
             request_id.as_str()
         );
         let response = transport::send(self.http.get(self.url(&path))).await?;
-        let parsed: DataResponse<PermissionRequest> =
-            transport::read_json(response).await?;
+        let parsed: DataResponse<PermissionRequest> = transport::read_json(response).await?;
         Ok(parsed.data)
     }
 
@@ -489,14 +466,10 @@ impl Client {
         session_id: &SessionId,
         request: &PermissionAskRequest,
     ) -> Result<PermissionAskResponse, ClientError> {
-        let path = format!(
-            "/api/session/{}/permission",
-            session_id.as_str()
-        );
+        let path = format!("/api/session/{}/permission", session_id.as_str());
         let builder = self.http.post(self.url(&path)).json(request);
         let response = transport::send(builder).await?;
-        let parsed: DataResponse<PermissionAskResponse> =
-            transport::read_json(response).await?;
+        let parsed: DataResponse<PermissionAskResponse> = transport::read_json(response).await?;
         Ok(parsed.data)
     }
 
@@ -510,8 +483,7 @@ impl Client {
             .unwrap_or_default();
         let url = self.url_with_query("/api/permission/saved", &params);
         let response = transport::send(self.http.get(url)).await?;
-        let parsed: DataResponse<Vec<PermissionSavedInfo>> =
-            transport::read_json(response).await?;
+        let parsed: DataResponse<Vec<PermissionSavedInfo>> = transport::read_json(response).await?;
         Ok(parsed.data)
     }
 
@@ -524,16 +496,12 @@ impl Client {
         let path = format!("/api/permission/saved/{id}");
         let request = self.http.patch(self.url(&path)).json(update);
         let response = transport::send(request).await?;
-        let parsed: DataResponse<PermissionSavedInfo> =
-            transport::read_json(response).await?;
+        let parsed: DataResponse<PermissionSavedInfo> = transport::read_json(response).await?;
         Ok(parsed.data)
     }
 
     /// `DELETE /api/permission/saved/:id`：删除已保存的允许规则。
-    pub async fn remove_saved_permission(
-        &self,
-        id: &str,
-    ) -> Result<(), ClientError> {
+    pub async fn remove_saved_permission(&self, id: &str) -> Result<(), ClientError> {
         let path = format!("/api/permission/saved/{id}");
         let request = self.http.delete(self.url(&path));
         transport::send(request).await?;
@@ -600,8 +568,7 @@ impl Client {
 
     /// `GET /api/config/shell`：列出可用 shell。
     pub async fn list_shells(&self) -> Result<Vec<ShellOption>, ClientError> {
-        let response =
-            transport::send(self.http.get(self.url("/api/config/shell"))).await?;
+        let response = transport::send(self.http.get(self.url("/api/config/shell"))).await?;
         transport::read_json(response).await
     }
 
@@ -690,10 +657,7 @@ impl Client {
         &self,
         input: &CredentialCreateInput,
     ) -> Result<CredentialEntry, ClientError> {
-        let request = self
-            .http
-            .post(self.url("/api/credential"))
-            .json(input);
+        let request = self.http.post(self.url("/api/credential")).json(input);
         let response = transport::send(request).await?;
         let parsed: CredentialCreateResponse = transport::read_json(response).await?;
         Ok(parsed.data)
@@ -725,12 +689,192 @@ impl Client {
     }
 
     /// `DELETE /api/credential/:credential_id`：删除凭据。
-    pub async fn delete_credential(
-        &self,
-        credential_id: &CredentialId,
-    ) -> Result<(), ClientError> {
+    pub async fn delete_credential(&self, credential_id: &CredentialId) -> Result<(), ClientError> {
         let path = format!("/api/credential/{}", credential_id.as_str());
         transport::send(self.http.delete(self.url(&path))).await?;
+        Ok(())
+    }
+
+    /// `GET /api/integration`：列出集成及其方法与连接。
+    pub async fn list_integrations(
+        &self,
+        directory: Option<&str>,
+    ) -> Result<LocationResponse<Vec<IntegrationInfo>>, ClientError> {
+        let url = self.url_with_query("/api/integration", &location_params(directory));
+        let response = transport::send(self.http.get(url)).await?;
+        transport::read_json(response).await
+    }
+
+    /// `GET /api/integration/:integration_id`：读取单个集成。
+    pub async fn get_integration(
+        &self,
+        integration_id: &str,
+        directory: Option<&str>,
+    ) -> Result<LocationResponse<IntegrationInfo>, ClientError> {
+        let path = format!("/api/integration/{}", encode_path(integration_id));
+        let url = self.url_with_query(&path, &location_params(directory));
+        let response = transport::send(self.http.get(url)).await?;
+        transport::read_json(response).await
+    }
+
+    /// `POST /api/integration/:integration_id/connect/key`：保存 API 密钥。
+    pub async fn connect_integration_key(
+        &self,
+        integration_id: &str,
+        input: &KeyConnectInput,
+    ) -> Result<(), ClientError> {
+        let path = format!(
+            "/api/integration/{}/connect/key",
+            encode_path(integration_id)
+        );
+        let request = self.http.post(self.url(&path)).json(input);
+        transport::send(request).await?;
+        Ok(())
+    }
+
+    /// `POST /api/integration/:integration_id/connect/external`：保存外部凭据。
+    pub async fn connect_integration_external(
+        &self,
+        integration_id: &str,
+        input: &ExternalConnectInput,
+    ) -> Result<(), ClientError> {
+        let path = format!(
+            "/api/integration/{}/connect/external",
+            encode_path(integration_id)
+        );
+        let request = self.http.post(self.url(&path)).json(input);
+        transport::send(request).await?;
+        Ok(())
+    }
+
+    /// `POST /api/integration/:integration_id/connect/oauth`：发起 OAuth 尝试。
+    pub async fn connect_integration_oauth(
+        &self,
+        integration_id: &str,
+        input: &OAuthConnectInput,
+        directory: Option<&str>,
+    ) -> Result<LocationResponse<IntegrationAttempt>, ClientError> {
+        let path = format!(
+            "/api/integration/{}/connect/oauth",
+            encode_path(integration_id)
+        );
+        let url = self.url_with_query(&path, &location_params(directory));
+        let request = self.http.post(url).json(input);
+        let response = transport::send(request).await?;
+        transport::read_json(response).await
+    }
+
+    /// `GET /api/integration/:id/connect/oauth/:attempt_id`：查询 OAuth 尝试状态。
+    pub async fn oauth_attempt_status(
+        &self,
+        integration_id: &str,
+        attempt_id: &str,
+        directory: Option<&str>,
+    ) -> Result<LocationResponse<IntegrationAttemptStatus>, ClientError> {
+        let path = format!(
+            "/api/integration/{}/connect/oauth/{}",
+            encode_path(integration_id),
+            encode_path(attempt_id)
+        );
+        let url = self.url_with_query(&path, &location_params(directory));
+        let response = transport::send(self.http.get(url)).await?;
+        transport::read_json(response).await
+    }
+
+    /// `POST /api/integration/:id/connect/oauth/:attempt_id/complete`：完成 OAuth 尝试。
+    pub async fn complete_oauth_attempt(
+        &self,
+        integration_id: &str,
+        attempt_id: &str,
+        input: &OAuthCompleteInput,
+        directory: Option<&str>,
+    ) -> Result<(), ClientError> {
+        let path = format!(
+            "/api/integration/{}/connect/oauth/{}/complete",
+            encode_path(integration_id),
+            encode_path(attempt_id)
+        );
+        let url = self.url_with_query(&path, &location_params(directory));
+        let request = self.http.post(url).json(input);
+        transport::send(request).await?;
+        Ok(())
+    }
+
+    /// `DELETE /api/integration/:id/connect/oauth/:attempt_id`：取消 OAuth 尝试。
+    pub async fn cancel_oauth_attempt(
+        &self,
+        integration_id: &str,
+        attempt_id: &str,
+        directory: Option<&str>,
+    ) -> Result<(), ClientError> {
+        let path = format!(
+            "/api/integration/{}/connect/oauth/{}",
+            encode_path(integration_id),
+            encode_path(attempt_id)
+        );
+        let url = self.url_with_query(&path, &location_params(directory));
+        transport::send(self.http.delete(url)).await?;
+        Ok(())
+    }
+
+    /// `POST /api/integration/:integration_id/connect/command`：启动命令认证。
+    pub async fn connect_integration_command(
+        &self,
+        integration_id: &str,
+        input: &CommandConnectInput,
+        directory: Option<&str>,
+    ) -> Result<LocationResponse<IntegrationCommandAttempt>, ClientError> {
+        let path = format!(
+            "/api/integration/{}/connect/command",
+            encode_path(integration_id)
+        );
+        let url = self.url_with_query(&path, &location_params(directory));
+        let request = self.http.post(url).json(input);
+        let response = transport::send(request).await?;
+        transport::read_json(response).await
+    }
+
+    /// `GET /api/integration/:id/connect/command/:attempt_id`：查询命令尝试状态。
+    pub async fn command_attempt_status(
+        &self,
+        integration_id: &str,
+        attempt_id: &str,
+        directory: Option<&str>,
+    ) -> Result<LocationResponse<IntegrationCommandAttemptStatus>, ClientError> {
+        let path = format!(
+            "/api/integration/{}/connect/command/{}",
+            encode_path(integration_id),
+            encode_path(attempt_id)
+        );
+        let url = self.url_with_query(&path, &location_params(directory));
+        let response = transport::send(self.http.get(url)).await?;
+        transport::read_json(response).await
+    }
+
+    /// `DELETE /api/integration/:id/connect/command/:attempt_id`：取消命令尝试。
+    pub async fn cancel_command_attempt(
+        &self,
+        integration_id: &str,
+        attempt_id: &str,
+        directory: Option<&str>,
+    ) -> Result<(), ClientError> {
+        let path = format!(
+            "/api/integration/{}/connect/command/{}",
+            encode_path(integration_id),
+            encode_path(attempt_id)
+        );
+        let url = self.url_with_query(&path, &location_params(directory));
+        transport::send(self.http.delete(url)).await?;
+        Ok(())
+    }
+
+    /// `POST /api/experimental/integration/wellknown`：添加 well-known 集成来源。
+    pub async fn add_integration_wellknown(&self, url: &str) -> Result<(), ClientError> {
+        let request = self
+            .http
+            .post(self.url("/api/experimental/integration/wellknown"))
+            .json(&serde_json::json!({ "url": url }));
+        transport::send(request).await?;
         Ok(())
     }
 
@@ -849,7 +993,10 @@ impl Client {
             "/api/experimental/plugin/uninstall",
             &location_params(directory),
         );
-        let request = self.http.post(url).json(&PluginIdRequest { id: id.clone() });
+        let request = self
+            .http
+            .post(url)
+            .json(&PluginIdRequest { id: id.clone() });
         let response = transport::send(request).await?;
         transport::read_json(response).await
     }
@@ -864,7 +1011,10 @@ impl Client {
             "/api/experimental/plugin/reload",
             &location_params(directory),
         );
-        let request = self.http.post(url).json(&PluginIdRequest { id: id.clone() });
+        let request = self
+            .http
+            .post(url)
+            .json(&PluginIdRequest { id: id.clone() });
         let response = transport::send(request).await?;
         transport::read_json(response).await
     }
@@ -879,7 +1029,10 @@ impl Client {
             "/api/experimental/plugin/runtime/retry",
             &location_params(directory),
         );
-        let request = self.http.post(url).json(&PluginIdRequest { id: id.clone() });
+        let request = self
+            .http
+            .post(url)
+            .json(&PluginIdRequest { id: id.clone() });
         let response = transport::send(request).await?;
         transport::read_json(response).await
     }
@@ -953,6 +1106,19 @@ fn location_params(directory: Option<&str>) -> Vec<(&'static str, String)> {
     directory
         .map(|directory| vec![("location[directory]", directory.to_owned())])
         .unwrap_or_default()
+}
+
+/// 把单个路径段编码为 RFC 3986 安全形式，避免集成 ID 中的 `:`、`/` 破坏路径。
+fn encode_path(value: &str) -> String {
+    let mut encoded = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            encoded.push(char::from(byte));
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
 }
 
 #[derive(Serialize)]

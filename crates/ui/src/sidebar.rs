@@ -113,7 +113,6 @@ where
         .child(brand(theme))
         .child(new_session_button(theme, &on_action))
         .child(primary_nav(theme, view.active_rail, &on_action))
-        .child(workspace_head(theme))
         .child(scroll_area(theme, view, &on_action))
         .child(footer(theme, view, &on_action))
         // Electron 只在 macOS 的侧栏右缘画发丝分割线，Windows 保持无分割的表面。
@@ -269,51 +268,6 @@ fn selected_bar(theme: &Theme) -> Div {
         .w(px(2.))
         .rounded_full()
         .bg(theme.colors.text_row)
-}
-
-fn workspace_head(theme: &Theme) -> Div {
-    div()
-        .mt(px(8.))
-        .h(px(28.))
-        .flex_shrink_0()
-        .flex()
-        .items_center()
-        .justify_end()
-        .pl(px(8.))
-        .pr(px(12.))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(2.))
-                .child(head_button(
-                    theme,
-                    "sidebar-head-search",
-                    Icon::NewMagnifyingGlass,
-                    16.,
-                ))
-                .child(head_button(
-                    theme,
-                    "sidebar-head-archive",
-                    Icon::ArchiveBox,
-                    14.,
-                ))
-                .child(head_button(theme, "sidebar-head-locate", Icon::Locate, 14.)),
-        )
-}
-
-fn head_button(theme: &Theme, id: &'static str, icon: Icon, size: f32) -> Stateful<Div> {
-    div()
-        .id(id)
-        .size(px(24.))
-        .flex_shrink_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(8.))
-        .cursor_pointer()
-        .hover(|style| style.bg(theme.colors.hover_strong))
-        .child(icon.view(size, theme.colors.sidebar_icon))
 }
 
 fn scroll_area<P, F>(theme: &Theme, view: &SidebarView<'_, P>, on_action: &F) -> AnyElement

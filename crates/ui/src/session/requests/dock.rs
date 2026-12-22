@@ -4,8 +4,7 @@
 //! 停靠卡片共用的外观与按钮控件。
 
 use gpui::{
-    App, ClickEvent, Div, FontWeight, SharedString, Stateful, Window, div, prelude::*, px,
-    relative,
+    App, ClickEvent, Div, FontWeight, SharedString, Stateful, Window, div, prelude::*, px, relative,
 };
 
 use crate::theme::Theme;

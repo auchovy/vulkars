@@ -220,20 +220,10 @@ pub fn normalize_key(key: &str) -> String {
 
 /// `+` 与 `=` 在不同的键盘布局下是同一个键，Shift 不再区分它们。
 pub fn key_identity(key: &str) -> &str {
-    if key == "plus" {
-        "="
-    } else {
-        key
-    }
+    if key == "plus" { "=" } else { key }
 }
 
-pub fn keybind_signature(
-    key: &str,
-    ctrl: bool,
-    meta: bool,
-    shift: bool,
-    alt: bool,
-) -> String {
+pub fn keybind_signature(key: &str, ctrl: bool, meta: bool, shift: bool, alt: bool) -> String {
     let id = key_identity(key);
     let mask = u8::from(ctrl)
         | (u8::from(meta) << 1)
@@ -445,10 +435,7 @@ pub fn create_command_palette_command_entry(
     }
 }
 
-pub fn create_command_palette_file_entry(
-    path: &str,
-    category: &str,
-) -> CommandPaletteEntry {
+pub fn create_command_palette_file_entry(path: &str, category: &str) -> CommandPaletteEntry {
     CommandPaletteEntry {
         id: format!("file:{path}"),
         entry_type: EntryType::File,
@@ -460,9 +447,7 @@ pub fn create_command_palette_file_entry(
 }
 
 /// 按条目 id 去重，保留首次出现的顺序。
-pub fn unique_command_palette_entries(
-    items: &[CommandPaletteEntry],
-) -> Vec<CommandPaletteEntry> {
+pub fn unique_command_palette_entries(items: &[CommandPaletteEntry]) -> Vec<CommandPaletteEntry> {
     let mut seen = std::collections::BTreeSet::new();
     items
         .iter()
@@ -514,8 +499,7 @@ pub fn matches_command_palette_entry(entry: &CommandPaletteEntry, query: &str) -
     if value.is_empty() {
         return true;
     }
-    let category =
-        (entry.entry_type != EntryType::Session).then_some(entry.category.as_str());
+    let category = (entry.entry_type != EntryType::Session).then_some(entry.category.as_str());
     [
         Some(entry.title.as_str()),
         entry.description.as_deref(),
@@ -540,14 +524,11 @@ pub fn rank_command_palette_entries(
             .rank()
             .cmp(&second.entry_type.rank())
             .then_with(|| {
-                if first.entry_type == EntryType::Session
-                    && second.entry_type == EntryType::Session
+                if first.entry_type == EntryType::Session && second.entry_type == EntryType::Session
                 {
                     open(second)
                         .cmp(&open(first))
-                        .then_with(|| {
-                            second.updated.unwrap_or(0).cmp(&first.updated.unwrap_or(0))
-                        })
+                        .then_with(|| second.updated.unwrap_or(0).cmp(&first.updated.unwrap_or(0)))
                 } else {
                     Ordering::Equal
                 }

@@ -4,19 +4,14 @@
 //! 知识库屏幕：书架、打开的书本（目录 + 阅读页）与全文检索三个面。
 //! 对外契约与 Electron `packages/app/src/knowledge/route.tsx` 的工作区一致。
 //!
-//! 视觉与布局由 [`ui::knowledge`] 提供；这里只维护工作区状态、驱动预览与检索
+//! 视觉与布局由 [`super::view`] 提供；这里只维护工作区状态、驱动预览与检索
 //! 状态机，并把模型投影成借用视图后回传动作。
 
-use gpui::{App, Context, Div, Entity, Render, Subscription, Window, prelude::*};
-
-use ui::knowledge::book::{
-    BookView, ChapterListView, ChapterRowView, ImportBannerView, OpenBookView, PagerView,
-    StatusTab, TocView,
+use gpui::{
+    App, ClickEvent, Context, Div, Entity, FocusHandle, KeyDownEvent, Render, Subscription, Window,
+    prelude::*,
 };
-use ui::knowledge::reader::{ChapterReaderView, ReaderContentView, ReaderView};
-use ui::knowledge::{BodyView, HeaderView, KnowledgeAction, KnowledgeView};
-use ui::knowledge::search::{SearchHitView, SearchReadyView, SearchView};
-use ui::knowledge::shelf::{LibraryCardView, ShelfSort, ShelfView};
+
 use ui::theme::Theme;
 
 use crate::navigation::Navigation;
@@ -27,9 +22,14 @@ use super::model::{
     file_vectors, format_bytes, format_when, group_label, preview_transition, search_transition,
     source_label, visible_hits,
 };
+use super::view::{
+    BodyView, BookView, ChapterListView, ChapterReaderView, ChapterRowView, ImportBannerView,
+    KnowledgeAction, KnowledgeView, LibraryCardView, OpenBookView, PagerView, ReaderContentView,
+    ReaderView, SearchHitView, SearchReadyView, SearchView, ShelfView, StatusTab, TocView,
+};
 use super::workspace::{
-    LibrarySort, StatusFilter, WorkspaceState, WorkspaceView, file_counts, filter_files,
-    own_files, paged_files, shelf_rows, shelf_totals,
+    PAGE_SIZE, StatusFilter, WorkspaceState, WorkspaceView, file_counts, filter_files, own_files,
+    paged_files, shelf_rows, shelf_totals,
 };
 
 /// 知识库屏幕实体。主 agent 在路由分发处用 [`Screen::new`] 创建并按需渲染。
@@ -42,6 +42,7 @@ pub struct Screen {
     pub imports: ImportJobs,
     pub search_attempt: u64,
     pub loaded: bool,
+    library_focus: FocusHandle,
 }
 
 impl Screen {
@@ -56,6 +57,7 @@ impl Screen {
             imports: ImportJobs::new(),
             search_attempt: 0,
             loaded: false,
+            library_focus: cx.focus_handle(),
         }
     }
 
@@ -100,7 +102,12 @@ impl Screen {
     }
 
     /// 检索失败回到屏幕；attempt 不匹配时状态机保持原状。
-    pub fn fail_search(&mut self, attempt: u64, message: impl Into<String>, cx: &mut Context<Self>) {
+    pub fn fail_search(
+        &mut self,
+        attempt: u64,
+        message: impl Into<String>,
+        cx: &mut Context<Self>,
+    ) {
         self.search = search_transition(
             self.search.clone(),
             SearchEvent::QueryFailed {
@@ -114,24 +121,6 @@ impl Screen {
     fn current_library(&self) -> Option<&KnowledgeLibrary> {
         let id = self.state.library_id.as_deref()?;
         self.libraries.iter().find(|library| library.id == id)
-    }
-
-    fn header_note(&self) -> String {
-        match self.state.view {
-            WorkspaceView::Libraries => format!("{} 个知识库", self.libraries.len()),
-            WorkspaceView::Library => self
-                .current_library()
-                .map(|library| format!("{} 份资料", own_files(library).len()))
-                .unwrap_or_default(),
-            WorkspaceView::Search => match &self.search {
-                SearchState::Ready { hits, elapsed, .. } => {
-                    format!("{} 条结果 · {elapsed} 毫秒", hits.len())
-                }
-                SearchState::Searching { query, .. } => format!("正在搜索「{query}」…"),
-                SearchState::Failed { .. } => "搜索失败".to_string(),
-                SearchState::Idle => "搜索所有已建立索引的知识库".to_string(),
-            },
-        }
     }
 
     fn handle_action(&mut self, action: KnowledgeAction, cx: &mut Context<Self>) {
@@ -151,59 +140,102 @@ impl Screen {
                 cx.notify();
             }
             KnowledgeAction::SelectSort(sort) => {
-                self.state.library_sort = match sort {
-                    ShelfSort::Updated => LibrarySort::Updated,
-                    ShelfSort::Name => LibrarySort::Name,
-                    ShelfSort::Count => LibrarySort::Count,
-                };
+                self.state.library_sort = sort;
                 cx.notify();
             }
             KnowledgeAction::SelectStatus(status) => {
-                self.state.status = match status {
-                    StatusTab::All => StatusFilter::All,
-                    StatusTab::Ready => StatusFilter::Ready,
-                    StatusTab::Busy => StatusFilter::Busy,
-                    StatusTab::Flag => StatusFilter::Flag,
-                };
+                self.state.status = status;
                 self.state.file_page = 1;
                 cx.notify();
             }
             KnowledgeAction::OpenChapter { library_id, path } => {
                 self.state.open_doc(&library_id, &path);
-                self.preview = preview_transition(
-                    self.preview.clone(),
-                    PreviewEvent::FileOpened { path },
-                );
+                self.preview =
+                    preview_transition(self.preview.clone(), PreviewEvent::FileOpened { path });
                 cx.notify();
             }
             KnowledgeAction::OpenFile(path) => {
-                self.preview = preview_transition(
-                    self.preview.clone(),
-                    PreviewEvent::FileOpened { path },
-                );
+                self.preview =
+                    preview_transition(self.preview.clone(), PreviewEvent::FileOpened { path });
                 cx.notify();
             }
             KnowledgeAction::PrevPage => {
-                self.state.file_page = self.state.file_page.saturating_sub(1).max(1);
-                cx.notify();
+                let page = self
+                    .state
+                    .file_page
+                    .saturating_sub(1)
+                    .clamp(1, self.max_file_page());
+                if page != self.state.file_page {
+                    self.state.file_page = page;
+                    cx.notify();
+                }
             }
             KnowledgeAction::NextPage => {
-                self.state.file_page += 1;
-                cx.notify();
+                let page = (self.state.file_page + 1).min(self.max_file_page());
+                if page != self.state.file_page {
+                    self.state.file_page = page;
+                    cx.notify();
+                }
             }
-            KnowledgeAction::SearchDemo => {
-                self.submit_search("索引".to_string(), cx);
-                let attempt = self.search_attempt;
-                self.fail_search(
-                    attempt,
-                    "知识库检索尚未接入后端（缺少检索命令）",
-                    cx,
-                );
+            KnowledgeAction::ClearLibraryQuery => {
+                self.state.library_query.clear();
+                cx.notify();
             }
         }
     }
 
-    fn render_shelf(&self, theme: &Theme, header: HeaderView<'_>, cx: &mut Context<Self>) -> Div {
+    fn max_file_page(&self) -> usize {
+        let Some(library) = self.current_library() else {
+            return 1;
+        };
+        let own = own_files(library);
+        let filtered = filter_files(
+            &own,
+            &self.state.query,
+            self.state.status,
+            self.state.folder.as_deref(),
+        );
+        filtered.len().div_ceil(PAGE_SIZE).max(1)
+    }
+
+    fn on_library_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        if event.keystroke.key.eq_ignore_ascii_case("escape") {
+            if !self.state.library_query.is_empty() {
+                self.state.library_query.clear();
+                cx.notify();
+            }
+            return;
+        }
+
+        if ui::module::edit_query(&mut self.state.library_query, event) {
+            cx.notify();
+        }
+    }
+
+    fn render_with(
+        &self,
+        theme: &Theme,
+        crumb: &str,
+        body: BodyView<'_>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let view = KnowledgeView {
+            view: self.state.view,
+            crumb,
+            library_query: &self.state.library_query,
+            search_focus: &self.library_focus,
+            body,
+        };
+        let on_key = cx.listener(|this, event: &KeyDownEvent, _, cx| {
+            this.on_library_key(event, cx);
+        });
+        let on_click = cx.listener(|this, _: &ClickEvent, window, cx| {
+            window.focus(&this.library_focus, cx);
+        });
+        super::view::render(theme, &view, action_handler(cx), on_key, on_click)
+    }
+
+    fn render_shelf(&self, theme: &Theme, cx: &mut Context<Self>) -> Div {
         let now = now_millis();
         let (lib_count, docs, chunks, vectors) = shelf_totals(&self.libraries);
         let rows = shelf_rows(
@@ -211,9 +243,8 @@ impl Screen {
             &self.state.library_query,
             self.state.library_sort,
         );
-        let summary = format!(
-            "{lib_count} 个知识库 · {docs} 份文档 · {chunks} 个段落 · {vectors} 条向量"
-        );
+        let summary =
+            format!("{lib_count} 个知识库 | {docs} 份文档 | {chunks} 个段落 | {vectors} 条向量");
         let sources: Vec<String> = rows
             .iter()
             .map(|library| {
@@ -250,30 +281,24 @@ impl Screen {
                 meta,
             })
             .collect();
-        let view = KnowledgeView {
-            header,
-            body: BodyView::Shelf(ShelfView {
+        self.render_with(
+            theme,
+            "书架",
+            BodyView::Shelf(ShelfView {
                 summary: &summary,
                 cards: &cards,
                 loaded: self.loaded,
                 libraries_empty: self.libraries.is_empty(),
-                sort: match self.state.library_sort {
-                    LibrarySort::Updated => ShelfSort::Updated,
-                    LibrarySort::Name => ShelfSort::Name,
-                    LibrarySort::Count => ShelfSort::Count,
-                },
+                query: &self.state.library_query,
+                sort: self.state.library_sort,
             }),
-        };
-        ui::knowledge::screen::render(theme, &view, action_handler(cx))
+            cx,
+        )
     }
 
-    fn render_book(&self, theme: &Theme, header: HeaderView<'_>, cx: &mut Context<Self>) -> Div {
+    fn render_book(&self, theme: &Theme, cx: &mut Context<Self>) -> Div {
         let Some(library) = self.current_library() else {
-            let view = KnowledgeView {
-                header,
-                body: BodyView::Book(BookView::Empty),
-            };
-            return ui::knowledge::screen::render(theme, &view, action_handler(cx));
+            return self.render_with(theme, "书架", BodyView::Book(BookView::Empty), cx);
         };
 
         let own = own_files(library);
@@ -324,9 +349,12 @@ impl Screen {
         let to = (page * 20).min(filtered.len());
         let range = format!("显示 {from}–{to} / {}", filtered.len());
         let page_label = format!("第 {page} 页");
+        let page_count = filtered.len().div_ceil(PAGE_SIZE).max(1);
         let pager = PagerView {
             range: &range,
             page: &page_label,
+            has_prev: page > 1,
+            has_next: page < page_count,
         };
         let chapters = if own.is_empty() {
             ChapterListView::EmptyLibrary
@@ -337,14 +365,8 @@ impl Screen {
         };
 
         let import_job = self.imports.get(&library.id);
-        let import_line = import_job.map(|job| {
-            format!(
-                "{}：{} / {}",
-                job.stage.label(),
-                job.processed,
-                job.total
-            )
-        });
+        let import_line = import_job
+            .map(|job| format!("{}：{} / {}", job.stage.label(), job.processed, job.total));
         let import_current = import_job
             .map(|job| job.current.as_str())
             .filter(|current| !current.is_empty());
@@ -368,16 +390,15 @@ impl Screen {
             chapters,
         };
 
+        let crumb = library.name.as_str();
+        let library_id = library.id.as_str();
         self.with_reader(library, |reader| {
-            let view = KnowledgeView {
-                header,
-                body: BodyView::Book(BookView::Open(OpenBookView {
-                    library_id: &library.id,
-                    toc,
-                    reader,
-                })),
-            };
-            ui::knowledge::screen::render(theme, &view, action_handler(cx))
+            let body = BodyView::Book(BookView::Open(OpenBookView {
+                library_id,
+                toc,
+                reader,
+            }));
+            self.render_with(theme, crumb, body, cx)
         })
     }
 
@@ -420,9 +441,10 @@ impl Screen {
             PreviewState::Ready { path: ready, text } if ready == path => {
                 ReaderContentView::Ready(text.as_str())
             }
-            PreviewState::Failed { path: failed, message } if failed == path => {
-                ReaderContentView::Failed(message.as_str())
-            }
+            PreviewState::Failed {
+                path: failed,
+                message,
+            } if failed == path => ReaderContentView::Failed(message.as_str()),
             _ => ReaderContentView::Empty,
         };
         build(ReaderView::Open(ChapterReaderView {
@@ -435,7 +457,7 @@ impl Screen {
         }))
     }
 
-    fn render_search(&self, theme: &Theme, header: HeaderView<'_>, cx: &mut Context<Self>) -> Div {
+    fn render_search(&self, theme: &Theme, cx: &mut Context<Self>) -> Div {
         let hits: Vec<SearchHitView<'_>> = visible_hits(&self.search)
             .iter()
             .map(|hit| SearchHitView {
@@ -461,36 +483,17 @@ impl Screen {
                 hits: &hits,
             }),
         };
-        let view = KnowledgeView {
-            header,
-            body: BodyView::Search(search),
-        };
-        ui::knowledge::screen::render(theme, &view, action_handler(cx))
+        self.render_with(theme, "检索书架", BodyView::Search(search), cx)
     }
 }
 
 impl Render for Screen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::from_appearance(window.appearance());
-        let title = match self.state.view {
-            WorkspaceView::Libraries => "知识库",
-            WorkspaceView::Library => self
-                .current_library()
-                .map(|library| library.name.as_str())
-                .unwrap_or("书架"),
-            WorkspaceView::Search => "检索书架",
-        };
-        let note = self.header_note();
-        let header = HeaderView {
-            title,
-            show_back: self.state.view != WorkspaceView::Libraries,
-            show_search: self.state.view != WorkspaceView::Search,
-            note: &note,
-        };
         match self.state.view {
-            WorkspaceView::Libraries => self.render_shelf(&theme, header, cx),
-            WorkspaceView::Library => self.render_book(&theme, header, cx),
-            WorkspaceView::Search => self.render_search(&theme, header, cx),
+            WorkspaceView::Libraries => self.render_shelf(&theme, cx),
+            WorkspaceView::Library => self.render_book(&theme, cx),
+            WorkspaceView::Search => self.render_search(&theme, cx),
         }
     }
 }

@@ -210,8 +210,7 @@ pub fn normalize_server_url(input: &str) -> Option<String> {
 pub fn server_address(value: &str) -> Option<String> {
     let trimmed = value.trim();
 
-    if value.contains("://")
-        && !(trimmed.starts_with("http://") || trimmed.starts_with("https://"))
+    if value.contains("://") && !(trimmed.starts_with("http://") || trimmed.starts_with("https://"))
     {
         return None;
     }
@@ -228,7 +227,10 @@ pub fn server_address(value: &str) -> Option<String> {
     }
 
     if url.query.as_deref().is_some_and(|query| !query.is_empty())
-        || url.fragment.as_deref().is_some_and(|fragment| !fragment.is_empty())
+        || url
+            .fragment
+            .as_deref()
+            .is_some_and(|fragment| !fragment.is_empty())
     {
         return None;
     }
@@ -391,10 +393,7 @@ impl ServerConnection {
 fn loopback_origin(url: &str) -> Option<String> {
     let parsed = parse_url(url)?;
 
-    if !matches!(
-        parsed.host.as_str(),
-        "localhost" | "127.0.0.1" | "[::1]"
-    ) {
+    if !matches!(parsed.host.as_str(), "localhost" | "127.0.0.1" | "[::1]") {
         return None;
     }
 
@@ -421,7 +420,10 @@ pub fn server_name(conn: Option<&ServerConnection>, ignore_display_name: bool) -
         }
     }
 
-    let url = conn.http().map(|http| http.url.as_str()).unwrap_or_default();
+    let url = conn
+        .http()
+        .map(|http| http.url.as_str())
+        .unwrap_or_default();
     let without_scheme = url
         .strip_prefix("http://")
         .or_else(|| url.strip_prefix("https://"))
@@ -472,7 +474,9 @@ pub enum ServerHealth {
     },
     Unauthorized,
     Unreachable,
-    Checking { managed: bool },
+    Checking {
+        managed: bool,
+    },
     Incompatible,
     Starting,
     Auth,
@@ -482,11 +486,7 @@ pub enum ServerHealth {
 pub fn is_server_failed(health: Option<&ServerHealth>) -> bool {
     matches!(
         health,
-        Some(
-            ServerHealth::Unreachable
-                | ServerHealth::Unauthorized
-                | ServerHealth::Incompatible
-        )
+        Some(ServerHealth::Unreachable | ServerHealth::Unauthorized | ServerHealth::Incompatible)
     )
 }
 
@@ -564,7 +564,10 @@ pub fn sort_server_connections(
         .collect::<Vec<_>>();
 
     indexed.sort_by(|left, right| left.1.cmp(&right.1).then(left.0.cmp(&right.0)));
-    indexed.into_iter().map(|(_, _, server)| server.clone()).collect()
+    indexed
+        .into_iter()
+        .map(|(_, _, server)| server.clone())
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -683,11 +686,7 @@ impl ServerRegistry {
         }
     }
 
-    pub fn replace(
-        &mut self,
-        original_key: &str,
-        next: ServerHttp,
-    ) -> Option<ServerConnection> {
+    pub fn replace(&mut self, original_key: &str, next: ServerHttp) -> Option<ServerConnection> {
         let original_key = original_key.to_string();
         let added = self.add(next)?;
 
@@ -696,11 +695,7 @@ impl ServerRegistry {
     }
 
     pub fn can_remove(&self, key: &str) -> bool {
-        if self
-            .provided
-            .iter()
-            .any(|server| server.key() == key)
-        {
+        if self.provided.iter().any(|server| server.key() == key) {
             return false;
         }
 
@@ -708,17 +703,11 @@ impl ServerRegistry {
     }
 
     pub fn is_hidden(&self, key: &str) -> bool {
-        self.hidden.contains(key)
-            && !self.visible().iter().any(|conn| conn.key() == key)
+        self.hidden.contains(key) && !self.visible().iter().any(|conn| conn.key() == key)
     }
 
     pub fn set_hidden(&mut self, key: &str, hidden: bool) {
-        if hidden
-            && self
-                .visible()
-                .iter()
-                .all(|conn| conn.key() == key)
-        {
+        if hidden && self.visible().iter().all(|conn| conn.key() == key) {
             return;
         }
 
@@ -742,8 +731,8 @@ impl ServerRegistry {
 
     pub fn label(&self, conn: &ServerConnection, current_fallback: &str) -> String {
         let key = conn.key();
-        let current = conn.builtin()
-            || self.canonical_local_server.as_deref() == Some(key.as_str());
+        let current =
+            conn.builtin() || self.canonical_local_server.as_deref() == Some(key.as_str());
 
         let info = current.then(|| CurrentServerInfo {
             hostname: self.hostnames.get(&key).map(String::as_str),
@@ -758,7 +747,9 @@ impl ServerRegistry {
             Sidecar::base(ServerHttpBase::new("http://127.0.0.1:4096")),
         )]);
 
-        registry.add(ServerHttp::new(ServerHttpBase::new("http://192.168.1.2:4096")));
+        registry.add(ServerHttp::new(ServerHttpBase::new(
+            "http://192.168.1.2:4096",
+        )));
         registry.add(ServerHttp::new(ServerHttpBase::new(
             "https://remote.example.com",
         )));
@@ -856,10 +847,6 @@ pub fn add_server_menu_view(theme: &Theme, extra_items: &[String], compact: bool
 }
 
 /// 插件贡献的服务器行内容（无插件时为普通行）。
-pub fn plugin_server_row_view(
-    theme: &Theme,
-    name: &str,
-    health: Option<&ServerHealth>,
-) -> Div {
+pub fn plugin_server_row_view(theme: &Theme, name: &str, health: Option<&ServerHealth>) -> Div {
     ui::servers::registry::plugin_server_row(theme, name, select_server_indicator(health).view())
 }

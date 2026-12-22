@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use super::http;
-use super::overlays::{merge_json, DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_HEADER_TIMEOUT_MS};
+use super::overlays::{DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_HEADER_TIMEOUT_MS, merge_json};
 use super::sse::SseDecoder;
 use super::{ModelProvider, ProviderStream};
 use crate::error::{KernelError, ProviderFailure};
@@ -53,19 +53,17 @@ async fn pump(
         super::overlays::duration_ms(&request.settings, "chunkTimeout")
             .unwrap_or(DEFAULT_CHUNK_TIMEOUT_MS),
     );
-    let total_timeout = super::overlays::duration_ms(&request.settings, "timeout")
-        .map(Duration::from_millis);
+    let total_timeout =
+        super::overlays::duration_ms(&request.settings, "timeout").map(Duration::from_millis);
 
-    let client = reqwest::Client::builder()
-        .build()
-        .map_err(|error| {
-            KernelError::Provider(ProviderFailure::transport(
-                false,
-                true,
-                None,
-                error.to_string(),
-            ))
-        })?;
+    let client = reqwest::Client::builder().build().map_err(|error| {
+        KernelError::Provider(ProviderFailure::transport(
+            false,
+            true,
+            None,
+            error.to_string(),
+        ))
+    })?;
     let mut builder = client
         .post(&url)
         .header("anthropic-version", ANTHROPIC_VERSION)
@@ -87,7 +85,11 @@ async fn pump(
         }
     }
     if !has_authorization {
-        if let Some(token) = request.auth_token.as_deref().filter(|token| !token.is_empty()) {
+        if let Some(token) = request
+            .auth_token
+            .as_deref()
+            .filter(|token| !token.is_empty())
+        {
             builder = builder.bearer_auth(token);
         }
     }
@@ -341,8 +343,7 @@ async fn send_tool_call(
     let arguments = if call.arguments.trim().is_empty() {
         json!({})
     } else {
-        serde_json::from_str(&call.arguments)
-            .unwrap_or(Value::String(call.arguments))
+        serde_json::from_str(&call.arguments).unwrap_or(Value::String(call.arguments))
     };
     send_event(
         sender,

@@ -105,7 +105,10 @@ fn expand_pattern(pattern: &str, workspace: Option<&Path>) -> Vec<PathBuf> {
     }
     let expanded = match pattern.strip_prefix("~/") {
         Some(rest) => match std::env::var_os("HOME") {
-            Some(home) => PathBuf::from(home).join(rest).to_string_lossy().into_owned(),
+            Some(home) => PathBuf::from(home)
+                .join(rest)
+                .to_string_lossy()
+                .into_owned(),
             None => return Vec::new(),
         },
         None => pattern.to_owned(),

@@ -50,8 +50,7 @@ fn strip(text: &str) -> String {
             b'/' if bytes.get(index + 1) == Some(&b'*') => {
                 out.push_str(&text[copy_start..index]);
                 index += 2;
-                while index + 1 < bytes.len()
-                    && !(bytes[index] == b'*' && bytes[index + 1] == b'/')
+                while index + 1 < bytes.len() && !(bytes[index] == b'*' && bytes[index + 1] == b'/')
                 {
                     index += 1;
                 }
@@ -187,8 +186,8 @@ impl Document {
             return Ok(());
         };
         self.set_member(prefix, last, &Value::Object(Map::new()))?;
-        let exists = node_at(&self.root, path)
-            .is_some_and(|node| matches!(node.kind, NodeKind::Object(_)));
+        let exists =
+            node_at(&self.root, path).is_some_and(|node| matches!(node.kind, NodeKind::Object(_)));
         if exists {
             Ok(())
         } else {
@@ -275,21 +274,15 @@ impl Document {
         };
         let member = &members[index];
         let range = if members.len() == 1 {
-            let end = member
-                .comma
-                .map_or(member.value.end, |comma| comma + 1);
+            let end = member.comma.map_or(member.value.end, |comma| comma + 1);
             (member.key_start, end)
         } else if index + 1 < members.len() {
-            let end = member
-                .comma
-                .map_or(member.value.end, |comma| comma + 1);
+            let end = member.comma.map_or(member.value.end, |comma| comma + 1);
             (member.key_start, end)
         } else {
             let previous = &members[index - 1];
             let start = previous.comma.unwrap_or(previous.value.end);
-            let end = member
-                .comma
-                .map_or(member.value.end, |comma| comma + 1);
+            let end = member.comma.map_or(member.value.end, |comma| comma + 1);
             (start, end)
         };
         Ok(Some(Edit {
@@ -307,8 +300,9 @@ struct Edit {
 }
 
 fn node_at<'a>(node: &'a Node, path: &[&str]) -> Option<&'a Node> {
-    path.iter()
-        .try_fold(node, |current, key| object_member(current, key).map(|member| &member.value))
+    path.iter().try_fold(node, |current, key| {
+        object_member(current, key).map(|member| &member.value)
+    })
 }
 
 fn object_member<'a>(node: &'a Node, key: &str) -> Option<&'a Member> {

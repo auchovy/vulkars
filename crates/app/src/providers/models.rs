@@ -74,7 +74,10 @@ pub fn parse_release_date_ms(value: &str) -> Option<i64> {
             .parse::<f64>()
             .ok()?;
 
-        if !(0..=23).contains(&hour) || !(0..=59).contains(&minute) || !(0.0..=60.0).contains(&second) {
+        if !(0..=23).contains(&hour)
+            || !(0..=59).contains(&minute)
+            || !(0.0..=60.0).contains(&second)
+        {
             return None;
         }
 
@@ -138,18 +141,22 @@ impl ModelsState {
         self.user
             .iter()
             .rev()
-            .find(|entry| entry.provider_id == model.provider_id && entry.model_id == model.model_id)
+            .find(|entry| {
+                entry.provider_id == model.provider_id && entry.model_id == model.model_id
+            })
             .map(|entry| entry.visibility)
     }
 
     pub fn set_visibility(&mut self, model: &ModelKey, visible: bool) {
-        let state = if visible { Visibility::Show } else { Visibility::Hide };
+        let state = if visible {
+            Visibility::Show
+        } else {
+            Visibility::Hide
+        };
 
-        if let Some(entry) = self
-            .user
-            .iter_mut()
-            .find(|entry| entry.provider_id == model.provider_id && entry.model_id == model.model_id)
-        {
+        if let Some(entry) = self.user.iter_mut().find(|entry| {
+            entry.provider_id == model.provider_id && entry.model_id == model.model_id
+        }) {
             entry.visibility = state;
             return;
         }
@@ -163,7 +170,12 @@ impl ModelsState {
 
     /// 将模型放入最近列表顶部，去重并截断到 `RECENT_LIMIT`。
     pub fn push_recent(&mut self, model: ModelKey) {
-        let mut next = unique_models(&[model].into_iter().chain(self.recent.iter().cloned()).collect::<Vec<_>>());
+        let mut next = unique_models(
+            &[model]
+                .into_iter()
+                .chain(self.recent.iter().cloned())
+                .collect::<Vec<_>>(),
+        );
         next.truncate(RECENT_LIMIT);
         self.recent = next;
     }
@@ -171,8 +183,9 @@ impl ModelsState {
     /// 最新收藏排在最前；已在收藏中则移除。
     pub fn toggle_favorite(&mut self, model: &ModelKey) {
         let before = self.favorite.len();
-        self.favorite
-            .retain(|item| item.provider_id != model.provider_id || item.model_id != model.model_id);
+        self.favorite.retain(|item| {
+            item.provider_id != model.provider_id || item.model_id != model.model_id
+        });
 
         if self.favorite.len() == before {
             self.favorite.insert(0, model.clone());
@@ -230,7 +243,7 @@ impl ModelList {
             query: String::new(),
             selected: None,
             search_focus: cx.focus_handle(),
-            now_ms: 0,
+            now_ms: now_millis(),
         }
     }
 
@@ -365,15 +378,19 @@ impl Render for ModelList {
             .iter()
             .map(|model| {
                 let key = ModelKey::new(model.provider_id.clone(), model.id.clone());
-                let variant = self.state.get_variant(&key).map(str::to_string).or_else(|| {
-                    let input = VariantInput {
-                        variants: model.variants.clone(),
-                        selected: None,
-                        configured: None,
-                        preferred: None,
-                    };
-                    resolve_model_variant(&input)
-                });
+                let variant = self
+                    .state
+                    .get_variant(&key)
+                    .map(str::to_string)
+                    .or_else(|| {
+                        let input = VariantInput {
+                            variants: model.variants.clone(),
+                            selected: None,
+                            configured: None,
+                            preferred: None,
+                        };
+                        resolve_model_variant(&input)
+                    });
                 ModelRowProjection {
                     key: key.key(),
                     display_name: display_model_name(&model.name),
@@ -414,6 +431,14 @@ impl Render for ModelList {
 
         ui::providers::models::render(&theme, &view, on_action, on_search_key)
     }
+}
+
+fn now_millis() -> i64 {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 pub fn display_model_name(name: &str) -> String {
@@ -492,10 +517,7 @@ pub fn resolve_model_variant(input: &VariantInput) -> Option<String> {
     let value = match &input.selected {
         Some(SelectedVariant::Value(value)) => Some(value.as_str()),
         Some(SelectedVariant::Default) => unreachable!(),
-        None => input
-            .preferred
-            .as_deref()
-            .or(input.configured.as_deref()),
+        None => input.preferred.as_deref().or(input.configured.as_deref()),
     }?;
 
     if value.is_empty() || value == "default" {

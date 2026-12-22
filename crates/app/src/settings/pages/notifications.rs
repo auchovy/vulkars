@@ -9,9 +9,7 @@ use ui::theme::Theme;
 
 use crate::settings::Screen;
 
-use super::{
-    action_button, controls_row, cycle_button, note, page_body, page_header, row, section, toggle,
-};
+use super::{controls_row, cycle_button, note, page_body, page_header, row, section, toggle};
 
 pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -> AnyElement {
     let notifications = screen.settings().notifications.clone();
@@ -108,23 +106,17 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
         .into_any_element(),
     ];
 
-    let mut children = vec![
-        page_header(
-            theme,
-            "通知",
-            "选择接收通知和播放声音的时机",
-        )
-        .into_any_element(),
+    page_body(vec![
+        page_header(theme, "通知", "选择接收通知和播放声音的时机").into_any_element(),
         section(theme, Some("系统通知"), notification_rows).into_any_element(),
         section(theme, Some("音效"), sound_rows).into_any_element(),
-        note(theme, "即使关闭系统通知，音效仍会播放。").into_any_element(),
-    ];
-
-    if let Some(preview) = screen.sound_preview.clone() {
-        children.push(note(theme, format!("正在试听「{preview}」音效")).into_any_element());
-    }
-
-    page_body(children).into_any_element()
+        note(
+            theme,
+            "通知与音效偏好会保存到本机设置；系统通知与声音播放由主程序接入桌面通知后生效。",
+        )
+        .into_any_element(),
+    ])
+    .into_any_element()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -140,7 +132,6 @@ fn sound_row(
     cx: &mut Context<Screen>,
 ) -> Div {
     let id_for_cycle = sound_id;
-    let preview_label = label.clone();
     let controls = controls_row()
         .child(toggle(
             theme,
@@ -161,15 +152,6 @@ fn sound_row(
                     2 => s.sounds.questions = next,
                     _ => s.sounds.errors = next,
                 });
-            },
-            cx,
-        ))
-        .child(action_button(
-            theme,
-            ("settings-sounds-preview", index),
-            "试听",
-            move |screen| {
-                screen.sound_preview = Some(preview_label.clone());
             },
             cx,
         ));

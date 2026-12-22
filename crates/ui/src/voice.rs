@@ -22,6 +22,10 @@ pub struct CallView<'a> {
     pub can_start: bool,
     pub can_rejoin: bool,
     pub can_mute: bool,
+    /// 挂断按钮是否可操作；没有绑定回调时为 false。
+    pub can_end: bool,
+    /// 字幕开关是否可操作；没有绑定回调时为 false。
+    pub can_toggle_captions: bool,
     pub muted: bool,
     pub connecting: bool,
     pub failure: Option<&'a str>,
@@ -108,7 +112,7 @@ where
                     theme,
                     "voice-end",
                     "挂断",
-                    false,
+                    !view.can_end,
                     false,
                     OverlayAction::End,
                     &on_action,
@@ -116,8 +120,12 @@ where
                 .child(small_button(
                     theme,
                     "voice-captions",
-                    if view.expanded { "隐藏字幕" } else { "显示字幕" },
-                    false,
+                    if view.expanded {
+                        "隐藏字幕"
+                    } else {
+                        "显示字幕"
+                    },
+                    !view.can_toggle_captions,
                     false,
                     OverlayAction::ToggleCaptions,
                     &on_action,
@@ -206,12 +214,7 @@ fn render_level(theme: &Theme, level: f64) -> Div {
         .overflow_hidden()
         .rounded(px(4.))
         .bg(theme.colors.active_bg)
-        .child(
-            div()
-                .h(px(4.))
-                .w(px(filled))
-                .bg(theme.colors.accent),
-        )
+        .child(div().h(px(4.)).w(px(filled)).bg(theme.colors.accent))
 }
 
 fn caption_row(theme: &Theme, caption: &CaptionView<'_>) -> Div {

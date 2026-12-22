@@ -137,9 +137,7 @@ impl PickerPolicy {
                 }
                 selected_tree_path(root, path, PickerMode::File, self.base.as_deref())
             }
-            PickerMode::Directory => {
-                selected_tree_path(root, path, PickerMode::Directory, None)
-            }
+            PickerMode::Directory => selected_tree_path(root, path, PickerMode::Directory, None),
         }
     }
 }
@@ -537,11 +535,7 @@ pub fn shorten_picker_recent_path(path: &str, home: &str) -> String {
         if parts.len() <= 3 {
             return display;
         }
-        return format!(
-            "{}\\…\\{}",
-            parts[0],
-            parts[parts.len() - 2..].join("\\")
-        );
+        return format!("{}\\…\\{}", parts[0], parts[parts.len() - 2..].join("\\"));
     }
     display
 }

@@ -140,8 +140,8 @@ fn write_json(path: &Path, value: &Value) -> Result<(), String> {
         std::fs::create_dir_all(parent)
             .map_err(|error| format!("创建配置目录 {} 失败：{error}", parent.display()))?;
     }
-    let text = serde_json::to_string_pretty(value)
-        .map_err(|error| format!("序列化设置失败：{error}"))?;
+    let text =
+        serde_json::to_string_pretty(value).map_err(|error| format!("序列化设置失败：{error}"))?;
     let temp = path.with_extension("tmp");
     std::fs::write(&temp, text)
         .map_err(|error| format!("写入 {} 失败：{error}", temp.display()))?;

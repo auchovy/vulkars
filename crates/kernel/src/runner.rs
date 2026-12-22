@@ -62,12 +62,7 @@ pub(crate) struct FileChange {
 }
 
 impl Run {
-    fn record_change(
-        &mut self,
-        file: String,
-        before: Option<Vec<u8>>,
-        after: Option<Vec<u8>>,
-    ) {
+    fn record_change(&mut self, file: String, before: Option<Vec<u8>>, after: Option<Vec<u8>>) {
         match self.changes.iter_mut().find(|change| change.file == file) {
             Some(change) => change.after = after,
             None => self.changes.push(FileChange {
@@ -523,8 +518,7 @@ impl StreamState<'_> {
     fn push_delta(&mut self, text: bool, delta: String) -> Result<(), KernelError> {
         let matching = matches!(
             (&self.fragment, text),
-            (Some(Fragment::Text { .. }), true)
-                | (Some(Fragment::Reasoning { .. }), false)
+            (Some(Fragment::Text { .. }), true) | (Some(Fragment::Reasoning { .. }), false)
         );
         if !matching {
             self.close_fragment()?;
@@ -884,8 +878,7 @@ async fn execute_tool(
                 let message = decision
                     .message
                     .unwrap_or_else(|| "permission rejected".to_owned());
-                let error =
-                    tool_error("permission.rejected", message.clone());
+                let error = tool_error("permission.rejected", message.clone());
                 return finish_tool(
                     run,
                     assistant_message_id,
@@ -921,15 +914,7 @@ async fn execute_tool(
         run.record_change(capture.file, capture.before, after);
     }
     match execution {
-        Ok(output) => finish_tool(
-            run,
-            assistant_message_id,
-            &call,
-            output,
-            false,
-            None,
-            true,
-        ),
+        Ok(output) => finish_tool(run, assistant_message_id, &call, output, false, None, true),
         Err(error) => {
             let failure = session_error(&error);
             finish_tool(

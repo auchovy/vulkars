@@ -6,9 +6,7 @@
 
 use super::cron::local_time_zone;
 use super::describe::{ScheduleOutcome, ScheduleStatus, ScheduleWhen, task_name};
-use super::recurrence::{
-    FrequencyKind, Recurrence, default_recurrence, is_valid_cron,
-};
+use super::recurrence::{FrequencyKind, Recurrence, default_recurrence, is_valid_cron};
 
 /// 一条定时任务（对应 `ScheduleInfo`）。
 #[derive(Clone, Debug, PartialEq)]

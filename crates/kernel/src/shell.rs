@@ -19,14 +19,20 @@ const CANDIDATES: [&str; 6] = [
 /// 列出当前环境可用的 shell；`$SHELL` 排在首位，重复路径去掉。
 pub(crate) fn list() -> Vec<ShellOption> {
     let mut paths: Vec<String> = Vec::new();
-    if let Some(shell) = std::env::var("SHELL").ok().filter(|value| !value.trim().is_empty()) {
+    if let Some(shell) = std::env::var("SHELL")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+    {
         paths.push(shell);
     }
     paths.extend(CANDIDATES.iter().map(|path| (*path).to_owned()));
 
     let mut options = Vec::new();
     for path in paths {
-        if options.iter().any(|option: &ShellOption| option.path == path) {
+        if options
+            .iter()
+            .any(|option: &ShellOption| option.path == path)
+        {
             continue;
         }
         let file = Path::new(&path);

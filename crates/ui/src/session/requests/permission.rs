@@ -7,8 +7,8 @@ use gpui::{AnyElement, App, Div, Stateful, Window, div, prelude::*, px, relative
 
 use crate::theme::Theme;
 
-use super::dock::{PermissionReplyView, action_button, dock_frame, dock_header};
 use super::DockAction;
+use super::dock::{PermissionReplyView, action_button, dock_frame, dock_header};
 
 pub struct PermissionDockView<'a> {
     pub request_id: &'a str,
@@ -69,7 +69,11 @@ where
             .child(decision_button(
                 theme,
                 "permission-once",
-                if view.responding { "提交中…" } else { "仅此一次" },
+                if view.responding {
+                    "提交中…"
+                } else {
+                    "仅此一次"
+                },
                 true,
                 !view.responding,
                 view.request_id,

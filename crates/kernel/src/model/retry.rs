@@ -130,9 +130,7 @@ fn not_run(failure: &ProviderFailure) -> bool {
             Some(false) => false,
             None => *status == 429 || *status == 503 || *status == 529,
         },
-        ProviderFailureKind::Transport {
-            not_sent, code, ..
-        } => {
+        ProviderFailureKind::Transport { not_sent, code, .. } => {
             *not_sent
                 || code
                     .as_deref()
@@ -149,8 +147,9 @@ fn retry_after_ms(failure: &ProviderFailure) -> Option<u64> {
             status,
             retry_after_ms,
             ..
-        } if *status == 429 || (500..=599).contains(status) => retry_after_ms
-            .map(|millis| millis.min(RETRY_AFTER_MAX_MS)),
+        } if *status == 429 || (500..=599).contains(status) => {
+            retry_after_ms.map(|millis| millis.min(RETRY_AFTER_MAX_MS))
+        }
         _ => None,
     }
 }

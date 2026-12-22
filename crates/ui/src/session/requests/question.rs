@@ -7,8 +7,8 @@ use gpui::{AnyElement, App, FontWeight, Window, div, prelude::*, px};
 
 use crate::theme::Theme;
 
-use super::dock::{action_button, dock_frame, dock_header};
 use super::DockAction;
+use super::dock::{action_button, dock_frame, dock_header};
 
 pub struct QuestionDockView<'a> {
     pub form_id: &'a str,
@@ -19,6 +19,8 @@ pub struct QuestionDockView<'a> {
     pub field: Option<QuestionFieldView<'a>>,
     pub custom: Option<&'a str>,
     pub complete: bool,
+    /// 提交通道尚未接入时的只读原因；存在时卡片全部按钮禁用并展示提示。
+    pub unavailable: Option<&'a str>,
 }
 
 pub struct QuestionFieldView<'a> {
@@ -43,6 +45,7 @@ where
 {
     let total = view.total;
     let tab = view.tab;
+    let disabled = view.unavailable.is_some();
     let mut frame = dock_frame(theme);
     let subtitle = if total > 1 {
         format!("第 {} / {total} 题", tab + 1)
@@ -50,6 +53,15 @@ where
         view.session_id.to_owned()
     };
     frame = frame.child(dock_header(theme, view.title, Some(&subtitle)));
+    if let Some(reason) = view.unavailable {
+        frame = frame.child(
+            div()
+                .text_size(px(12.))
+                .line_height(px(18.))
+                .text_color(theme.colors.text_muted)
+                .child(reason.to_owned()),
+        );
+    }
     if let Some(field) = &view.field {
         frame = frame.child(
             div()
@@ -75,7 +87,7 @@ where
                     &id,
                     option.label,
                     option.selected,
-                    true,
+                    !disabled,
                     move |_, window, cx| {
                         on_action(
                             DockAction::QuestionOption {
@@ -115,7 +127,7 @@ where
             &format!("question-prev-{}", view.form_id),
             "上一题",
             false,
-            tab > 0,
+            !disabled && tab > 0,
             move |_, window, cx| prev(DockAction::QuestionTab(-1), window, cx),
         ));
         let next = on_action.clone();
@@ -124,7 +136,7 @@ where
             &format!("question-next-{}", view.form_id),
             "下一题",
             false,
-            tab + 1 < total,
+            !disabled && tab + 1 < total,
             move |_, window, cx| next(DockAction::QuestionTab(1), window, cx),
         ));
     }
@@ -134,7 +146,7 @@ where
         &format!("question-submit-{}", view.form_id),
         "提交回答",
         true,
-        view.complete,
+        !disabled && view.complete,
         move |_, window, cx| submit(DockAction::QuestionSubmit, window, cx),
     ));
     frame.child(buttons).into_any_element()

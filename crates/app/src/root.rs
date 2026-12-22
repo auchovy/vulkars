@@ -3,22 +3,27 @@
 
 //! 应用根视图：三栏壳层 + 会话页 + 输入区，经 `runtime::backend` 连接 `server`。
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, ClipboardItem, Context, Entity, Render, Subscription,
-    TitlebarOptions, Window, WindowBounds, WindowOptions, div, point, prelude::*, px, size,
+    TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowOptions, div, point, prelude::*,
+    px, size,
 };
+use protocol::diff::FileDiffInfo;
 use protocol::event::Event;
-use protocol::id::SessionId;
+use protocol::id::{PermissionId, SessionId};
 use protocol::integration::{
     CommandConnectInput, ExternalConnectInput, KeyConnectInput, OAuthCompleteInput,
     OAuthConnectInput,
 };
+use protocol::message::{ContentPart, Message};
 use protocol::model::ModelRef;
 use protocol::permission::PermissionReply;
-use protocol::session::SessionInfo;
+use protocol::plugin::PluginLocalEntry;
+use protocol::session::{SessionCompactionRequest, SessionInfo, SessionUpdateRequest};
 use tokio::sync::mpsc;
 use ui::shell::resize::{PanelResize, ResizeEdge, ResizeEvent};
 use ui::shell::root::{ShellBanner, ShellView};
@@ -27,7 +32,10 @@ use ui::theme::Theme;
 use crate::composer;
 use crate::editor;
 use crate::explore;
+use crate::home;
 use crate::inbox;
+use crate::inbox::model::{InboxAction, InboxDecision};
+use crate::inbox::screen::InboxEffect;
 use crate::knowledge;
 use crate::navigation::{Navigation, Route};
 use crate::new_session;
@@ -48,7 +56,7 @@ use crate::session::{self, Outgoing};
 use crate::settings::{self, SettingsCommand};
 use crate::shell::layout::{LayoutState, ResizeTarget};
 use crate::shell::menu_bar::MenuBar;
-use crate::shell::side_panel::SidePanel;
+use crate::shell::side_panel::{CheckItem, CheckStatus, ContextSummary, SidePanel, SidePanelModel};
 use crate::shell::{sidebar, titlebar};
 use crate::terminal;
 
@@ -65,6 +73,7 @@ pub struct VulkarsApp {
     side_panel: Entity<SidePanel>,
     session: Entity<session::Screen>,
     composer: Entity<composer::Screen>,
+    home: Entity<home::Screen>,
     new_session: Entity<new_session::Screen>,
     inbox: Entity<inbox::Screen>,
     scheduled: Entity<scheduled::Screen>,
@@ -83,10 +92,18 @@ pub struct VulkarsApp {
     backend: Backend,
     connection: Connection,
     current_session: Option<SessionId>,
+    /// 最近一次 `Sessions` 事件返回的会话索引。
+    sessions: Vec<SessionInfo>,
     pending_prompt: Option<String>,
+    /// 尚未创建会话时用户切换的代理，创建成功后补发 `SwitchAgent`。
+    pending_agent: Option<String>,
     creating: bool,
     /// 最近一次观察到的输入区提交状态，用于识别用户点击中止按钮。
     composer_submission: composer::SubmissionState,
+    /// 当前生效的外观设置，供布局与主题读取。
+    appearance: settings::AppearanceSettings,
+    /// 递增的动作尝试编号，用于 `UpdateSession`/`CompactSession`/`ListInbox`。
+    action_attempt: u32,
     error: Option<String>,
     /// 最近一个非设置路由；设置弹窗关闭后恢复到该页面。
     last_route: Route,
@@ -96,13 +113,16 @@ pub struct VulkarsApp {
 impl VulkarsApp {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let (backend, events) = backend::start(backend::server_url());
-        let theme = Theme::light();
+        let loaded_settings = settings::storage::load_settings();
+        let appearance = loaded_settings.appearance.clone();
         let mut layout = LayoutState::default();
-        // 初始宽度与主题默认布局一致，之后由拖动手柄调整。
-        layout.set_sidebar_width(theme.layout.sidebar_width.as_f32());
-        layout.set_side_panel_width(theme.layout.side_panel_width.as_f32());
         // 对应 Electron 的 appearance.sidebarOpen 默认开；右侧面板默认关闭。
-        layout.set_sidebar_opened(true);
+        layout.set_sidebar_opened(appearance.sidebar_open.unwrap_or(true));
+        if let Some(width) = appearance.sidebar_width {
+            if width.is_finite() && width > 0. {
+                layout.set_sidebar_width(width as f32);
+            }
+        }
         let sidebar_width = px(layout.sidebar.width);
         let side_panel_width = px(layout.side_panel_width);
         let navigation = cx.new(|_| Navigation::new());
@@ -114,6 +134,11 @@ impl VulkarsApp {
         let composer = cx.new(|cx| composer::Screen::new(cx, composer_navigation));
         let settings_navigation = navigation.clone();
         let settings = cx.new(|cx| settings::Screen::new(cx, settings_navigation));
+        settings.update(cx, |screen, cx| {
+            screen.set_settings(loaded_settings, cx);
+        });
+        let home_navigation = navigation.clone();
+        let home = cx.new(|cx| home::Screen::new(cx, home_navigation));
         let new_session_navigation = navigation.clone();
         let new_session_composer = composer.clone();
         let new_session = cx.new(move |cx| {
@@ -142,6 +167,7 @@ impl VulkarsApp {
             side_panel,
             session,
             composer,
+            home,
             new_session,
             inbox,
             scheduled,
@@ -159,9 +185,13 @@ impl VulkarsApp {
             backend,
             connection: Connection::Connecting,
             current_session: None,
+            sessions: Vec::new(),
             pending_prompt: None,
+            pending_agent: None,
             creating: false,
             composer_submission: composer::SubmissionState::Idle,
+            appearance,
+            action_attempt: 0,
             error: None,
             last_route: Route::Home,
             _subscriptions: Vec::new(),
@@ -174,10 +204,11 @@ impl VulkarsApp {
 
     fn subscribe(&mut self, cx: &mut Context<Self>) {
         let composer = cx.observe(&self.composer, |this, composer, cx| {
-            let (submitted, model, submission) = composer.update(cx, |composer, _| {
+            let (submitted, model, agent, submission) = composer.update(cx, |composer, _| {
                 (
                     composer.take_submitted(),
                     composer.take_model_request(),
+                    composer.take_agent_request(),
                     composer.submission,
                 )
             });
@@ -188,6 +219,9 @@ impl VulkarsApp {
             }
             if let Some(model) = model {
                 this.select_model(model, cx);
+            }
+            if let Some(agent) = agent {
+                this.select_agent(agent, cx);
             }
             // 用户点击停止时输入区从流式/排队回到空闲；服务端仍在跑这一轮，
             // 发出取消请求。所有程序性结束流与路由重置都会先同步 composer_submission，
@@ -209,8 +243,52 @@ impl VulkarsApp {
             this.dispatch_outgoing(outgoing, cx);
         });
         let side_panel = cx.observe(&self.side_panel, |this, side_panel, cx| {
-            if side_panel.update(cx, |panel, _| panel.take_toggle_requested()) {
+            let (toggle, refresh) = side_panel.update(cx, |panel, _| {
+                (
+                    panel.take_toggle_requested(),
+                    panel.take_refresh_requested(),
+                )
+            });
+            if toggle {
                 this.toggle_side_panel(cx);
+            }
+            if refresh {
+                this.refresh_side_panel(cx);
+            }
+        });
+        let home = cx.observe(&self.home, |this, home, cx| {
+            let (effects, refresh, rename, delete, add_project) = home.update(cx, |screen, _| {
+                (
+                    screen.take_effects(),
+                    screen.take_refresh_requested(),
+                    screen.take_project_rename_request(),
+                    screen.take_delete_confirm(),
+                    screen.take_add_project_request(),
+                )
+            });
+            if refresh {
+                this.backend.send(BackendCommand::ListSessions);
+            }
+            if rename.is_some() {
+                this.error = Some("项目重命名尚未接入后端协议".to_owned());
+                cx.notify();
+            }
+            if delete.is_some() {
+                this.error = Some("删除项目尚未接入后端协议".to_owned());
+                cx.notify();
+            }
+            if add_project {
+                this.error = Some("添加项目尚未接入后端协议".to_owned());
+                cx.notify();
+            }
+            for effect in effects {
+                this.handle_home_effect(effect, cx);
+            }
+        });
+        let inbox = cx.observe(&self.inbox, |this, inbox, cx| {
+            let effects = inbox.update(cx, |screen, _| screen.take_effects());
+            if !effects.is_empty() {
+                this.handle_inbox_effects(effects, cx);
             }
         });
         let connect = cx.observe(&self.connect, |this, connect, cx| {
@@ -237,7 +315,8 @@ impl VulkarsApp {
             let route = navigation.read(cx).route().clone();
             if !matches!(route, Route::Settings { .. }) {
                 let previous = std::mem::replace(&mut this.last_route, route.clone());
-                this.sync_route(previous, route, cx);
+                this.sync_route(previous, route.clone(), cx);
+                this.after_route_change(&route, cx);
             }
             cx.notify();
         });
@@ -272,6 +351,11 @@ impl VulkarsApp {
                     }
                 }
             }
+            let appearance = settings.read(cx).settings().appearance.clone();
+            if appearance != this.appearance {
+                this.appearance = appearance;
+                this.apply_appearance(cx);
+            }
         });
         let editor = cx.observe(&self.editor, |_, editor, cx| {
             if editor.update(cx, |screen, _| screen.take_close_requested()) {
@@ -280,7 +364,8 @@ impl VulkarsApp {
             cx.notify();
         });
         self._subscriptions = vec![
-            composer, session, side_panel, connect, scheduled, navigation, settings, editor,
+            composer, session, side_panel, home, inbox, connect, scheduled, navigation, settings,
+            editor,
         ];
     }
 
@@ -294,6 +379,55 @@ impl VulkarsApp {
         });
         self.knowledge
             .update(cx, |screen, cx| screen.set_libraries(Vec::new(), cx));
+        self.explore.update(cx, |screen, cx| {
+            screen.set_installed_plugins(Vec::new(), cx);
+            screen.set_installed_skills(Vec::new(), cx);
+            screen.set_catalog_plugins(Vec::new(), cx);
+            screen.set_catalog_skills(Vec::new(), cx);
+        });
+        let (name, directory) = working_project();
+        let server = backend::server_url();
+        let server_name = server
+            .trim_start_matches("http://")
+            .trim_start_matches("https://")
+            .trim_end_matches('/')
+            .to_owned();
+        self.home.update(cx, |screen, cx| {
+            screen.selection = home::HomeProjectSelection {
+                server: Some(server.clone()),
+                directory: Some(directory.clone()),
+            };
+            screen.set_servers(
+                vec![home::ProjectServer {
+                    key: server.clone(),
+                    name: server_name,
+                    sign_in_required: false,
+                    connecting: false,
+                    failed: false,
+                }],
+                cx,
+            );
+            screen.set_projects(
+                vec![home::LocalProject {
+                    id: None,
+                    name: Some(name),
+                    worktree: directory,
+                    sandboxes: Vec::new(),
+                    time_active: None,
+                    server_key: server,
+                    unread: false,
+                    is_global: false,
+                }],
+                cx,
+            );
+            screen.set_drafts(Vec::new(), cx);
+            screen.set_pinned(Vec::new(), cx);
+            screen.set_known_sessions(Vec::new(), cx);
+            screen.reset_fetched_sessions(Vec::new(), cx);
+        });
+        self.side_panel.update(cx, |panel, cx| {
+            panel.set_model(SidePanelModel::default(), cx)
+        });
     }
 
     fn set_new_session_projects(&mut self, cx: &mut Context<Self>) {
@@ -333,12 +467,14 @@ impl VulkarsApp {
                 self.backend.send(BackendCommand::LoadConfig);
                 self.backend.send(BackendCommand::ListProviders);
                 self.backend.send(BackendCommand::ListCredentials);
+                self.backend.send(BackendCommand::ListCommands);
+                self.backend.send(BackendCommand::ListAgents);
+                self.request_plugins();
                 if let Some(current) = &self.current_session {
                     // 重连后重新同步当前会话，补齐断线期间遗漏的事件。
-                    self.backend.send(BackendCommand::LoadSession {
-                        session_id: current.clone(),
-                    });
+                    self.load_session(current.clone());
                 }
+                self.request_inbox(cx);
                 cx.notify();
             }
             BackendEvent::Disconnected { error } => {
@@ -346,7 +482,9 @@ impl VulkarsApp {
                 cx.notify();
             }
             BackendEvent::Sessions { sessions } => {
-                self.set_sidebar_sessions(sessions, cx);
+                self.sessions = sessions.clone();
+                self.set_sidebar_sessions(sessions.clone(), cx);
+                self.update_home_sessions(sessions, cx);
             }
             BackendEvent::Models { models, default } => {
                 self.settings.update(cx, |screen, cx| {
@@ -358,6 +496,12 @@ impl VulkarsApp {
             }
             BackendEvent::SessionCreated { session } => {
                 self.creating = false;
+                if let Some(agent) = self.pending_agent.take() {
+                    self.backend.send(BackendCommand::SwitchAgent {
+                        session_id: session.id.clone(),
+                        agent,
+                    });
+                }
                 self.open_session(session.id, cx);
                 self.backend.send(BackendCommand::ListSessions);
             }
@@ -502,6 +646,11 @@ impl VulkarsApp {
                     self.creating = false;
                     self.pending_prompt = None;
                 }
+                if self.home.read(cx).loading {
+                    let failure = message.clone();
+                    self.home
+                        .update(cx, |screen, cx| screen.sessions_failed(failure, cx));
+                }
                 self.error = Some(message);
                 // 提交失败时把输入区从“提交中”恢复，避免一直卡住；先同步观察值，
                 // 防止程序性恢复被输入区观察器误判为用户点击停止。
@@ -511,6 +660,136 @@ impl VulkarsApp {
                 }
                 cx.notify();
             }
+            BackendEvent::SessionUpdated { session_id, .. } => {
+                if self.current_session.as_ref() == Some(&session_id) {
+                    cx.notify();
+                }
+                self.backend.send(BackendCommand::ListSessions);
+            }
+            BackendEvent::AgentSwitched { session_id, .. } => {
+                if self.current_session.as_ref() == Some(&session_id) {
+                    cx.notify();
+                }
+            }
+            BackendEvent::ActionFailed { error, .. } => {
+                self.error = Some(error);
+                cx.notify();
+            }
+            BackendEvent::SessionCompacted {
+                attempt,
+                session_id,
+                inbox,
+            } => {
+                let _ = (attempt, inbox);
+                self.error = None;
+                if self.current_session.as_ref() == Some(&session_id) {
+                    self.load_session(session_id);
+                }
+                self.backend.send(BackendCommand::ListSessions);
+                cx.notify();
+            }
+            BackendEvent::InboxListed {
+                attempt,
+                session_id,
+                items,
+            } => {
+                let _ = (attempt, session_id);
+                // `protocol::InboxInfo` 是会话待投递输入队列，与收件箱待办模型语义不同，
+                // 无法直接映射；这里只结束加载态，避免收件箱永远停在加载中。
+                let empty = items.is_empty();
+                self.inbox.update(cx, |screen, cx| {
+                    if empty {
+                        screen.set_items(Vec::new(), cx);
+                    }
+                    screen.set_loading(false, cx);
+                });
+                cx.notify();
+            }
+            BackendEvent::InboxUpdated {
+                attempt,
+                session_id,
+                message_id,
+            }
+            | BackendEvent::InboxCancelled {
+                attempt,
+                session_id,
+                message_id,
+            } => {
+                let _ = (attempt, session_id, message_id);
+                self.inbox
+                    .update(cx, |screen, cx| screen.set_loading(false, cx));
+            }
+            BackendEvent::Commands { commands } => {
+                let commands = commands
+                    .into_iter()
+                    .filter(|command| !command.name.trim().is_empty())
+                    .map(|command| {
+                        composer::Suggestion::command(
+                            &format!("/{}", command.name),
+                            command.description.as_deref().unwrap_or_default(),
+                        )
+                    })
+                    .collect();
+                self.composer
+                    .update(cx, |composer, cx| composer.set_commands(commands, cx));
+            }
+            BackendEvent::Agents { agents } => {
+                self.composer
+                    .update(cx, |composer, cx| composer.set_agents(agents, cx));
+            }
+            BackendEvent::Shells { .. } => {}
+            BackendEvent::SessionContextLoaded {
+                session_id,
+                messages,
+            } => {
+                if self.current_session.as_ref() == Some(&session_id) {
+                    self.apply_session_context(&messages, cx);
+                }
+            }
+            BackendEvent::SessionDiffLoaded { session_id, diffs } => {
+                if self.current_session.as_ref() == Some(&session_id) {
+                    self.apply_session_diffs(&diffs, cx);
+                }
+            }
+            BackendEvent::SessionMessagesLoaded {
+                session_id,
+                response,
+            } => {
+                if self.current_session.as_ref() == Some(&session_id) {
+                    self.apply_session_context(&response.data, cx);
+                }
+            }
+            BackendEvent::Plugins { plugins, .. } => {
+                self.explore.update(cx, |screen, cx| {
+                    screen.set_installed_plugins(plugins, cx);
+                });
+            }
+            BackendEvent::LocalPlugins { plugins, .. }
+            | BackendEvent::CatalogPlugins { plugins, .. } => {
+                let catalog: Vec<explore::catalog::CatalogPlugin> =
+                    plugins.into_iter().map(catalog_plugin_from_entry).collect();
+                self.explore.update(cx, |screen, cx| {
+                    screen.set_catalog_plugins(catalog, cx);
+                });
+            }
+            BackendEvent::PluginsChecked { plugins, .. } => {
+                self.explore.update(cx, |screen, cx| {
+                    screen.set_installed_plugins(plugins, cx);
+                });
+            }
+            BackendEvent::PluginInstalled { .. }
+            | BackendEvent::PluginUninstalled { .. }
+            | BackendEvent::PluginReloaded { .. }
+            | BackendEvent::PluginRuntimeRetried { .. }
+            | BackendEvent::PluginsUpdated { .. } => {
+                self.request_plugins();
+            }
+            BackendEvent::PluginReadme { .. }
+            | BackendEvent::PluginGui { .. }
+            | BackendEvent::PluginInbox { .. }
+            | BackendEvent::PluginInboxPublished { .. }
+            | BackendEvent::PluginInboxMarked { .. }
+            | BackendEvent::PluginInboxDeleted { .. } => {}
         }
     }
 
@@ -555,6 +834,9 @@ impl VulkarsApp {
             return;
         }
         self.creating = true;
+        // 协议 `SessionCreateRequest` 没有项目/目录字段，这里读取选中项目
+        // 只用于确认当前选择，无法随请求发送给后端。
+        let _projects = self.new_session.read(cx).selected_project().cloned();
         let model = self.composer.read(cx).selected_model();
         self.backend
             .send(BackendCommand::CreateSession { title: None, model });
@@ -573,9 +855,302 @@ impl VulkarsApp {
                 cx,
             );
         });
-        self.backend
-            .send(BackendCommand::LoadSession { session_id });
+        self.load_session(session_id);
         cx.notify();
+    }
+
+    fn load_session(&mut self, session_id: SessionId) {
+        self.backend.send(BackendCommand::LoadSession {
+            session_id: session_id.clone(),
+        });
+        self.backend.send(BackendCommand::SessionContext {
+            session_id: session_id.clone(),
+        });
+        self.backend.send(BackendCommand::SessionDiff {
+            session_id,
+            from: None,
+            to: None,
+            context: None,
+        });
+    }
+
+    fn next_attempt(&mut self) -> u32 {
+        self.action_attempt = self.action_attempt.wrapping_add(1);
+        self.action_attempt
+    }
+
+    fn request_plugins(&mut self) {
+        let attempt = self.next_attempt();
+        self.backend.send(BackendCommand::ListPlugins { attempt });
+        self.backend.send(BackendCommand::LocalPlugins { attempt });
+        self.backend
+            .send(BackendCommand::CatalogPlugins { attempt });
+    }
+
+    fn request_inbox(&mut self, cx: &mut Context<Self>) {
+        let session_id = self
+            .current_session
+            .clone()
+            .or_else(|| self.sessions.first().map(|session| session.id.clone()));
+        let Some(session_id) = session_id else {
+            self.inbox
+                .update(cx, |screen, cx| screen.set_loading(false, cx));
+            return;
+        };
+        let attempt = self.next_attempt();
+        self.inbox
+            .update(cx, |screen, cx| screen.set_loading(true, cx));
+        self.backend.send(BackendCommand::ListInbox {
+            session_id,
+            attempt,
+        });
+    }
+
+    fn refresh_side_panel(&mut self, cx: &mut Context<Self>) {
+        let Some(session_id) = self.current_session.clone() else {
+            return;
+        };
+        self.backend.send(BackendCommand::SessionContext {
+            session_id: session_id.clone(),
+        });
+        self.backend.send(BackendCommand::SessionDiff {
+            session_id,
+            from: None,
+            to: None,
+            context: None,
+        });
+        cx.notify();
+    }
+
+    fn apply_appearance(&mut self, cx: &mut Context<Self>) {
+        if let Some(open) = self.appearance.sidebar_open {
+            self.layout.set_sidebar_opened(open);
+        }
+        if let Some(width) = self.appearance.sidebar_width {
+            if width.is_finite() && width > 0. {
+                self.layout.set_sidebar_width(width as f32);
+                self.sync_panel_widths(cx);
+            }
+        }
+        cx.notify();
+    }
+
+    fn theme(&self, appearance: WindowAppearance) -> Theme {
+        let mut theme = Theme::from_appearance(appearance);
+        if let Some(width) = self.appearance.sidebar_width {
+            if width.is_finite() && width > 0. {
+                theme.layout.sidebar_width = px(width as f32);
+            }
+        }
+        theme
+    }
+
+    fn update_home_sessions(&mut self, sessions: Vec<SessionInfo>, cx: &mut Context<Self>) {
+        let (_, directory) = working_project();
+        let count = sessions.len();
+        let rows: Vec<home::HomeSession> = sessions
+            .into_iter()
+            .map(|session| home::HomeSession {
+                id: session.id.as_str().to_owned(),
+                title: session.title,
+                directory: directory.clone(),
+                created: session.created_at,
+                updated: Some(session.updated_at),
+                idle: Some(session.updated_at),
+                ..Default::default()
+            })
+            .collect();
+        self.home.update(cx, |screen, cx| {
+            screen.reset_fetched_sessions(rows.clone(), cx);
+            screen.set_known_sessions(rows, cx);
+            screen.sessions_loaded(count, cx);
+        });
+        let on_inbox = matches!(self.navigation.read(cx).route(), Route::Inbox);
+        if on_inbox {
+            self.request_inbox(cx);
+        }
+    }
+
+    fn handle_home_effect(&mut self, effect: home::HomeSessionEffect, cx: &mut Context<Self>) {
+        match effect {
+            home::HomeSessionEffect::Open {
+                session_id,
+                directory,
+                background,
+            } => {
+                // 前台打开由首页自身导航并触发路由同步；后台打开需要多会话宿主，
+                // 当前壳层只维护单个当前会话，暂不处理。
+                let _ = (session_id, directory, background);
+            }
+            home::HomeSessionEffect::Archive { session_id, .. } => {
+                let attempt = self.next_attempt();
+                self.backend.send(BackendCommand::UpdateSession {
+                    session_id: SessionId::from(session_id),
+                    update: SessionUpdateRequest {
+                        archived: Some(true),
+                        ..Default::default()
+                    },
+                    attempt,
+                });
+            }
+            home::HomeSessionEffect::Unarchive { session_id } => {
+                let attempt = self.next_attempt();
+                self.backend.send(BackendCommand::UpdateSession {
+                    session_id: SessionId::from(session_id),
+                    update: SessionUpdateRequest {
+                        archived: Some(false),
+                        ..Default::default()
+                    },
+                    attempt,
+                });
+            }
+            home::HomeSessionEffect::Rename { session_id, title } => {
+                let attempt = self.next_attempt();
+                self.backend.send(BackendCommand::UpdateSession {
+                    session_id: SessionId::from(session_id),
+                    update: SessionUpdateRequest {
+                        title: Some(title),
+                        ..Default::default()
+                    },
+                    attempt,
+                });
+            }
+            home::HomeSessionEffect::Remove { .. } => {}
+            home::HomeSessionEffect::Delete { .. } => {
+                self.error = Some("删除会话尚未接入后端协议".to_owned());
+                cx.notify();
+            }
+        }
+    }
+
+    fn handle_inbox_effects(&mut self, effects: Vec<InboxEffect>, cx: &mut Context<Self>) {
+        for effect in effects {
+            match effect {
+                InboxEffect::Resolve { item, decision } => match item.action {
+                    InboxAction::Permission {
+                        session_id,
+                        request_id,
+                    } => {
+                        let reply = match decision {
+                            InboxDecision::Once => PermissionReply::Once,
+                            InboxDecision::Always => PermissionReply::Always,
+                            InboxDecision::Reject => PermissionReply::Reject,
+                            InboxDecision::Answered | InboxDecision::Dismissed => continue,
+                        };
+                        self.backend.send(BackendCommand::ResolvePermission {
+                            session_id: SessionId::from(session_id),
+                            request_id: PermissionId::from(request_id),
+                            reply,
+                        });
+                    }
+                    InboxAction::Form { .. } => {
+                        self.error =
+                            Some("表单回复尚未接入后端（缺少 form.reply 命令）".to_owned());
+                        cx.notify();
+                    }
+                    _ => {}
+                },
+                InboxEffect::Delete { item } => {
+                    if let InboxAction::Plugin { inbox_id, .. } = item.action {
+                        let attempt = self.next_attempt();
+                        self.backend.send(BackendCommand::DeletePluginInbox {
+                            id: inbox_id,
+                            attempt,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    fn select_agent(&mut self, agent: String, cx: &mut Context<Self>) {
+        if let Some(session_id) = self.current_session.clone() {
+            self.backend
+                .send(BackendCommand::SwitchAgent { session_id, agent });
+        } else {
+            self.pending_agent = Some(agent);
+            cx.notify();
+        }
+    }
+
+    fn apply_session_context(&mut self, messages: &[Message], cx: &mut Context<Self>) {
+        let mut seen = BTreeSet::new();
+        let mut items = Vec::new();
+        for message in messages {
+            for part in &message.parts {
+                if let ContentPart::File { uri, name, .. } = part {
+                    if !seen.insert(uri.clone()) {
+                        continue;
+                    }
+                    let label = name
+                        .as_deref()
+                        .filter(|name| !name.trim().is_empty())
+                        .unwrap_or(uri);
+                    items.push(composer::Suggestion::file(label, uri));
+                }
+            }
+        }
+        self.composer
+            .update(cx, |composer, cx| composer.set_context_items(items, cx));
+        let notes = vec![format!("上下文包含 {} 条消息", messages.len())];
+        self.side_panel.update(cx, |panel, cx| {
+            let mut model = panel.model().clone();
+            model.context = Some(ContextSummary {
+                model: None,
+                usage: None,
+                notes,
+            });
+            panel.set_model(model, cx);
+        });
+    }
+
+    fn apply_session_diffs(&mut self, diffs: &[FileDiffInfo], cx: &mut Context<Self>) {
+        let checks: Vec<CheckItem> = diffs
+            .iter()
+            .map(|diff| CheckItem {
+                label: format!("{} (+{} -{})", diff.file, diff.additions, diff.deletions),
+                status: CheckStatus::Pending,
+            })
+            .collect();
+        self.side_panel.update(cx, |panel, cx| {
+            let mut model = panel.model().clone();
+            model.checks = checks;
+            panel.set_model(model, cx);
+        });
+    }
+
+    fn after_route_change(&mut self, route: &Route, cx: &mut Context<Self>) {
+        match route {
+            Route::NewSession { draft_id } => {
+                let pending = self
+                    .home
+                    .update(cx, |screen, _| screen.pending_new_session_project.take());
+                let draft = draft_id.as_deref().and_then(|draft_id| {
+                    self.home
+                        .read(cx)
+                        .drafts
+                        .iter()
+                        .find(|draft| draft.draft_id == draft_id)
+                        .cloned()
+                });
+                let directory =
+                    pending.or_else(|| draft.as_ref().and_then(|draft| draft.directory.clone()));
+                self.new_session.update(cx, |screen, cx| {
+                    screen.set_selected_project(directory.as_deref(), cx);
+                });
+                if let Some(draft) = draft {
+                    if !draft.prompt.trim().is_empty() {
+                        self.composer.update(cx, |composer, cx| {
+                            composer.draft.set_text(draft.prompt);
+                            cx.notify();
+                        });
+                    }
+                }
+            }
+            Route::Inbox => self.request_inbox(cx),
+            Route::Session { .. } => {}
+            _ => {}
+        }
     }
 
     /// 侧栏等导航入口改变路由后，把会话状态与路由对齐。
@@ -607,8 +1182,7 @@ impl VulkarsApp {
                 self.composer_submission = composer::SubmissionState::Idle;
                 self.composer.update(cx, |composer, cx| composer.reset(cx));
                 self.current_session = Some(session_id.clone());
-                self.backend
-                    .send(BackendCommand::LoadSession { session_id });
+                self.load_session(session_id);
             }
             _ => {}
         }
@@ -647,6 +1221,15 @@ impl VulkarsApp {
     }
 
     fn submit_prompt(&mut self, text: String, cx: &mut Context<Self>) {
+        let context = self.session.read(cx).command_context();
+        if let Some(id) = session::commands::parse_slash(&text, &context) {
+            self.session
+                .update(cx, |screen, cx| screen.handle_command(id, cx));
+            self.composer_submission = composer::SubmissionState::Idle;
+            self.composer.update(cx, |composer, cx| composer.stop(cx));
+            cx.notify();
+            return;
+        }
         match &self.current_session {
             Some(session_id) => {
                 self.backend.send(BackendCommand::SubmitPrompt {
@@ -739,10 +1322,36 @@ impl VulkarsApp {
                             cx.write_to_clipboard(ClipboardItem::new_string(session_id));
                         }
                     }
-                    _ => {
-                        self.error = Some(format!("命令 {} 尚未接入后端命令", id.as_str()));
-                        cx.notify();
+                    CommandId::Compact => {
+                        let session_id = self
+                            .session
+                            .read(cx)
+                            .model()
+                            .session_id()
+                            .cloned()
+                            .or_else(|| self.current_session.clone());
+                        if let Some(session_id) = session_id {
+                            let attempt = self.next_attempt();
+                            self.backend.send(BackendCommand::CompactSession {
+                                session_id,
+                                request: SessionCompactionRequest::default(),
+                                attempt,
+                            });
+                        }
                     }
+                    // 这些命令在 `session::commands::is_enabled` 中保持禁用，
+                    // 不会产生输出；显式列出以免误以为缺少接线。
+                    CommandId::Clear
+                    | CommandId::Undo
+                    | CommandId::Resend
+                    | CommandId::Redo
+                    | CommandId::Background
+                    | CommandId::Fork
+                    | CommandId::Export
+                    | CommandId::CopyProjectId
+                    | CommandId::FocusInput
+                    | CommandId::PreviousMessage
+                    | CommandId::NextMessage => {}
                 },
                 Outgoing::CopyText(text) => {
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
@@ -1267,6 +1876,44 @@ impl VulkarsApp {
     }
 }
 
+fn catalog_plugin_from_entry(entry: PluginLocalEntry) -> explore::catalog::CatalogPlugin {
+    let display = entry
+        .display
+        .unwrap_or_else(|| protocol::plugin::PluginDisplay {
+            name: entry.id.clone(),
+            description: String::new(),
+            author: None,
+            repository: None,
+            category: None,
+            icon: None,
+            skills: None,
+            tools: None,
+        });
+    let version = entry
+        .versions
+        .first()
+        .map(|version| version.version.clone());
+    explore::catalog::CatalogPlugin {
+        id: entry.id.clone(),
+        name: display.name,
+        category: display.category,
+        author: display.author.unwrap_or_default(),
+        description: display.description,
+        icon: display.icon,
+        details: entry.details,
+        package: entry.id,
+        repository: display.repository.unwrap_or_default(),
+        integrated: false,
+        bundle: None,
+        version,
+        versions: entry.versions,
+        tools: display.tools.unwrap_or_default(),
+        mcp_servers: Vec::new(),
+        skills: display.skills.unwrap_or_default(),
+        runtime: entry.runtime,
+    }
+}
+
 fn terminal_working_directory() -> PathBuf {
     std::env::current_dir()
         .ok()
@@ -1287,7 +1934,7 @@ fn working_project() -> (String, String) {
 
 impl Render for VulkarsApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = Theme::from_appearance(window.appearance());
+        let theme = self.theme(window.appearance());
         let busy = self.session.read(cx).model().is_busy();
         let title = session::header::session_title(self.session.read(cx).model());
         let route = self.navigation.read(cx).route().clone();
@@ -1303,10 +1950,11 @@ impl Render for VulkarsApp {
         } else {
             let composer = Some(self.composer.clone().into_any_element());
             match effective_route {
-                // 首页输入区位于页面垂直中心，由首页组件内部容纳，不再作为底部 footer。
-                Route::Home | Route::NewSession { .. } | Route::Settings { .. } => {
-                    (self.new_session.clone().into_any_element(), None)
-                }
+                Route::Home => (self.home.clone().into_any_element(), None),
+                // 新建会话页的输入区位于页面垂直中心，由屏幕内部容纳。
+                Route::NewSession { .. } => (self.new_session.clone().into_any_element(), None),
+                // 设置是覆盖层；`last_route` 异常缺失时按首页兜底，不挤进新建会话页。
+                Route::Settings { .. } => (self.home.clone().into_any_element(), None),
                 Route::Session { .. } => {
                     let session = self.session.clone();
                     let main = if cfg!(target_os = "windows") {
@@ -1323,8 +1971,39 @@ impl Render for VulkarsApp {
                             },
                             on_review,
                         );
+                        let header = {
+                            let screen = self.session.read(cx);
+                            let model = screen.model();
+                            let header_title = session::header::session_title(model);
+                            let (status_label, status_variant) =
+                                session::header::status_badge(model);
+                            let actions = session::header::action_views(&screen.command_context());
+                            let view = session::header::view(
+                                model,
+                                &header_title,
+                                &status_label,
+                                status_variant,
+                                &actions,
+                            );
+                            let session = self.session.clone();
+                            let on_action =
+                                move |action: ui::session::header::HeaderAction,
+                                      _window: &mut Window,
+                                      cx: &mut App| {
+                                    let ui::session::header::HeaderAction::Command(index) = action;
+                                    if let Some(id) =
+                                        session::header::HEADER_COMMANDS.get(index).copied()
+                                    {
+                                        let _ = session.update(cx, |screen, cx| {
+                                            screen.handle_command(id, cx);
+                                        });
+                                    }
+                                };
+                            ui::session::header::render(&theme, &view, on_action)
+                        };
                         ui::shell::page::panel()
                             .child(head)
+                            .child(header)
                             .child(div().flex_1().min_h(px(0.)).w_full().child(session))
                             .into_any_element()
                     } else {

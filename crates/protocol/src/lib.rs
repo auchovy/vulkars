@@ -14,6 +14,7 @@ pub mod error;
 pub mod event;
 pub mod id;
 pub mod inbox;
+pub mod integration;
 pub mod location;
 pub mod message;
 pub mod model;

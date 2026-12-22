@@ -66,10 +66,7 @@ pub fn router(kernel: Kernel, options: ServerOptions) -> Router {
             "/api/session/{session_id}/compact",
             post(handlers::compact_session),
         )
-        .route(
-            "/api/session/{session_id}/inbox",
-            get(handlers::list_inbox),
-        )
+        .route("/api/session/{session_id}/inbox", get(handlers::list_inbox))
         .route(
             "/api/session/{session_id}/inbox/{inbox_id}",
             delete(handlers::cancel_inbox).patch(handlers::update_inbox),
@@ -84,8 +81,7 @@ pub fn router(kernel: Kernel, options: ServerOptions) -> Router {
         )
         .route(
             "/api/session/{session_id}/permission",
-            get(handlers::list_session_permissions)
-                .post(handlers::create_session_permission),
+            get(handlers::list_session_permissions).post(handlers::create_session_permission),
         )
         .route(
             "/api/session/{session_id}/permission/{request_id}",
@@ -105,8 +101,7 @@ pub fn router(kernel: Kernel, options: ServerOptions) -> Router {
         )
         .route(
             "/api/permission/saved/{id}",
-            patch(handlers::update_saved_permission)
-                .delete(handlers::remove_saved_permission),
+            patch(handlers::update_saved_permission).delete(handlers::remove_saved_permission),
         )
         .route(
             "/api/experimental/session/{session_id}/log",
@@ -118,10 +113,7 @@ pub fn router(kernel: Kernel, options: ServerOptions) -> Router {
         .route("/api/event", get(handlers::events))
         .route("/api/config", get(handlers::get_config))
         .route("/api/config/shell", get(handlers::list_shells))
-        .route(
-            "/api/experimental/config",
-            patch(handlers::update_config),
-        )
+        .route("/api/experimental/config", patch(handlers::update_config))
         .route("/api/provider", get(handlers::list_providers))
         .route("/api/provider/{provider_id}", get(handlers::get_provider))
         .route(
@@ -141,6 +133,43 @@ pub fn router(kernel: Kernel, options: ServerOptions) -> Router {
         .route(
             "/api/credential/{credential_id}/activate",
             post(handlers::activate_credential),
+        )
+        .route("/api/integration", get(handlers::list_integrations))
+        .route(
+            "/api/integration/{integration_id}",
+            get(handlers::get_integration),
+        )
+        .route(
+            "/api/experimental/integration/wellknown",
+            post(handlers::add_integration_wellknown),
+        )
+        .route(
+            "/api/integration/{integration_id}/connect/key",
+            post(handlers::connect_integration_key),
+        )
+        .route(
+            "/api/integration/{integration_id}/connect/external",
+            post(handlers::connect_integration_external),
+        )
+        .route(
+            "/api/integration/{integration_id}/connect/oauth",
+            post(handlers::connect_integration_oauth),
+        )
+        .route(
+            "/api/integration/{integration_id}/connect/oauth/{attempt_id}",
+            get(handlers::oauth_attempt_status).delete(handlers::cancel_oauth_attempt),
+        )
+        .route(
+            "/api/integration/{integration_id}/connect/oauth/{attempt_id}/complete",
+            post(handlers::complete_oauth_attempt),
+        )
+        .route(
+            "/api/integration/{integration_id}/connect/command",
+            post(handlers::connect_integration_command),
+        )
+        .route(
+            "/api/integration/{integration_id}/connect/command/{attempt_id}",
+            get(handlers::command_attempt_status).delete(handlers::cancel_command_attempt),
         )
         .route("/api/plugin", get(handlers::list_plugins))
         .route("/api/plugin/gui", get(handlers::get_plugin_gui))

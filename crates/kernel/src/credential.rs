@@ -10,7 +10,9 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use protocol::credential::{CredentialCreateInput, CredentialEntry, CredentialUpdate, CredentialValue};
+use protocol::credential::{
+    CredentialCreateInput, CredentialEntry, CredentialUpdate, CredentialValue,
+};
 use protocol::event::Event;
 use protocol::id::CredentialId;
 
@@ -62,10 +64,7 @@ impl CredentialService {
         &self,
         input: CredentialCreateInput,
     ) -> Result<CredentialEntry, KernelError> {
-        let id = input
-            .id
-            .clone()
-            .unwrap_or_else(ids::credential_id);
+        let id = input.id.clone().unwrap_or_else(ids::credential_id);
         if self.store.credential(&id)?.is_some() {
             return Err(KernelError::CredentialExists(id));
         }
@@ -78,8 +77,7 @@ impl CredentialService {
         } else if let Some(current) = &current {
             // 旧库中可能没有 active 标志；插入较新的未激活记录前先固定当前选择。
             if !current.active {
-                self.store
-                    .set_credential_active(&current.id, true, now)?;
+                self.store.set_credential_active(&current.id, true, now)?;
             }
         }
         let record = CredentialRecord {

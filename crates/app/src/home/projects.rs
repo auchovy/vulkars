@@ -151,14 +151,15 @@ pub fn project_menu_items(context: &ProjectMenuContext) -> Vec<ProjectMenuItem> 
             id: "rename",
             action: ProjectMenuAction::Rename,
             label: "重命名",
-            disabled: false,
+            // 服务端尚无项目重命名协议，禁用入口避免点击后无反应。
+            disabled: true,
             separated: false,
         },
         ProjectMenuItem {
             id: "edit",
             action: ProjectMenuAction::Edit,
             label: "编辑项目",
-            disabled: false,
+            disabled: true,
             separated: false,
         },
         ProjectMenuItem {
@@ -195,7 +196,8 @@ pub fn project_menu_items(context: &ProjectMenuContext) -> Vec<ProjectMenuItem> 
             id: "delete",
             action: ProjectMenuAction::Delete,
             label: "删除项目…",
-            disabled: false,
+            // 服务端尚无项目删除协议，禁用入口避免点击后无反应。
+            disabled: true,
             separated: true,
         });
     }

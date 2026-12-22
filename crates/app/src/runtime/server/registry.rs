@@ -8,8 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::runtime::persistence::{SERVER_KEY, SERVER_KEY_V3};
 
 use super::connection::{
-    normalize_server_url, resolve_server_list, resolve_visible_servers,
-    ServerConnection,
+    ServerConnection, normalize_server_url, resolve_server_list, resolve_visible_servers,
 };
 use super::key::ServerKey;
 
@@ -67,33 +66,19 @@ impl ServerRegistry {
     }
 
     /// 全部服务器：启动参数与持久化列表合并后的结果。
-    pub fn all_servers(
-        &self,
-        provided: &[ServerConnection],
-    ) -> Vec<ServerConnection> {
+    pub fn all_servers(&self, provided: &[ServerConnection]) -> Vec<ServerConnection> {
         resolve_server_list(provided, &self.state.list)
     }
 
     /// 首页可见的服务器。
-    pub fn visible_servers(
-        &self,
-        provided: &[ServerConnection],
-    ) -> Vec<ServerConnection> {
-        resolve_visible_servers(
-            &self.all_servers(provided),
-            &self.state.hidden,
-        )
+    pub fn visible_servers(&self, provided: &[ServerConnection]) -> Vec<ServerConnection> {
+        resolve_visible_servers(&self.all_servers(provided), &self.state.hidden)
     }
 
     /// 添加或替换一个 HTTP 服务器，返回规范化后的连接。
-    pub fn add_http(
-        &mut self,
-        mut conn: ServerConnection,
-    ) -> Option<ServerConnection> {
+    pub fn add_http(&mut self, mut conn: ServerConnection) -> Option<ServerConnection> {
         let ServerConnection::Http {
-            http,
-            auth_token,
-            ..
+            http, auth_token, ..
         } = &mut conn
         else {
             return None;
@@ -115,27 +100,16 @@ impl ServerRegistry {
     }
 
     /// 移除持久化列表中的服务器，并确保不会把所有服务器都隐藏。
-    pub fn remove(
-        &mut self,
-        key: &ServerKey,
-        provided: &[ServerConnection],
-    ) {
+    pub fn remove(&mut self, key: &ServerKey, provided: &[ServerConnection]) {
         self.state.list.retain(|item| match item {
-            ServerConnection::Http { http, .. } => {
-                http.url != key.as_str()
-            }
+            ServerConnection::Http { http, .. } => http.url != key.as_str(),
             _ => true,
         });
         self.unhide_shown(provided);
     }
 
     /// 设置服务器的隐藏标记；首页必须至少显示一个，隐藏唯一可见项无效。
-    pub fn set_hidden(
-        &mut self,
-        key: &ServerKey,
-        hidden: bool,
-        provided: &[ServerConnection],
-    ) {
+    pub fn set_hidden(&mut self, key: &ServerKey, hidden: bool, provided: &[ServerConnection]) {
         if hidden
             && self
                 .visible_servers(provided)
@@ -144,9 +118,7 @@ impl ServerRegistry {
         {
             return;
         }
-        self.state
-            .hidden
-            .insert(key.as_str().to_owned(), hidden);
+        self.state.hidden.insert(key.as_str().to_owned(), hidden);
     }
 
     /// 清除那些即使被标记隐藏也仍会在首页显示的服务器标记。

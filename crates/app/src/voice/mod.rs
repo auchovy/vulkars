@@ -6,11 +6,13 @@
 pub mod machine;
 pub mod model;
 pub mod overlay;
+pub mod screen;
+pub mod spec;
 
 pub use machine::{
-    CONNECT_TIMEOUT, Delegation, DelegationPhase, DelegationRequest, END_TIMEOUT, FinishOutcome,
-    FETCH_TIMEOUT, MAX_CAPTIONS, MAX_RETRIES, MAX_ROUNDS, RESPONSE_TIMEOUT, RETRY_DELAY,
-    ResponseOutcome, TOOL_TIMEOUT, TIMED_OUT, ToolOutput, VoiceCallEffect, VoiceCallEvent,
+    CONNECT_TIMEOUT, Delegation, DelegationPhase, DelegationRequest, END_TIMEOUT, FETCH_TIMEOUT,
+    FinishOutcome, MAX_CAPTIONS, MAX_RETRIES, MAX_ROUNDS, RESPONSE_TIMEOUT, RETRY_DELAY,
+    ResponseOutcome, TIMED_OUT, TOOL_TIMEOUT, ToolOutput, VoiceCallEffect, VoiceCallEvent,
     VoiceCallState, VoiceCallTransition, VoiceCallView, VoiceCaption, VoiceDelegationEffect,
     VoiceDelegationEvent, VoiceDelegationState, VoiceDelegationTransition, VoiceReplyEffect,
     VoiceReplyEvent, VoiceReplyState, VoiceReplyStatus, VoiceReplyTransition, VoiceViewedSession,
@@ -21,11 +23,13 @@ pub use machine::{
 };
 pub use model::{
     HANDOFF_CONTINUED_HEADER, HANDOFF_HEADER, HANDOFF_HEADER_LAPSE, HeardReply, MessageExcerpt,
-    ReplyWatch, SentPrompt, SessionSearch, ToolCall, ToolRequest, TranscriptTail, VoiceArguments,
+    ReplyWatch, SentPrompt, SessionSearch, ToolCall, TranscriptTail, VoiceArguments,
     VoiceClientEvent, VoiceConnectRequest, VoiceDelegationRoute, VoiceDelivery, VoiceEvent,
     VoiceFailure, VoiceFailureReason, VoiceGates, VoiceItem, VoiceModel, VoiceNestedEvent,
-    VoiceReply, VoiceResponse, VoiceSpeaker, VoiceTools, VoiceTransport, WatchMessage,
-    WatchMessageKind, decode_arguments, decode_event, folder, format_handoff, match_models,
-    message_excerpts, within_one_edit,
+    VoiceReply, VoiceResponse, VoiceSpeaker, VoiceTransport, WatchMessage, WatchMessageKind,
+    decode_arguments, decode_event, folder, format_handoff, match_models, message_excerpts,
+    within_one_edit,
 };
 pub use overlay::{VoiceAction, VoiceOverlayActions, render_overlay, render_overlay_with};
+pub use screen::{VoiceOutgoing, VoiceScreen};
+pub use spec::{LIVE_INSTRUCTIONS, VERSION, delegator_instructions, tools};

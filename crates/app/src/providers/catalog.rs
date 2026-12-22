@@ -110,7 +110,9 @@ pub fn console_provider_group(providers: &[ProviderInfo]) -> Option<ConsoleProvi
         return None;
     }
 
-    let workspace = root.name[..root.name.len() - suffix.len()].trim().to_string();
+    let workspace = root.name[..root.name.len() - suffix.len()]
+        .trim()
+        .to_string();
 
     if workspace.is_empty() {
         return None;
@@ -135,9 +137,7 @@ pub fn console_provider_group(providers: &[ProviderInfo]) -> Option<ConsoleProvi
 }
 
 pub fn console_provider_name(group: &ConsoleProviderGroup, name: &str) -> String {
-    name.strip_prefix(&group.prefix)
-        .unwrap_or(name)
-        .to_string()
+    name.strip_prefix(&group.prefix).unwrap_or(name).to_string()
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -269,7 +269,10 @@ pub fn sort_providers(providers: &[ProviderInfo]) -> Vec<ProviderInfo> {
         .collect::<Vec<_>>();
 
     indexed.sort_by(|left, right| left.1.cmp(&right.1).then(left.0.cmp(&right.0)));
-    indexed.into_iter().map(|(_, _, provider)| provider.clone()).collect()
+    indexed
+        .into_iter()
+        .map(|(_, _, provider)| provider.clone())
+        .collect()
 }
 
 pub fn demo_providers() -> Vec<ProviderInfo> {

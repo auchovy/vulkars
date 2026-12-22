@@ -203,10 +203,14 @@ pub fn timeline_notice_placement(
     message: &SessionMessageInfo,
     detail: &TimelineDetail,
 ) -> TimelinePlacement {
-    let source = message
-        .metadata()
-        .and_then(|metadata| metadata.get("source"))
-        .and_then(Value::as_str);
+    let source = if matches!(message, SessionMessageInfo::Synthetic(_)) {
+        message
+            .metadata()
+            .and_then(|metadata| metadata.get("source"))
+            .and_then(Value::as_str)
+    } else {
+        None
+    };
     let placement = if source == Some("subagent") {
         detail.subagents.placement
     } else {
@@ -246,5 +250,6 @@ pub fn timeline_notice_required(message: &SessionMessageInfo) -> bool {
 }
 
 fn compaction_required(compaction: &CompactionMessage) -> bool {
-    compaction.status != CompactionStatus::Completed || compaction.reason == CompactionReason::Manual
+    compaction.status != CompactionStatus::Completed
+        || compaction.reason == CompactionReason::Manual
 }

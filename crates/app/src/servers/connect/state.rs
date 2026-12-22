@@ -5,6 +5,9 @@ use super::{ServerHttp, ServerHttpBase};
 
 pub const SERVER_CONNECT_TIMEOUT_MS: u64 = 75_000;
 
+/// 服务器连接后端尚未接入；接入前禁用提交并在表单内说明原因。
+pub const SERVER_CONNECT_BACKEND_SUPPORTED: bool = false;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConnectMethod {
     Link,
@@ -62,15 +65,23 @@ pub enum ServerConnectError {
     LinkLegacy,
     AddressInvalid,
     /// 已由配对兑换流程本地化的错误。
-    Redeem { message: String },
+    Redeem {
+        message: String,
+    },
     Unauthorized,
-    ConnectionFailed { url: String },
+    ConnectionFailed {
+        url: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ServerSaveAction {
-    Connect { http: ServerHttpBase },
-    Add { connection: ServerHttp },
+    Connect {
+        http: ServerHttpBase,
+    },
+    Add {
+        connection: ServerHttp,
+    },
     Replace {
         original_url: String,
         connection: ServerHttp,

@@ -19,15 +19,13 @@ mod anthropic;
 mod catalog;
 mod http;
 mod models;
-pub(crate) mod overlays;
 mod openai;
+pub(crate) mod overlays;
 mod sse;
 
 pub(crate) use catalog::ProviderCatalog;
 pub(crate) use models::list as list_models;
-pub(crate) use overlays::{
-    merge_compatibility, merge_headers, merge_overlay, model_settings,
-};
+pub(crate) use overlays::{merge_compatibility, merge_headers, merge_overlay, model_settings};
 
 pub(crate) type ProviderStream<'a> =
     Pin<Box<dyn Stream<Item = Result<ModelStreamEvent, KernelError>> + Send + 'a>>;
@@ -71,7 +69,6 @@ pub(crate) struct ProviderRegistry {
 }
 
 impl ProviderRegistry {
-
     pub(crate) fn get(&self, provider_id: &ProviderId) -> Option<Arc<dyn ModelProvider>> {
         self.providers.get(provider_id).cloned()
     }

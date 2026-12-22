@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use super::tab::{same_session_tab, SessionTab, Tab};
+use super::tab::{SessionTab, Tab, same_session_tab};
 
 pub const CLOSED_TAB_LIMIT: usize = 100;
 
@@ -136,7 +136,11 @@ pub fn take_closed_tab(
     }
 }
 
-pub fn remove_closed_tabs(stack: &[ClosedTab], server: &str, session_ids: &[String]) -> Vec<ClosedTab> {
+pub fn remove_closed_tabs(
+    stack: &[ClosedTab],
+    server: &str,
+    session_ids: &[String],
+) -> Vec<ClosedTab> {
     let removed: BTreeSet<&str> = session_ids.iter().map(String::as_str).collect();
     stack
         .iter()
@@ -148,11 +152,7 @@ pub fn remove_closed_tabs(stack: &[ClosedTab], server: &str, session_ids: &[Stri
 }
 
 /// 关闭 `index` 处标签后应跳转的相邻标签。
-pub fn next_tab_after_close<'a>(
-    tabs: &'a [Tab],
-    index: usize,
-    active: bool,
-) -> NextTab<'a> {
+pub fn next_tab_after_close<'a>(tabs: &'a [Tab], index: usize, active: bool) -> NextTab<'a> {
     if !active {
         return NextTab::Stay;
     }

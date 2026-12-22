@@ -45,6 +45,7 @@ pub fn render(
                 .flex()
                 .items_center()
                 .gap(px(4.))
+                // 会话内暂无前进/后退栈，两个按钮以禁用态展示，不绑定点击。
                 .child(history_button(theme, Icon::NewOutlineArrowLeft))
                 .child(history_button(theme, Icon::NewOutlineArrowRight))
                 .child(
@@ -90,7 +91,8 @@ pub fn render(
                 .flex()
                 .items_center()
                 .gap(px(20.))
-                .child(session_tab(theme, "对话", true))
-                .child(session_tab(theme, "上下文", false)),
+                // 上下文摘要在右侧面板单独呈现，会话内没有独立的上下文视图，
+                // 因此这里只保留真实的对话标签。
+                .child(session_tab(theme, "对话", true)),
         )
 }

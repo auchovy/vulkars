@@ -71,6 +71,10 @@ pub struct Screen {
     cursor_column: u32,
     dirty: bool,
     close_requested: bool,
+    /// 有未保存更改时是否显示关闭确认条。
+    confirm_close: bool,
+    /// 最近一次保存失败的原因。
+    save_error: Option<String>,
     _subscription: Option<Subscription>,
 }
 
@@ -91,6 +95,8 @@ impl Screen {
             cursor_column: 1,
             dirty: false,
             close_requested: false,
+            confirm_close: false,
+            save_error: None,
             _subscription: None,
         }
     }
@@ -151,6 +157,8 @@ impl Screen {
         self.cursor_line = 1;
         self.cursor_column = 1;
         self.dirty = false;
+        self.confirm_close = false;
+        self.save_error = None;
         self.focus(window, cx);
         cx.notify();
     }
@@ -169,12 +177,67 @@ impl Screen {
         self.cursor_line = 1;
         self.cursor_column = 1;
         self.dirty = false;
+        self.confirm_close = false;
+        self.save_error = None;
         cx.notify();
     }
 
     /// 取走关闭请求；由根视图关闭编辑器后清除。
     pub fn take_close_requested(&mut self) -> bool {
         std::mem::take(&mut self.close_requested)
+    }
+
+    /// 点击关闭：有未保存更改时先显示确认条，否则直接请求关闭。
+    fn request_close(&mut self, cx: &mut Context<Self>) {
+        if self.dirty {
+            self.confirm_close = true;
+            self.save_error = None;
+        } else {
+            self.confirm_close = false;
+            self.close_requested = true;
+        }
+        cx.notify();
+    }
+
+    /// 确认条中的“保存并关闭”：写回当前路径成功后请求关闭。
+    fn save_and_close(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = self.path.clone() else {
+            self.save_error = Some("当前文档没有可保存的路径。".to_owned());
+            cx.notify();
+            return;
+        };
+        let Some(text) = self.text(cx) else {
+            self.save_error = Some("无法读取当前文档内容。".to_owned());
+            cx.notify();
+            return;
+        };
+        match std::fs::write(&path, text) {
+            Ok(()) => {
+                self.dirty = false;
+                self.save_error = None;
+                self.confirm_close = false;
+                self.close_requested = true;
+            }
+            Err(error) => {
+                self.save_error = Some(format!("保存失败：{error}"));
+            }
+        }
+        cx.notify();
+    }
+
+    /// 确认条中的“不保存”：放弃未保存更改并请求关闭。
+    fn discard_and_close(&mut self, cx: &mut Context<Self>) {
+        self.confirm_close = false;
+        self.save_error = None;
+        self.close_requested = true;
+        cx.notify();
+    }
+
+    /// 确认条中的“取消”：收起确认条，保留当前文档。
+    fn cancel_close(&mut self, cx: &mut Context<Self>) {
+        self.confirm_close = false;
+        self.save_error = None;
+        cx.notify();
     }
 
     /// 以新的基线重算 diff 行标记；`base` 为 `None` 时清空标记。
@@ -215,8 +278,9 @@ impl Screen {
 
     /// 保存成功后调用，清除标题栏的“已修改”标记。
     pub fn mark_saved(&mut self, cx: &mut Context<Self>) {
-        if self.dirty {
+        if self.dirty || self.save_error.is_some() {
             self.dirty = false;
+            self.save_error = None;
             cx.notify();
         }
     }
@@ -247,10 +311,11 @@ impl Screen {
             editor.set_theme(theme, cx);
             editor
         });
-        self._subscription = Some(cx.subscribe(
-            &editor,
-            |this, _, event: &CodeEditorEvent, cx| this.handle_editor_event(event, cx),
-        ));
+        self._subscription = Some(
+            cx.subscribe(&editor, |this, _, event: &CodeEditorEvent, cx| {
+                this.handle_editor_event(event, cx)
+            }),
+        );
         editor
     }
 
@@ -342,8 +407,19 @@ impl Render for Screen {
             return ui::editor::empty(&colors);
         };
         let on_close = cx.listener(|screen, _: &ClickEvent, _, cx| {
-            screen.close_requested = true;
-            cx.notify();
+            screen.request_close(cx);
+        });
+        let confirm = self.confirm_close.then(|| ui::editor::CloseConfirm {
+            error: self.save_error.as_deref(),
+            on_save: Box::new(cx.listener(|screen, _: &ClickEvent, _, cx| {
+                screen.save_and_close(cx);
+            })),
+            on_discard: Box::new(cx.listener(|screen, _: &ClickEvent, _, cx| {
+                screen.discard_and_close(cx);
+            })),
+            on_cancel: Box::new(cx.listener(|screen, _: &ClickEvent, _, cx| {
+                screen.cancel_close(cx);
+            })),
         });
         let view = EditorView {
             file_name: self.file_name.as_ref(),
@@ -359,6 +435,6 @@ impl Render for Screen {
             theme_name: theme::NAME,
             colors,
         };
-        ui::editor::render(&view, editor.clone(), on_close)
+        ui::editor::render(&view, editor.clone(), on_close, confirm)
     }
 }

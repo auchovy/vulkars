@@ -98,11 +98,7 @@ pub struct ServerEndpoint {
 ///
 /// 密码或 URL 变化都会改变凭据串，从而被识别为另一个探测目标。
 pub fn endpoint_credentials(http: &ServerHttpBase) -> String {
-    format!(
-        "{}\n{}",
-        http.url,
-        http.password.as_deref().unwrap_or("")
-    )
+    format!("{}\n{}", http.url, http.password.as_deref().unwrap_or(""))
 }
 
 /// 单个服务器的健康检查槽位。
@@ -275,13 +271,9 @@ pub fn transition_server_health(
     event: ServerHealthEvent,
 ) -> ServerHealthTransition {
     match event {
-        ServerHealthEvent::ServersSynced { servers } => {
-            synced_servers(state, &servers)
-        }
+        ServerHealthEvent::ServersSynced { servers } => synced_servers(state, &servers),
         ServerHealthEvent::PollDue => polled(state),
-        ServerHealthEvent::RetryRequested { waiter_id } => {
-            retried(state, waiter_id)
-        }
+        ServerHealthEvent::RetryRequested { waiter_id } => retried(state, waiter_id),
         ServerHealthEvent::ProbeSettled {
             key,
             attempt,
@@ -291,20 +283,14 @@ pub fn transition_server_health(
     }
 }
 
-pub(crate) fn unchanged(
-    state: ServerHealthState,
-) -> ServerHealthTransition {
+pub(crate) fn unchanged(state: ServerHealthState) -> ServerHealthTransition {
     ServerHealthTransition {
         state,
         effects: Vec::new(),
     }
 }
 
-fn probe_effect(
-    key: &ServerKey,
-    endpoint: &ServerEndpoint,
-    attempt: u32,
-) -> ServerHealthEffect {
+fn probe_effect(key: &ServerKey, endpoint: &ServerEndpoint, attempt: u32) -> ServerHealthEffect {
     ServerHealthEffect::Probe {
         key: key.clone(),
         attempt,
@@ -345,17 +331,10 @@ fn synced_servers(
     settle(state, entries, effects)
 }
 
-fn listed(
-    slot: Option<&ServerHealthSlot>,
-    input: &ServerHealthInput,
-) -> ServerHealthSlot {
+fn listed(slot: Option<&ServerHealthSlot>, input: &ServerHealthInput) -> ServerHealthSlot {
     match input {
         ServerHealthInput::Staged { stage, .. } => {
-            if let Some(ServerHealthSlot::Staged {
-                stage: current,
-                ..
-            }) = slot
-            {
+            if let Some(ServerHealthSlot::Staged { stage: current, .. }) = slot {
                 if current == stage {
                     return slot.cloned().expect("matched staged slot");
                 }
@@ -367,14 +346,12 @@ fn listed(
         }
         ServerHealthInput::Endpoint { http, managed, .. } => {
             let auth = endpoint_credentials(http);
-            if let Some(existing) = slot.and_then(ServerHealthSlot::endpoint)
-            {
+            if let Some(existing) = slot.and_then(ServerHealthSlot::endpoint) {
                 if existing.auth == auth {
                     if existing.managed == *managed {
                         return slot.cloned().expect("matched endpoint slot");
                     }
-                    let mut next =
-                        slot.cloned().expect("matched endpoint slot");
+                    let mut next = slot.cloned().expect("matched endpoint slot");
                     match &mut next {
                         ServerHealthSlot::Checking { endpoint, .. }
                         | ServerHealthSlot::Settled { endpoint, .. }
@@ -432,22 +409,17 @@ fn polled(state: ServerHealthState) -> ServerHealthTransition {
     }
 }
 
-fn retried(
-    state: ServerHealthState,
-    waiter_id: u64,
-) -> ServerHealthTransition {
+fn retried(state: ServerHealthState, waiter_id: u64) -> ServerHealthTransition {
     let mut entries = state.entries.clone();
     let mut targets = BTreeMap::new();
     let mut effects = Vec::new();
     for (key, slot) in &state.entries {
         let next = match slot {
             ServerHealthSlot::Staged { .. } => continue,
-            ServerHealthSlot::Checking { endpoint, attempt } => {
-                ServerHealthSlot::Checking {
-                    endpoint: endpoint.clone(),
-                    attempt: attempt + 1,
-                }
-            }
+            ServerHealthSlot::Checking { endpoint, attempt } => ServerHealthSlot::Checking {
+                endpoint: endpoint.clone(),
+                attempt: attempt + 1,
+            },
             ServerHealthSlot::Settled {
                 endpoint,
                 result,
@@ -483,7 +455,10 @@ fn retried(
         };
     }
     let mut waiters = state.waiters;
-    waiters.push(RetryWaiter { id: waiter_id, targets });
+    waiters.push(RetryWaiter {
+        id: waiter_id,
+        targets,
+    });
     effects.push(ServerHealthEffect::TimerStart {
         interval_ms: SERVER_HEALTH_POLL_MS,
     });
@@ -584,8 +559,9 @@ fn answered_since(slot: Option<&ServerHealthSlot>, attempt: u32) -> bool {
         Some(ServerHealthSlot::Settled {
             attempt: settled, ..
         }) => *settled >= attempt,
-        Some(ServerHealthSlot::Checking { .. })
-        | Some(ServerHealthSlot::Refreshing { .. }) => false,
+        Some(ServerHealthSlot::Checking { .. }) | Some(ServerHealthSlot::Refreshing { .. }) => {
+            false
+        }
     }
 }
 
@@ -615,9 +591,7 @@ fn disposed(state: ServerHealthState) -> ServerHealthTransition {
 }
 
 /// 每个服务器当前的健康状态，对应 TS `selectServerHealthRecord`。
-pub fn select_server_health_record(
-    state: &ServerHealthState,
-) -> BTreeMap<ServerKey, ServerHealth> {
+pub fn select_server_health_record(state: &ServerHealthState) -> BTreeMap<ServerKey, ServerHealth> {
     state
         .entries
         .iter()
@@ -638,17 +612,16 @@ pub fn select_server_health(slot: &ServerHealthSlot) -> ServerHealth {
         ServerHealthSlot::Checking { endpoint, .. } => ServerHealth::Checking {
             managed: endpoint.managed,
         },
-        ServerHealthSlot::Settled { result, .. }
-        | ServerHealthSlot::Refreshing { result, .. } => match result {
-            ServerProbeResult::Healthy { version, hostname } => {
-                ServerHealth::Healthy {
+        ServerHealthSlot::Settled { result, .. } | ServerHealthSlot::Refreshing { result, .. } => {
+            match result {
+                ServerProbeResult::Healthy { version, hostname } => ServerHealth::Healthy {
                     version: version.clone(),
                     hostname: hostname.clone(),
-                }
+                },
+                ServerProbeResult::Unauthorized => ServerHealth::Unauthorized,
+                ServerProbeResult::Unreachable => ServerHealth::Unreachable,
             }
-            ServerProbeResult::Unauthorized => ServerHealth::Unauthorized,
-            ServerProbeResult::Unreachable => ServerHealth::Unreachable,
-        },
+        }
     }
 }
 
@@ -661,8 +634,7 @@ pub fn is_server_healthy(health: Option<&ServerHealth>) -> bool {
 pub fn can_use_server(health: Option<&ServerHealth>) -> bool {
     match health {
         None => true,
-        Some(ServerHealth::Healthy { .. })
-        | Some(ServerHealth::Checking { .. }) => true,
+        Some(ServerHealth::Healthy { .. }) | Some(ServerHealth::Checking { .. }) => true,
         Some(_) => false,
     }
 }
@@ -688,9 +660,7 @@ pub fn is_server_incompatible(health: Option<&ServerHealth>) -> bool {
 }
 
 /// 服务器报告的版本。
-pub fn select_server_version(
-    health: Option<&ServerHealth>,
-) -> Option<&str> {
+pub fn select_server_version(health: Option<&ServerHealth>) -> Option<&str> {
     match health {
         Some(ServerHealth::Healthy { version, .. }) => version.as_deref(),
         _ => None,
@@ -698,13 +668,9 @@ pub fn select_server_version(
 }
 
 /// 服务器报告的主机名。
-pub fn select_server_hostname(
-    health: Option<&ServerHealth>,
-) -> Option<&str> {
+pub fn select_server_hostname(health: Option<&ServerHealth>) -> Option<&str> {
     match health {
-        Some(ServerHealth::Healthy { hostname, .. }) => {
-            hostname.as_deref()
-        }
+        Some(ServerHealth::Healthy { hostname, .. }) => hostname.as_deref(),
         _ => None,
     }
 }
@@ -752,14 +718,10 @@ impl ServerIndicator {
 }
 
 /// 选择服务器行的状态标记，对应 TS `selectServerIndicator`。
-pub fn select_server_indicator(
-    health: Option<&ServerHealth>,
-) -> ServerIndicator {
+pub fn select_server_indicator(health: Option<&ServerHealth>) -> ServerIndicator {
     match health {
         None | Some(ServerHealth::Stopped) => ServerIndicator::Unknown,
-        Some(ServerHealth::Auth) | Some(ServerHealth::Unauthorized) => {
-            ServerIndicator::Auth
-        }
+        Some(ServerHealth::Auth) | Some(ServerHealth::Unauthorized) => ServerIndicator::Auth,
         Some(ServerHealth::Starting) => ServerIndicator::Connecting,
         Some(ServerHealth::Checking { managed }) => {
             if *managed {
@@ -783,9 +745,7 @@ pub async fn check_server_health(client: &Client) -> ServerProbeResult {
             version: Some(info.version),
             hostname: None,
         },
-        Err(ClientError::Status { status: 401, .. }) => {
-            ServerProbeResult::Unauthorized
-        }
+        Err(ClientError::Status { status: 401, .. }) => ServerProbeResult::Unauthorized,
         Err(_) => ServerProbeResult::Unreachable,
     }
 }

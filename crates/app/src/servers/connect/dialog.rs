@@ -9,8 +9,8 @@ use ui::theme::Theme;
 use super::error::{ServerConnectErrorContext, ServerConnectSurface};
 use super::machine::transition_server_connect;
 use super::state::{
-    ConnectMethod, ServerConnectEffect, ServerConnectEvent, ServerConnectField,
-    ServerConnectState, ServerConnectStatus, ServerConnectTarget, create_server_connect_state,
+    ConnectMethod, ServerConnectEffect, ServerConnectEvent, ServerConnectField, ServerConnectState,
+    ServerConnectStatus, ServerConnectTarget, create_server_connect_state,
 };
 use super::view::{ServerConnectView, select_server_connect_view};
 use super::{field_kind, server_field};
@@ -22,6 +22,9 @@ pub struct ServerConnectDialog {
     url_focus: FocusHandle,
     name_focus: FocusHandle,
     password_focus: FocusHandle,
+    pending_effects: Vec<ServerConnectEffect>,
+    /// 每次启动或取消超时都会递增，旧定时任务据此失效。
+    timeout_generation: u64,
 }
 
 impl ServerConnectDialog {
@@ -33,6 +36,8 @@ impl ServerConnectDialog {
             url_focus: cx.focus_handle(),
             name_focus: cx.focus_handle(),
             password_focus: cx.focus_handle(),
+            pending_effects: Vec::new(),
+            timeout_generation: 0,
         }
     }
 
@@ -68,6 +73,56 @@ impl ServerConnectDialog {
         self.state = transition.state;
         cx.notify();
         transition.effects
+    }
+
+    /// 取走界面动作产生、等待宿主处理的副作用。
+    pub fn take_effects(&mut self) -> Vec<ServerConnectEffect> {
+        std::mem::take(&mut self.pending_effects)
+    }
+
+    /// 持久化失败时把已关闭的表单恢复为编辑态，保留原输入。
+    pub fn fail_save(&mut self, cx: &mut Context<Self>) {
+        let form = match &self.state {
+            ServerConnectState::Closed { form } => form.clone(),
+            _ => return,
+        };
+        self.state = ServerConnectState::Editing { form, error: None };
+        cx.notify();
+    }
+
+    fn dispatch_ui(&mut self, event: ServerConnectEvent, cx: &mut Context<Self>) {
+        let effects = self.dispatch(event, cx);
+        for effect in effects {
+            match effect {
+                // 超时定时器归对话框自己管理，宿主不需要再处理。
+                ServerConnectEffect::TimerStart {
+                    attempt,
+                    timeout_ms,
+                } => self.start_timeout(attempt, timeout_ms, cx),
+                ServerConnectEffect::TimerStop => {
+                    self.timeout_generation = self.timeout_generation.wrapping_add(1);
+                }
+                effect => self.pending_effects.push(effect),
+            }
+        }
+    }
+
+    fn start_timeout(&mut self, attempt: u32, timeout_ms: u64, cx: &mut Context<Self>) {
+        self.timeout_generation = self.timeout_generation.wrapping_add(1);
+        let generation = self.timeout_generation;
+        let duration = std::time::Duration::from_millis(timeout_ms);
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(duration).await;
+            let _ = this.update(cx, |dialog, cx| {
+                if dialog.timeout_generation == generation
+                    && dialog.state.status() == ServerConnectStatus::Submitting
+                    && dialog.state.attempt() == attempt
+                {
+                    dialog.dispatch_ui(ServerConnectEvent::SubmitTimedOut { attempt }, cx);
+                }
+            });
+        })
+        .detach();
     }
 
     fn focus_for(&self, field: ServerConnectField) -> &FocusHandle {
@@ -106,7 +161,7 @@ impl ServerConnectDialog {
 
         if key == "enter" || key == "return" {
             if view.can_submit {
-                self.dispatch(ServerConnectEvent::Submitted, cx);
+                self.dispatch_ui(ServerConnectEvent::Submitted, cx);
             }
             return;
         }
@@ -115,7 +170,7 @@ impl ServerConnectDialog {
             let mut value = self.field_value(field);
 
             if value.pop().is_some() {
-                self.dispatch(ServerConnectEvent::FieldChanged { field, value }, cx);
+                self.dispatch_ui(ServerConnectEvent::FieldChanged { field, value }, cx);
             }
             return;
         }
@@ -128,7 +183,7 @@ impl ServerConnectDialog {
             if !ch.is_empty() && !ch.chars().any(|ch| ch.is_control()) {
                 let mut value = self.field_value(field);
                 value.push_str(ch);
-                self.dispatch(ServerConnectEvent::FieldChanged { field, value }, cx);
+                self.dispatch_ui(ServerConnectEvent::FieldChanged { field, value }, cx);
             }
         }
     }
@@ -139,7 +194,7 @@ impl ServerConnectDialog {
                 let view = self.view();
 
                 if !view.disabled && view.can_submit {
-                    self.dispatch(ServerConnectEvent::Submitted, cx);
+                    self.dispatch_ui(ServerConnectEvent::Submitted, cx);
                 }
             }
             DialogAction::ToggleMethod => {
@@ -147,10 +202,10 @@ impl ServerConnectDialog {
                     ConnectMethod::Password => ConnectMethod::Link,
                     ConnectMethod::Link => ConnectMethod::Password,
                 };
-                self.dispatch(ServerConnectEvent::MethodChanged { method: next }, cx);
+                self.dispatch_ui(ServerConnectEvent::MethodChanged { method: next }, cx);
             }
             DialogAction::Cancel => {
-                self.dispatch(ServerConnectEvent::Disposed, cx);
+                self.dispatch_ui(ServerConnectEvent::Disposed, cx);
             }
         }
     }
@@ -189,13 +244,25 @@ impl Render for ServerConnectDialog {
             Option<&'static str>,
         )> = if is_password {
             vec![
-                (ServerConnectField::Url, "服务器 URL", "http://localhost:4096", None),
-                (ServerConnectField::Name, "服务器名称（可选）", "Localhost", None),
+                (
+                    ServerConnectField::Url,
+                    "服务器 URL",
+                    "http://localhost:4096",
+                    None,
+                ),
+                (
+                    ServerConnectField::Name,
+                    "服务器名称（可选）",
+                    "Localhost",
+                    None,
+                ),
                 (
                     ServerConnectField::Password,
                     "密码（可选）",
                     "密码",
-                    Some("留空可查看密码；密码可在服务器上运行 vulkara service get password 获取。"),
+                    Some(
+                        "留空可查看密码；密码可在服务器上运行 vulkara service get password 获取。",
+                    ),
                 ),
             ]
         } else {
@@ -206,7 +273,12 @@ impl Render for ServerConnectDialog {
                     "http://192.168.1.2:4096/auth/connect/…",
                     None,
                 ),
-                (ServerConnectField::Name, "服务器名称（可选）", "Localhost", None),
+                (
+                    ServerConnectField::Name,
+                    "服务器名称（可选）",
+                    "Localhost",
+                    None,
+                ),
             ]
         };
 
@@ -255,6 +327,7 @@ impl Render for ServerConnectDialog {
             can_submit: view.can_submit,
             method_prompt,
             method_action,
+            notice: view.notice.as_deref(),
         };
 
         let weak = cx.weak_entity();

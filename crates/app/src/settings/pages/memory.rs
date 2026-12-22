@@ -7,10 +7,10 @@ use gpui::{AnyElement, Context, IntoElement, prelude::*};
 
 use ui::theme::Theme;
 
+use crate::settings::Screen;
 use crate::settings::model::{
     MEMORY_INJECTION_BUDGET_TIERS, MEMORY_LISTING_LIMIT_TIERS, MemoryInjectionMode, MemorySettings,
 };
-use crate::settings::Screen;
 
 use super::{cycle_button, note, page_body, page_header, row, section};
 
@@ -96,11 +96,7 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
             ],
         )
         .into_any_element(),
-        note(
-            theme,
-            "默认值：精确触发 + 语义匹配、1500 字符、200 条。",
-        )
-        .into_any_element(),
+        note(theme, "默认值：精确触发 + 语义匹配、1500 字符、200 条。").into_any_element(),
     ])
     .into_any_element()
 }

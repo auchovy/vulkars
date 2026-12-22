@@ -10,13 +10,16 @@ use protocol::diff::FileDiffInfo;
 use protocol::event::Event;
 use protocol::id::{CredentialId, MessageId, PermissionId, PluginId, SessionId};
 use protocol::inbox::{InboxDelivery, InboxInfo};
-use protocol::message::{
-    Message, SessionMessagesQuery, SessionMessagesResponse,
+use protocol::integration::{
+    CommandConnectInput, ExternalConnectInput, IntegrationAttempt, IntegrationAttemptStatus,
+    IntegrationCommandAttempt, IntegrationCommandAttemptStatus, IntegrationInfo, KeyConnectInput,
+    OAuthCompleteInput, OAuthConnectInput,
 };
+use protocol::message::{Message, SessionMessagesQuery, SessionMessagesResponse};
 use protocol::model::{ModelInfo, ModelRef, ProviderId, ProviderInfo};
 use protocol::permission::{
-    PermissionAskRequest, PermissionAskResponse, PermissionReply,
-    PermissionRequest, PermissionSavedInfo, PermissionSavedUpdate,
+    PermissionAskRequest, PermissionAskResponse, PermissionReply, PermissionRequest,
+    PermissionSavedInfo, PermissionSavedUpdate,
 };
 use protocol::plugin::{
     GuiBundle, InboxPublish, InboxPublishResponse, InboxRecord, PluginBundleRequest,
@@ -138,7 +141,10 @@ impl Kernel {
     }
 
     /// `GET /api/session/:sessionID/context`：压缩 checkpoint 之后的有效上下文。
-    pub async fn session_context(&self, session_id: SessionId) -> Result<Vec<Message>, KernelError> {
+    pub async fn session_context(
+        &self,
+        session_id: SessionId,
+    ) -> Result<Vec<Message>, KernelError> {
         self.request(|reply| Command::SessionContext { session_id, reply })
             .await
     }
@@ -312,9 +318,7 @@ impl Kernel {
     }
 
     /// `GET /api/permission/request`：列出全部挂起权限请求。
-    pub async fn list_permission_requests(
-        &self,
-    ) -> Result<Vec<PermissionRequest>, KernelError> {
+    pub async fn list_permission_requests(&self) -> Result<Vec<PermissionRequest>, KernelError> {
         self.request(|reply| Command::ListPermissionRequests { reply })
             .await
     }
@@ -324,11 +328,8 @@ impl Kernel {
         &self,
         session_id: SessionId,
     ) -> Result<Vec<PermissionRequest>, KernelError> {
-        self.request(|reply| Command::ListSessionPermissions {
-            session_id,
-            reply,
-        })
-        .await
+        self.request(|reply| Command::ListSessionPermissions { session_id, reply })
+            .await
     }
 
     /// `GET /api/session/:sessionID/permission/:requestID`：读取单条挂起请求。
@@ -382,11 +383,8 @@ impl Kernel {
         &self,
         project_id: Option<String>,
     ) -> Result<Vec<PermissionSavedInfo>, KernelError> {
-        self.request(|reply| Command::ListSavedPermissions {
-            project_id,
-            reply,
-        })
-        .await
+        self.request(|reply| Command::ListSavedPermissions { project_id, reply })
+            .await
     }
 
     /// `PATCH /api/permission/saved/:id`：修改已保存的允许规则。
@@ -396,19 +394,12 @@ impl Kernel {
         update: PermissionSavedUpdate,
     ) -> Result<PermissionSavedInfo, KernelError> {
         let id = id.into();
-        self.request(|reply| Command::UpdateSavedPermission {
-            id,
-            update,
-            reply,
-        })
-        .await
+        self.request(|reply| Command::UpdateSavedPermission { id, update, reply })
+            .await
     }
 
     /// `DELETE /api/permission/saved/:id`：删除已保存的允许规则。
-    pub async fn remove_saved_permission(
-        &self,
-        id: impl Into<String>,
-    ) -> Result<(), KernelError> {
+    pub async fn remove_saved_permission(&self, id: impl Into<String>) -> Result<(), KernelError> {
         let id = id.into();
         self.request(|reply| Command::RemoveSavedPermission { id, reply })
             .await
@@ -457,7 +448,8 @@ impl Kernel {
     }
 
     pub async fn list_credentials(&self) -> Result<Vec<CredentialEntry>, KernelError> {
-        self.request(|reply| Command::ListCredentials { reply }).await
+        self.request(|reply| Command::ListCredentials { reply })
+            .await
     }
 
     pub async fn create_credential(
@@ -484,6 +476,177 @@ impl Kernel {
 
     pub async fn delete_credential(&self, id: CredentialId) -> Result<(), KernelError> {
         self.request(|reply| Command::DeleteCredential { id, reply })
+            .await
+    }
+
+    /// `GET /api/integration`：列出可见集成及其方法、连接。
+    pub async fn list_integrations(&self) -> Result<Vec<IntegrationInfo>, KernelError> {
+        self.request(|reply| Command::ListIntegrations { reply })
+            .await
+    }
+
+    /// `GET /api/integration/{id}`：读取单个集成。
+    pub async fn get_integration(
+        &self,
+        integration_id: impl Into<String>,
+    ) -> Result<IntegrationInfo, KernelError> {
+        let integration_id = integration_id.into();
+        self.request(|reply| Command::GetIntegration {
+            integration_id,
+            reply,
+        })
+        .await
+    }
+
+    /// `POST /api/integration/{id}/connect/key`：保存 API 密钥凭据。
+    pub async fn connect_integration_key(
+        &self,
+        integration_id: impl Into<String>,
+        input: KeyConnectInput,
+    ) -> Result<(), KernelError> {
+        let integration_id = integration_id.into();
+        self.request(|reply| Command::ConnectIntegrationKey {
+            integration_id,
+            input,
+            reply,
+        })
+        .await
+    }
+
+    /// `POST /api/integration/{id}/connect/external`：保存外部凭据引用。
+    pub async fn connect_integration_external(
+        &self,
+        integration_id: impl Into<String>,
+        input: ExternalConnectInput,
+    ) -> Result<(), KernelError> {
+        let integration_id = integration_id.into();
+        self.request(|reply| Command::ConnectIntegrationExternal {
+            integration_id,
+            input,
+            reply,
+        })
+        .await
+    }
+
+    /// `POST /api/integration/{id}/connect/oauth`：发起 OAuth 授权尝试。
+    pub async fn connect_integration_oauth(
+        &self,
+        integration_id: impl Into<String>,
+        input: OAuthConnectInput,
+    ) -> Result<IntegrationAttempt, KernelError> {
+        let integration_id = integration_id.into();
+        self.request(|reply| Command::ConnectIntegrationOAuth {
+            integration_id,
+            input,
+            reply,
+        })
+        .await
+    }
+
+    /// `GET /api/integration/{id}/connect/oauth/{attempt}`：查询 OAuth 尝试状态。
+    pub async fn oauth_attempt_status(
+        &self,
+        integration_id: impl Into<String>,
+        attempt_id: impl Into<String>,
+    ) -> Result<IntegrationAttemptStatus, KernelError> {
+        let integration_id = integration_id.into();
+        let attempt_id = attempt_id.into();
+        self.request(|reply| Command::OAuthAttemptStatus {
+            integration_id,
+            attempt_id,
+            reply,
+        })
+        .await
+    }
+
+    /// `POST /api/integration/{id}/connect/oauth/{attempt}/complete`：完成 OAuth 尝试。
+    pub async fn complete_oauth_attempt(
+        &self,
+        integration_id: impl Into<String>,
+        attempt_id: impl Into<String>,
+        input: OAuthCompleteInput,
+    ) -> Result<(), KernelError> {
+        let integration_id = integration_id.into();
+        let attempt_id = attempt_id.into();
+        self.request(|reply| Command::CompleteOAuthAttempt {
+            integration_id,
+            attempt_id,
+            input,
+            reply,
+        })
+        .await
+    }
+
+    /// `POST /api/integration/{id}/connect/oauth/{attempt}/cancel`：取消 OAuth 尝试。
+    pub async fn cancel_oauth_attempt(
+        &self,
+        integration_id: impl Into<String>,
+        attempt_id: impl Into<String>,
+    ) -> Result<(), KernelError> {
+        let integration_id = integration_id.into();
+        let attempt_id = attempt_id.into();
+        self.request(|reply| Command::CancelOAuthAttempt {
+            integration_id,
+            attempt_id,
+            reply,
+        })
+        .await
+    }
+
+    /// `POST /api/integration/{id}/connect/command`：启动命令认证尝试。
+    pub async fn connect_integration_command(
+        &self,
+        integration_id: impl Into<String>,
+        input: CommandConnectInput,
+    ) -> Result<IntegrationCommandAttempt, KernelError> {
+        let integration_id = integration_id.into();
+        self.request(|reply| Command::ConnectIntegrationCommand {
+            integration_id,
+            input,
+            reply,
+        })
+        .await
+    }
+
+    /// `GET /api/integration/{id}/connect/command/{attempt}`：查询命令尝试状态。
+    pub async fn command_attempt_status(
+        &self,
+        integration_id: impl Into<String>,
+        attempt_id: impl Into<String>,
+    ) -> Result<IntegrationCommandAttemptStatus, KernelError> {
+        let integration_id = integration_id.into();
+        let attempt_id = attempt_id.into();
+        self.request(|reply| Command::CommandAttemptStatus {
+            integration_id,
+            attempt_id,
+            reply,
+        })
+        .await
+    }
+
+    /// `POST /api/integration/{id}/connect/command/{attempt}/cancel`：取消命令尝试。
+    pub async fn cancel_command_attempt(
+        &self,
+        integration_id: impl Into<String>,
+        attempt_id: impl Into<String>,
+    ) -> Result<(), KernelError> {
+        let integration_id = integration_id.into();
+        let attempt_id = attempt_id.into();
+        self.request(|reply| Command::CancelCommandAttempt {
+            integration_id,
+            attempt_id,
+            reply,
+        })
+        .await
+    }
+
+    /// `POST /api/experimental/integration/wellknown`：添加 well-known 集成来源。
+    pub async fn add_integration_wellknown(
+        &self,
+        url: impl Into<String>,
+    ) -> Result<(), KernelError> {
+        let url = url.into();
+        self.request(|reply| Command::AddIntegrationWellKnown { url, reply })
             .await
     }
 
@@ -520,7 +683,8 @@ impl Kernel {
 
     /// `GET /api/experimental/plugin/catalog`：合并本机与注册表插件目录。
     pub async fn catalog_plugins(&self) -> Result<Vec<PluginLocalEntry>, KernelError> {
-        self.request(|reply| Command::CatalogPlugins { reply }).await
+        self.request(|reply| Command::CatalogPlugins { reply })
+            .await
     }
 
     /// `GET /api/experimental/plugin/readme`：读取注册表发布的插件 README。
@@ -565,7 +729,8 @@ impl Kernel {
 
     /// `GET /api/experimental/plugin/inbox`：列出插件投递到应用 inbox 的消息。
     pub async fn plugin_inbox_list(&self) -> Result<Vec<InboxRecord>, KernelError> {
-        self.request(|reply| Command::PluginInboxList { reply }).await
+        self.request(|reply| Command::PluginInboxList { reply })
+            .await
     }
 
     /// `POST /api/experimental/plugin/inbox/publish`：以插件身份发布消息。

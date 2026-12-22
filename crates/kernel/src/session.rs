@@ -98,24 +98,22 @@ impl Session {
         let direction = decoded
             .as_ref()
             .map_or(PageDirection::Next, |cursor| cursor.direction);
-        let order = decoded.as_ref().map_or(
-            query.order.unwrap_or(MessageOrder::Desc),
-            |cursor| cursor.order,
-        );
+        let order = decoded
+            .as_ref()
+            .map_or(query.order.unwrap_or(MessageOrder::Desc), |cursor| {
+                cursor.order
+            });
         let effective = if matches!(direction, PageDirection::Previous) {
             flip_order(order)
         } else {
             order
         };
-        let Some((start, end)) = page_bounds(&self.messages, &decoded, effective)
-        else {
+        let Some((start, end)) = page_bounds(&self.messages, &decoded, effective) else {
             return Ok(SessionMessagesResponse::default());
         };
         let mut messages: Vec<Message> = self.messages[start..end]
             .iter()
-            .filter(|message| {
-                query.role.map_or(true, |role| message.role == role)
-            })
+            .filter(|message| query.role.map_or(true, |role| message.role == role))
             .cloned()
             .collect();
         if matches!(effective, MessageOrder::Desc) {
@@ -195,11 +193,7 @@ struct PageCursor {
     direction: PageDirection,
 }
 
-fn encode_cursor(
-    id: &MessageId,
-    order: MessageOrder,
-    direction: PageDirection,
-) -> String {
+fn encode_cursor(id: &MessageId, order: MessageOrder, direction: PageDirection) -> String {
     let payload = PageCursor {
         id: id.as_str().to_owned(),
         order,
@@ -210,7 +204,9 @@ fn encode_cursor(
 }
 
 fn decode_cursor(input: &str) -> Result<PageCursor, KernelError> {
-    let bytes = URL_SAFE_NO_PAD.decode(input).map_err(|_| invalid_cursor())?;
+    let bytes = URL_SAFE_NO_PAD
+        .decode(input)
+        .map_err(|_| invalid_cursor())?;
     serde_json::from_slice(&bytes).map_err(|_| invalid_cursor())
 }
 
@@ -257,12 +253,10 @@ fn summarize_message(message: &Message) -> Message {
                 name: call.name.clone(),
                 arguments: shorten(&call.arguments, 0),
             }),
-            ContentPart::ToolResult(result) => {
-                ContentPart::ToolResult(ToolResult {
-                    content: String::new(),
-                    ..result.clone()
-                })
-            }
+            ContentPart::ToolResult(result) => ContentPart::ToolResult(ToolResult {
+                content: String::new(),
+                ..result.clone()
+            }),
             other => other.clone(),
         })
         .collect();

@@ -114,9 +114,11 @@ pub fn path_key(path: &str) -> String {
 fn normalize_for_contains(value: &str) -> String {
     let key = comparable_path(value);
     let bytes = key.as_bytes();
-    let windows_style =
-        (bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'/')
-            || key.starts_with("//");
+    let windows_style = (bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && bytes[2] == b'/')
+        || key.starts_with("//");
     if windows_style {
         key.to_lowercase()
     } else {
@@ -174,7 +176,10 @@ pub fn get_filename_truncated(path: &str, max_length: usize) -> String {
     };
     let available = max_length.saturating_sub(extension.chars().count() + 1);
     if available == 0 {
-        let head: String = filename.chars().take(max_length.saturating_sub(1)).collect();
+        let head: String = filename
+            .chars()
+            .take(max_length.saturating_sub(1))
+            .collect();
         return format!("{head}…");
     }
     let head: String = filename.chars().take(available).collect();
@@ -254,9 +259,7 @@ pub fn managed_workspace_directories(project: &WorkspaceProject) -> Vec<&str> {
 }
 
 /// 所有项目的托管工作区清单。
-pub fn workspace_inventory<'a>(
-    projects: &'a [WorkspaceProject],
-) -> Vec<WorkspaceRef<'a>> {
+pub fn workspace_inventory<'a>(projects: &'a [WorkspaceProject]) -> Vec<WorkspaceRef<'a>> {
     projects
         .iter()
         .flat_map(|project| {
@@ -347,8 +350,7 @@ pub fn inspect_workspace_deletion<T: SessionLike>(
     status: WorkspaceStatus,
 ) -> WorkspaceDeleteInspection {
     WorkspaceDeleteInspection {
-        active: active_directory
-            .is_some_and(|directory| contains_directory(workspace, directory)),
+        active: active_directory.is_some_and(|directory| contains_directory(workspace, directory)),
         linked: sessions.iter().any(|session| {
             !session.session_archived()
                 && contains_directory(workspace, session.session_directory())

@@ -16,32 +16,32 @@
 //!
 //! 视觉组件位于 [`ui::session`]；本模块只负责模型、状态机、投影与回调接线。
 
+pub mod answer;
 pub mod commands;
 pub mod header;
 pub mod model;
 pub mod requests;
 pub mod timeline;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use gpui::{
-    ClickEvent, Context, Entity, Render, ScrollHandle, Window, prelude::*,
-};
+use ::timeline::types::Snapshot;
+use gpui::{ClickEvent, Context, Entity, IntoElement, Render, ScrollHandle, Window};
 use protocol::event::Event;
 use protocol::id::PermissionId;
 use protocol::permission::PermissionReply;
 use protocol::session::SessionSnapshot;
 use ui::selection::SelectionHandle;
 use ui::session::requests::{DockAction, PermissionReplyView};
-use ui::session::timeline::TimelineAction;
 use ui::theme::Theme;
 
 use crate::navigation::{Navigation, Route};
 
+use self::answer::{AnswerAction, AnswerView};
 use self::commands::{CommandAction, CommandContext, CommandId};
 use self::model::SessionModel;
 use self::requests::{
-    AutoApproveEvent, AutoApproveEffect, FormReply, PermissionDecision, RequestDock,
+    AutoApproveEffect, AutoApproveEvent, FormReply, PermissionDecision, RequestDock,
 };
 use self::timeline::{FollowEvent, FollowState};
 
@@ -58,9 +58,9 @@ pub enum Outgoing {
         request_id: PermissionId,
         effect: AutoApproveEffect,
     },
-    /// 问题、网页搜索或 MCP 征询答复，对应 `form.reply` / `websearch.providers`。
+    /// 问题、网页搜索或 MCP 征询答复；协议尚无 `form.reply`，当前不会产生。
     Form(FormReply),
-    /// 需要 runtime 执行的会话命令（导出、分叉、回退、重试等）。
+    /// 需要 runtime 执行的会话命令；未接入后端的命令已在可用性层禁用。
     Command(CommandId),
     /// 需要壳层执行的文本复制。
     CopyText(String),
@@ -74,7 +74,11 @@ pub struct Screen {
     follow: FollowState,
     scroll: ScrollHandle,
     selection: SelectionHandle,
-    expanded_tools: HashSet<String>,
+    /// 上一帧回答页快照，供行复用稳定键使用。
+    last_snapshot: Option<Snapshot>,
+    fold_overrides: HashMap<String, bool>,
+    open_groups: HashMap<String, bool>,
+    open_rows: HashSet<String>,
     pinned: bool,
     auto_approve: bool,
     outgoing: Vec<Outgoing>,
@@ -85,7 +89,10 @@ pub struct Screen {
 
 impl Screen {
     /// 创建会话屏幕；初始为空会话，后续由 `push_event` 或 `load_snapshot` 填充。
-    pub fn new(cx: &mut gpui::Context<Self>, navigation: gpui::Entity<crate::navigation::Navigation>) -> Self {
+    pub fn new(
+        cx: &mut gpui::Context<Self>,
+        navigation: gpui::Entity<crate::navigation::Navigation>,
+    ) -> Self {
         let _ = cx;
         Self {
             navigation,
@@ -94,7 +101,10 @@ impl Screen {
             follow: timeline::create_follow_state(),
             scroll: ScrollHandle::new(),
             selection: SelectionHandle::new(),
-            expanded_tools: HashSet::new(),
+            last_snapshot: None,
+            fold_overrides: HashMap::new(),
+            open_groups: HashMap::new(),
+            open_rows: HashSet::new(),
             pinned: false,
             auto_approve: false,
             outgoing: Vec::new(),
@@ -145,6 +155,8 @@ impl Screen {
                 }
             }
             Event::PermissionResolved { request_id, .. } => {
+                // `permission.resolved` 是权限回复的结果事件：先让停靠移除请求并
+                // 经 `Resolved` 迁移清理自动审批状态（如取消等待中的重试）。
                 for effect in self.dock.on_permission_resolved(request_id) {
                     self.outgoing.push(Outgoing::AutoApprove {
                         request_id: request_id.clone(),
@@ -152,7 +164,43 @@ impl Screen {
                     });
                 }
             }
-            _ => {}
+            // 其余事件只影响时间线模型，由 `model.apply` 收敛，不涉及停靠或审批状态。
+            Event::SessionCreated { .. }
+            | Event::MessageAppended { .. }
+            | Event::TurnStarted { .. }
+            | Event::AssistantDelta { .. }
+            | Event::ToolStarted { .. }
+            | Event::ToolCompleted { .. }
+            | Event::TurnCompleted { .. }
+            | Event::TurnFailed { .. }
+            | Event::TurnCancelled { .. }
+            | Event::ExecutionStarted { .. }
+            | Event::ExecutionSucceeded { .. }
+            | Event::ExecutionFailed { .. }
+            | Event::ExecutionInterrupted { .. }
+            | Event::StepStarted { .. }
+            | Event::StepEnded { .. }
+            | Event::StepFailed { .. }
+            | Event::TextStarted { .. }
+            | Event::TextDelta { .. }
+            | Event::TextEnded { .. }
+            | Event::ReasoningStarted { .. }
+            | Event::ReasoningDelta { .. }
+            | Event::ReasoningEnded { .. }
+            | Event::ToolInputStarted { .. }
+            | Event::ToolInputDelta { .. }
+            | Event::ToolInputEnded { .. }
+            | Event::ToolCalled { .. }
+            | Event::ToolSuccess { .. }
+            | Event::ToolFailed { .. }
+            | Event::RetryScheduled { .. }
+            | Event::ConfigUpdated {}
+            | Event::ProviderUpdated {}
+            | Event::ModelUpdated {}
+            | Event::CredentialUpdated {}
+            | Event::CredentialSwitched { .. }
+            | Event::PluginUpdated {}
+            | Event::IntegrationUpdated {} => {}
         }
         if timeline::is_following(&self.follow) {
             self.scroll.scroll_to_bottom();
@@ -165,7 +213,7 @@ impl Screen {
         let auto_approve = self.auto_approve;
         self.dock = RequestDock::new();
         self.dock.set_auto_approve(auto_approve);
-        self.expanded_tools.clear();
+        self.reset_answer_state();
         self.outgoing.clear();
         self.follow = timeline::create_follow_state();
         self.last_scroll_top = 0.;
@@ -227,35 +275,43 @@ impl Screen {
         self.dock
             .apply_auto_event(request_id, event)
             .into_iter()
-            .map(|effect| self.auto_outgoing(request_id, effect))
+            .filter_map(|effect| self.auto_outgoing(request_id, effect))
             .collect()
     }
 
     fn push_auto_effects(&mut self, effects: Vec<(PermissionId, AutoApproveEffect)>) {
         for (request_id, effect) in effects {
-            let outgoing = self.auto_outgoing(&request_id, effect);
-            self.outgoing.push(outgoing);
+            if let Some(outgoing) = self.auto_outgoing(&request_id, effect) {
+                self.outgoing.push(outgoing);
+            }
         }
     }
 
-    fn auto_outgoing(&self, request_id: &PermissionId, effect: AutoApproveEffect) -> Outgoing {
+    fn auto_outgoing(
+        &self,
+        request_id: &PermissionId,
+        effect: AutoApproveEffect,
+    ) -> Option<Outgoing> {
         match effect {
             AutoApproveEffect::Reply { session_id, .. } => {
-                Outgoing::Permission(PermissionDecision {
+                Some(Outgoing::Permission(PermissionDecision {
                     session_id,
                     request_id: request_id.clone(),
                     reply: PermissionReply::Once,
-                })
+                }))
             }
-            other => Outgoing::AutoApprove {
+            // 回复失败后的重试定时器需要后端回传权限回复结果事件才能驱动；
+            // 接线前不产生输出，避免根视图落入未接入报错分支。
+            AutoApproveEffect::ScheduleRetry { .. } => None,
+            effect => Some(Outgoing::AutoApprove {
                 request_id: request_id.clone(),
-                effect: other,
-            },
+                effect,
+            }),
         }
     }
 
-    #[allow(dead_code)]
-    fn handle_command(&mut self, id: CommandId, cx: &mut Context<Self>) {
+    /// 执行一条前端已支持的会话命令；禁用或未接入的命令直接忽略。
+    pub fn handle_command(&mut self, id: CommandId, cx: &mut Context<Self>) {
         let context = self.command_context();
         let Some(action) = commands::select(id, &context) else {
             return;
@@ -268,7 +324,7 @@ impl Screen {
             }
             CommandAction::ClearScreen => {
                 self.model.clear_screen();
-                self.expanded_tools.clear();
+                self.reset_answer_state();
                 self.follow = timeline::create_follow_state();
                 self.scroll.scroll_to_bottom();
             }
@@ -286,11 +342,22 @@ impl Screen {
                 }
             }
             CommandAction::CopyProjectId => {
-                self.outgoing.push(Outgoing::Command(id));
+                if let Some(project_id) = context.project_id {
+                    self.outgoing.push(Outgoing::CopyText(project_id));
+                }
             }
-            _ => {
-                self.outgoing.push(Outgoing::Command(id));
+            CommandAction::Compact => {
+                self.outgoing.push(Outgoing::Command(CommandId::Compact));
             }
+            CommandAction::Undo
+            | CommandAction::Resend
+            | CommandAction::Redo
+            | CommandAction::MoveBackground
+            | CommandAction::OpenFork
+            | CommandAction::Export
+            | CommandAction::FocusInput
+            | CommandAction::PreviousMessage
+            | CommandAction::NextMessage => {}
         }
     }
 
@@ -328,6 +395,35 @@ impl Screen {
         }
     }
 
+    /// 清空回答页的折叠与展开状态，并丢弃上一帧快照。
+    fn reset_answer_state(&mut self) {
+        self.last_snapshot = None;
+        self.fold_overrides.clear();
+        self.open_groups.clear();
+        self.open_rows.clear();
+    }
+
+    /// 处理回答页上抛的动作。
+    fn handle_answer_action(&mut self, action: AnswerAction) {
+        match action {
+            AnswerAction::ToggleFold(key) => {
+                let folded = self.fold_overrides.get(&key).copied().unwrap_or(true);
+                self.fold_overrides.insert(key, !folded);
+            }
+            AnswerAction::ToggleGroup { key, open } => {
+                self.open_groups.insert(key, open);
+            }
+            AnswerAction::ToggleRow(key) => {
+                if !self.open_rows.remove(&key) {
+                    self.open_rows.insert(key);
+                }
+            }
+            AnswerAction::Copy(text) => self.outgoing.push(Outgoing::CopyText(text)),
+            // 分叉会话尚无后端协议，不产生会落入根视图报错分支的命令输出。
+            AnswerAction::Fork(_) => {}
+        }
+    }
+
     /// 处理停靠控件动作：更新停靠状态并把需要外发的结果推入 `outgoing`。
     fn handle_dock_action(&mut self, action: DockAction, cx: &mut Context<Self>) {
         match action {
@@ -352,22 +448,14 @@ impl Screen {
                 self.dock.shift_question_tab(delta);
                 cx.notify();
             }
-            DockAction::QuestionSubmit => {
-                if let Some(reply) = self.dock.submit_question() {
-                    self.outgoing.push(Outgoing::Form(reply));
-                    cx.notify();
-                }
-            }
+            // 协议尚无 `form.reply`，停靠卡片只读展示并禁用提交按钮；这里不再
+            // 产生无人消费的 `Outgoing::Form`。
+            DockAction::QuestionSubmit => {}
             DockAction::WebSearchSelect(value) => {
                 self.dock.select_websearch(value);
                 cx.notify();
             }
-            DockAction::WebSearchSubmit { disable } => {
-                if let Some(reply) = self.dock.submit_websearch(disable) {
-                    self.outgoing.push(Outgoing::Form(reply));
-                    cx.notify();
-                }
-            }
+            DockAction::WebSearchSubmit { .. } => {}
         }
     }
 }
@@ -377,29 +465,28 @@ impl Render for Screen {
         let theme = Theme::from_appearance(window.appearance());
         self.sync_scroll_follow();
 
-        // 工作步骤按值返回，先落到局部变量供时间线视图借用。
-        let working_step = self.model.working_step();
-        let timeline_view = timeline::project(
-            &self.model,
-            &self.expanded_tools,
-            working_step.as_ref(),
-        );
+        let projected = self::timeline::project_answer(&self.model, self.last_snapshot.as_ref());
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_millis() as i64)
+            .unwrap_or(0);
+        let answer_view = AnswerView {
+            snapshot: &projected.snapshot,
+            fold_overrides: &self.fold_overrides,
+            open_groups: &self.open_groups,
+            open_rows: &self.open_rows,
+            now_ms,
+        };
         let timeline_entity = cx.weak_entity();
-        let timeline_content = ui::session::timeline::render(
-            &theme,
-            &timeline_view,
-            &self.selection,
-            move |action, _window, cx| match action {
-                TimelineAction::ToggleTool(tool_id) => {
-                    let _ = timeline_entity.update(cx, |this, cx| {
-                        if !this.expanded_tools.remove(tool_id.as_str()) {
-                            this.expanded_tools.insert(tool_id);
-                        }
-                        cx.notify();
-                    });
-                }
-            },
-        );
+        let timeline_content = answer_view
+            .render(&theme, &self.selection, move |action, _window, cx| {
+                let _ = timeline_entity.update(cx, |this, cx| {
+                    this.handle_answer_action(action);
+                    cx.notify();
+                });
+            })
+            .into_any_element();
+        self.last_snapshot = Some(projected.snapshot);
 
         let dock_view = requests::project(&self.dock);
         let dock_entity = cx.weak_entity();
@@ -423,8 +510,7 @@ impl Render for Screen {
             dock,
             move |_: &ClickEvent, _window, cx| {
                 let _ = screen_entity.update(cx, |this, cx| {
-                    this.follow =
-                        timeline::transition_follow(&this.follow, &FollowEvent::Follow);
+                    this.follow = timeline::transition_follow(&this.follow, &FollowEvent::Follow);
                     this.scroll.scroll_to_bottom();
                     cx.notify();
                 });

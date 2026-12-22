@@ -15,8 +15,7 @@ const TIMEOUT: Duration = Duration::from_secs(8);
 
 const TIMEOUT_MESSAGE: &str = "The request timed out. Check the endpoint URL and try again.";
 const AUTH_MESSAGE: &str = "The API key is invalid or expired. Check the key and try again.";
-const ENDPOINT_MESSAGE: &str =
-    "This endpoint did not return a model list. Check the URL: OpenAI-compatible endpoints usually end with /v1.";
+const ENDPOINT_MESSAGE: &str = "This endpoint did not return a model list. Check the URL: OpenAI-compatible endpoints usually end with /v1.";
 const CONNECTION_MESSAGE: &str =
     "Could not connect to this endpoint. Check the URL and that the server is reachable.";
 
@@ -29,7 +28,12 @@ pub(crate) async fn list(
     let client = reqwest::Client::builder()
         .timeout(TIMEOUT)
         .build()
-        .map_err(|error| failure(format!("Could not list models from this endpoint: {error}"), "provider.models"))?;
+        .map_err(|error| {
+            failure(
+                format!("Could not list models from this endpoint: {error}"),
+                "provider.models",
+            )
+        })?;
     let mut request = client.get(&url);
     if let Some(key) = api_key.filter(|key| !key.is_empty()) {
         request = request.bearer_auth(key);
@@ -51,8 +55,10 @@ pub(crate) async fn list(
     if body.trim().is_empty() {
         return Err(failure(ENDPOINT_MESSAGE, "provider.models.address"));
     }
-    let parsed: Value = serde_json::from_str(&body).map_err(|_| failure(ENDPOINT_MESSAGE, "provider.models.address"))?;
-    Ok(parse_entries(&parsed).ok_or_else(|| failure(ENDPOINT_MESSAGE, "provider.models.address"))?)
+    let parsed: Value = serde_json::from_str(&body)
+        .map_err(|_| failure(ENDPOINT_MESSAGE, "provider.models.address"))?;
+    Ok(parse_entries(&parsed)
+        .ok_or_else(|| failure(ENDPOINT_MESSAGE, "provider.models.address"))?)
 }
 
 fn map_transport_error(error: reqwest::Error) -> KernelError {

@@ -12,5 +12,5 @@ pub use self::call::*;
 pub use self::delegation::*;
 pub use self::reply::*;
 
-pub use super::model::{HeardReply, ToolCall, VoiceEvent, VoiceFailureReason, VoiceSpeaker};
 use super::model::VoiceReply;
+pub use super::model::{HeardReply, ToolCall, VoiceEvent, VoiceFailureReason, VoiceSpeaker};

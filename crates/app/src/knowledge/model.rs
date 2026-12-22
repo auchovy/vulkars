@@ -304,10 +304,18 @@ impl ImportJobs {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PreviewState {
     Idle,
-    Loading { path: String },
-    Ready { path: String, text: String },
+    Loading {
+        path: String,
+    },
+    Ready {
+        path: String,
+        text: String,
+    },
     /// 读取失败保留路径，便于对同一份文件重试。
-    Failed { path: String, message: String },
+    Failed {
+        path: String,
+        message: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -391,13 +399,19 @@ pub enum SearchState {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SearchEvent {
-    QuerySubmitted { query: String, attempt: u64 },
+    QuerySubmitted {
+        query: String,
+        attempt: u64,
+    },
     QueryCompleted {
         attempt: u64,
         hits: Vec<SearchHit>,
         elapsed: u64,
     },
-    QueryFailed { attempt: u64, message: String },
+    QueryFailed {
+        attempt: u64,
+        message: String,
+    },
     QueryCleared,
 }
 
@@ -405,9 +419,7 @@ pub enum SearchEvent {
 pub fn search_transition(state: SearchState, event: SearchEvent) -> SearchState {
     match event {
         SearchEvent::QueryCleared => SearchState::Idle,
-        SearchEvent::QuerySubmitted { query, attempt } => {
-            SearchState::Searching { query, attempt }
-        }
+        SearchEvent::QuerySubmitted { query, attempt } => SearchState::Searching { query, attempt },
         SearchEvent::QueryCompleted {
             attempt,
             hits,
@@ -457,8 +469,7 @@ pub fn discard_group(reason: DiscardReason) -> DiscardGroup {
 
 /// 被转换的文档以 Markdown 存储，因此库内名称与原文件名不同。
 pub fn is_converted(file: &KnowledgeFile) -> bool {
-    file.name.to_lowercase().ends_with(".md")
-        && !file.source.to_lowercase().ends_with(".md")
+    file.name.to_lowercase().ends_with(".md") && !file.source.to_lowercase().ends_with(".md")
 }
 
 /// 导入根目录的最后一段：根目录本身已经代表知识库名称。

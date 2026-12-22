@@ -121,7 +121,9 @@ fn resolve_kind(
     if wanted.is_none() && kind != PluginKind::Server {
         return Ok(None);
     }
-    let expected = wanted.map(str::to_owned).unwrap_or_else(|| format!("{}/main", kind.id()));
+    let expected = wanted
+        .map(str::to_owned)
+        .unwrap_or_else(|| format!("{}/main", kind.id()));
     Err(format!(
         "This plugin bundle has no {} entry. Expected {}; tried {}.",
         kind.id(),
@@ -278,7 +280,9 @@ fn parse_skills(
         };
         if let Some(has_file) = has_file {
             if !has_file(&path) {
-                return Err(format!("This plugin bundle is incomplete: {path} is missing."));
+                return Err(format!(
+                    "This plugin bundle is incomplete: {path} is missing."
+                ));
             }
         }
         skills.push(ManifestSkill {
@@ -317,9 +321,7 @@ fn parse_string_list(input: &Value) -> Option<Vec<String>> {
         .collect()
 }
 
-fn parse_configuration(
-    input: Option<&Value>,
-) -> Result<Option<PluginConfiguration>, String> {
+fn parse_configuration(input: Option<&Value>) -> Result<Option<PluginConfiguration>, String> {
     let Some(input) = input else {
         return Ok(None);
     };
@@ -365,7 +367,10 @@ pub fn runtime_of(input: Option<&Value>) -> Option<ManifestRuntime> {
     parse_runtime(input).ok().flatten()
 }
 
-fn parse_requires(input: Option<&Value>, vulkara_version: Option<&str>) -> Result<Option<ManifestRequires>, String> {
+fn parse_requires(
+    input: Option<&Value>,
+    vulkara_version: Option<&str>,
+) -> Result<Option<ManifestRequires>, String> {
     let Some(input) = input else {
         return Ok(None);
     };
@@ -389,9 +394,7 @@ fn parse_requires(input: Option<&Value>, vulkara_version: Option<&str>) -> Resul
             ));
         }
     }
-    Ok(Some(ManifestRequires {
-        vulkara: required,
-    }))
+    Ok(Some(ManifestRequires { vulkara: required }))
 }
 
 fn parse_files(input: Option<&Value>) -> Result<Option<Vec<ManifestFile>>, String> {
@@ -493,16 +496,16 @@ pub fn display_of(manifest: &Value) -> Option<PluginDisplay> {
     let display = manifest.get("display")?.as_object()?;
     let name = display.get("name")?.as_str()?.to_owned();
     let description = display.get("description")?.as_str()?.to_owned();
-    let skills = skills_of(display.get("skills"))
-        .or_else(|| skills_of(manifest.get("skills")));
-    let tools = display.get("tools").and_then(Value::as_array).and_then(
-        |items| {
+    let skills = skills_of(display.get("skills")).or_else(|| skills_of(manifest.get("skills")));
+    let tools = display
+        .get("tools")
+        .and_then(Value::as_array)
+        .and_then(|items| {
             items
                 .iter()
                 .map(|item| item.as_str().map(str::to_owned))
                 .collect::<Option<Vec<_>>>()
-        },
-    );
+        });
     let category = display
         .get("category")
         .and_then(Value::as_str)

@@ -13,7 +13,10 @@ pub enum TaskState {
     Refreshing(Vec<ScheduleInfo>),
     Ready(Vec<ScheduleInfo>),
     /// 加载失败保留已显示的内容，重试时不会变成空白页。
-    Error { message: String, tasks: Vec<ScheduleInfo> },
+    Error {
+        message: String,
+        tasks: Vec<ScheduleInfo>,
+    },
 }
 
 impl TaskState {
@@ -42,9 +45,9 @@ pub enum TaskEvent {
 pub fn tasks_of(state: &TaskState) -> &[ScheduleInfo] {
     match state {
         TaskState::Loading => &[],
-        TaskState::Refreshing(tasks)
-        | TaskState::Ready(tasks)
-        | TaskState::Error { tasks, .. } => tasks,
+        TaskState::Refreshing(tasks) | TaskState::Ready(tasks) | TaskState::Error { tasks, .. } => {
+            tasks
+        }
     }
 }
 
@@ -71,7 +74,9 @@ pub fn transition(state: TaskState, event: TaskEvent) -> TaskState {
                 upsert(&mut tasks, task);
                 TaskState::Ready(tasks)
             }
-            TaskState::Error { tasks: mut list, .. } => {
+            TaskState::Error {
+                tasks: mut list, ..
+            } => {
                 upsert(&mut list, task);
                 TaskState::Ready(list)
             }
@@ -86,7 +91,9 @@ pub fn transition(state: TaskState, event: TaskEvent) -> TaskState {
                 tasks.retain(|task| task.id != id);
                 TaskState::Ready(tasks)
             }
-            TaskState::Error { tasks: mut list, .. } => {
+            TaskState::Error {
+                tasks: mut list, ..
+            } => {
                 list.retain(|task| task.id != id);
                 TaskState::Ready(list)
             }

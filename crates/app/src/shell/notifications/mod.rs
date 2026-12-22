@@ -20,9 +20,7 @@ pub use legacy_migration::{
     legacy_retry_delay, transition_legacy_migration,
 };
 pub use sound::{SOUND_OPTIONS, SOUND_SERIES, SoundOption, SoundSeries};
-pub use toast::{
-    Toast, ToastAction, ToastActionVariant, ToastOptions, ToastQueue, ToastVariant,
-};
+pub use toast::{Toast, ToastAction, ToastActionVariant, ToastOptions, ToastQueue, ToastVariant};
 pub use unread::{
     SessionTime, UnreadSession, is_session_unread, select_legacy_hidden_reports,
     select_session_unread,

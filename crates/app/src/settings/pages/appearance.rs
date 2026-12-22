@@ -7,9 +7,8 @@ use gpui::{AnyElement, Context, IntoElement, prelude::*};
 
 use ui::theme::Theme;
 
-use crate::settings::model::ReduceMotion;
-use crate::settings::screen::ColorScheme;
 use crate::settings::Screen;
+use crate::settings::model::ReduceMotion;
 
 use super::{
     action_button, chip, controls_row, note, page_body, page_header, row, section, segmented,
@@ -17,19 +16,6 @@ use super::{
 
 pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -> AnyElement {
     let appearance = screen.settings().appearance.clone();
-
-    let color_scheme = row(theme, "配色方案", "选择浅色、深色，或跟随系统外观。").child(segmented(
-        theme,
-        "settings-color-scheme",
-        screen.color_scheme,
-        &[
-            (ColorScheme::Light, "浅色"),
-            (ColorScheme::Dark, "深色"),
-            (ColorScheme::System, "跟随系统"),
-        ],
-        |screen, value| screen.color_scheme = value,
-        cx,
-    ));
 
     let ui_font = font_row(
         theme,
@@ -68,20 +54,6 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
         cx,
     ));
 
-    let zoom = row(theme, "缩放", "放大应用中的文字和控件").child(segmented(
-        theme,
-        "settings-zoom",
-        screen.zoom_percent,
-        &[
-            (90.0, "90%"),
-            (100.0, "100%"),
-            (110.0, "110%"),
-            (125.0, "125%"),
-        ],
-        |screen, value| screen.zoom_percent = value,
-        cx,
-    ));
-
     let reduce_motion = row(theme, "减少动态效果", "减少动画，或跟随系统设置").child(segmented(
         theme,
         "settings-reduce-motion",
@@ -97,12 +69,6 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
 
     page_body(vec![
         page_header(theme, "外观", "自定义主题和字体").into_any_element(),
-        section(
-            theme,
-            Some("主题"),
-            vec![color_scheme.into_any_element()],
-        )
-        .into_any_element(),
         section(
             theme,
             Some("字体"),
@@ -123,7 +89,6 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
             Some("显示"),
             vec![
                 font_size.into_any_element(),
-                zoom.into_any_element(),
                 reduce_motion.into_any_element(),
             ],
         )

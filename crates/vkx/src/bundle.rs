@@ -13,9 +13,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use protocol::plugin::Manifest;
 
+use crate::VkxError;
 use crate::manifest;
 use crate::paths::PluginPaths;
-use crate::VkxError;
 
 /// 宿主在运行时接管的模块；旧安装留下的链接必须清掉，避免钉死旧版本或悬空。
 const HOST_MODULES: [&str; 3] = ["effect", "@vulkara/vkx", "@vulkara/schema"];
@@ -57,15 +57,13 @@ pub fn install(input: InstallInput<'_>) -> Result<Installed, VkxError> {
         None => find(&paths, input.id, input.version, input.config, input.cwd)?,
     };
     let bytes = std::fs::read(&file).map_err(|error| VkxError::Invalid(error.to_string()))?;
-    let entries = archive::read(&bytes)
-        .map_err(|error| VkxError::Invalid(error.to_string()))?;
+    let entries = archive::read(&bytes).map_err(|error| VkxError::Invalid(error.to_string()))?;
     let manifest = manifest::parse_bundle_manifest(&entries, input.vulkara_version)
         .map_err(VkxError::Invalid)?;
     validate_bundle(&manifest, &input, &entries)?;
 
     let plugins = paths.install_root();
-    std::fs::create_dir_all(&plugins)
-        .map_err(|error| VkxError::Invalid(error.to_string()))?;
+    std::fs::create_dir_all(&plugins).map_err(|error| VkxError::Invalid(error.to_string()))?;
     let target = plugins.join(&manifest.id);
 
     if is_directory(&target) {
@@ -82,15 +80,13 @@ pub fn install(input: InstallInput<'_>) -> Result<Installed, VkxError> {
     }
 
     let staging = paths.staging_root();
-    std::fs::create_dir_all(&staging)
-        .map_err(|error| VkxError::Invalid(error.to_string()))?;
+    std::fs::create_dir_all(&staging).map_err(|error| VkxError::Invalid(error.to_string()))?;
     let tmp = staging.join(format!(
         "{}.tmp-{}",
         manifest.id.replace(['/', '\\'], "+"),
         random_suffix()
     ));
-    std::fs::create_dir_all(&tmp)
-        .map_err(|error| VkxError::Invalid(error.to_string()))?;
+    std::fs::create_dir_all(&tmp).map_err(|error| VkxError::Invalid(error.to_string()))?;
     let result = (|| -> Result<(), VkxError> {
         archive::extract_entries(&entries, &tmp)
             .map_err(|error| VkxError::Invalid(error.to_string()))?;
@@ -100,8 +96,7 @@ pub fn install(input: InstallInput<'_>) -> Result<Installed, VkxError> {
             std::fs::create_dir_all(parent)
                 .map_err(|error| VkxError::Invalid(error.to_string()))?;
         }
-        std::fs::rename(&tmp, &target)
-            .map_err(|error| VkxError::Invalid(error.to_string()))?;
+        std::fs::rename(&tmp, &target).map_err(|error| VkxError::Invalid(error.to_string()))?;
         touch(&plugins);
         Ok(())
     })();
@@ -142,10 +137,7 @@ fn validate_bundle(
         }
     }
     for declared in manifest.files.iter().flatten() {
-        let Some(entry) = entries
-            .iter()
-            .find(|entry| entry.path == declared.path)
-        else {
+        let Some(entry) = entries.iter().find(|entry| entry.path == declared.path) else {
             return Err(VkxError::Invalid(format!(
                 "This bundle is incomplete: {} is missing.",
                 declared.path
@@ -201,9 +193,7 @@ fn find(
             if !metadata.is_file() {
                 continue;
             }
-            let mtime = metadata
-                .modified()
-                .unwrap_or(UNIX_EPOCH);
+            let mtime = metadata.modified().unwrap_or(UNIX_EPOCH);
             candidates.push((path, mtime));
         }
     }
@@ -222,11 +212,7 @@ fn find(
     Ok(candidates.remove(0).0)
 }
 
-fn find_local(
-    paths: &PluginPaths,
-    id: &str,
-    version: Option<&str>,
-) -> Option<PathBuf> {
+fn find_local(paths: &PluginPaths, id: &str, version: Option<&str>) -> Option<PathBuf> {
     let directory = paths.local_root().join(id);
     let Ok(entries) = std::fs::read_dir(&directory) else {
         return None;
@@ -253,11 +239,7 @@ fn find_local(
 }
 
 /// 卸载已安装的包；旧版本安装过的 `config/plugins/<id>` 也一并清理。
-pub fn uninstall(
-    id: &str,
-    home: &Path,
-    config: &Path,
-) -> Result<Uninstalled, VkxError> {
+pub fn uninstall(id: &str, home: &Path, config: &Path) -> Result<Uninstalled, VkxError> {
     let paths = PluginPaths::new(home.to_path_buf());
     let plugins = paths.install_root();
     let targets = [plugins.join(id), config.join("plugins").join(id)];

@@ -3,16 +3,16 @@
 
 //! 定时任务屏幕：业务状态、事件处理与视图投影；视觉组件位于 [`ui::scheduled`]。
 //! 对应 Electron `packages/app/src/scheduled/{route,new-dialog}.tsx`。
+//!
+//! 列表是单栏融合页：任务按运行中/已暂停/已完成分组，点击卡片内联展开详情。
 
 use std::collections::BTreeMap;
 
-use gpui::{Context, Entity, IntoElement, Render, Subscription, Window};
-
-use ui::scheduled::{
-    DetailView, FilterChipView, FormStep, FrequencyView, ListBody, ListView, LogEntryView,
-    LogsView, NewTaskView, PaneView, PermissionView, ProjectView, ScheduledAction, ScheduledView,
-    StatusAction, TaskRowView, Tone,
+use gpui::{
+    ClickEvent, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, Render, Subscription,
+    Window,
 };
+
 use ui::theme::Theme;
 
 use crate::navigation::Navigation;
@@ -20,11 +20,16 @@ use crate::navigation::Navigation;
 use super::describe::{ScheduleOutcome, ScheduleStatus, format_time};
 use super::machine::{TaskEvent, TaskState, tasks_of, transition};
 use super::model::{
-    NewTaskEvent, NewTaskForm, NewTaskInput, NewTaskStep, PermissionScope, ProjectOption,
-    RunLogs, SCHEDULED_FILTERS, ScheduleInfo, ScheduleTone, ScheduledFilter,
-    default_folder_name, matches, output_preview, prompt_of, tone_of, visible,
+    NewTaskEvent, NewTaskForm, NewTaskInput, NewTaskStep, PermissionScope, ProjectOption, RunLogs,
+    ScheduleInfo, ScheduleTone, ScheduledFilter, default_folder_name, output_preview, prompt_of,
+    tone_of, visible,
 };
 use super::recurrence::{FrequencyKind, Recurrence};
+use super::view::{
+    FormStep, FrequencyView, LogEntryView, LogsView, NewTaskView, PaneView, PermissionView,
+    ProjectView, ScheduledAction, ScheduledView, StatusAction, TaskBodyView, TaskEmptyView,
+    TaskGroupView, TaskRowView, Tone,
+};
 
 const FREQUENCIES: [FrequencyKind; 5] = [
     FrequencyKind::Hourly,
@@ -37,12 +42,16 @@ const FREQUENCIES: [FrequencyKind; 5] = [
 const PERMISSION_SCOPES: [PermissionScope; 2] =
     [PermissionScope::Default, PermissionScope::ReadOnly];
 
+/// 当前协议与后端没有定时任务接口；未接入前隐藏所有写操作，避免点击后报错。
+const SCHEDULE_BACKEND_SUPPORTED: bool = false;
+
 /// 定时任务屏幕实体。主 agent 在路由分发处用 [`Screen::new`] 创建并按需渲染。
 pub struct Screen {
     _navigation_sub: Subscription,
     pub state: TaskState,
-    pub filter: ScheduledFilter,
     pub query: String,
+    pub search_open: bool,
+    pub search_focus: FocusHandle,
     pub selected: Option<String>,
     pub expanded: Option<String>,
     pub logs: RunLogs,
@@ -61,8 +70,9 @@ impl Screen {
         Self {
             _navigation_sub: subscription,
             state: TaskState::Loading,
-            filter: ScheduledFilter::All,
             query: String::new(),
+            search_open: false,
+            search_focus: cx.focus_handle(),
             selected: None,
             expanded: None,
             logs: RunLogs::Idle,
@@ -104,7 +114,7 @@ impl Screen {
         cx.notify();
     }
 
-    /// 驱动层拿到创建结果后调用：成功时替换列表并关闭对话框，失败时保留表单供修改重试。
+    /// 驱动层拿到创建结果后调用：成功时替换列表并关闭表单，失败时保留表单供修改重试。
     pub fn finish_create(&mut self, saved: Option<ScheduleInfo>, cx: &mut Context<Self>) {
         self.pending_create = None;
         if let Some(form) = self.new_task.as_mut() {
@@ -112,7 +122,6 @@ impl Screen {
         }
         if let Some(task) = saved {
             self.new_task = None;
-            self.filter = ScheduledFilter::All;
             self.query.clear();
             self.selected = Some(task.id.clone());
             self.expanded = Some(task.id.clone());
@@ -123,6 +132,9 @@ impl Screen {
     }
 
     pub fn open_new_task(&mut self, cx: &mut Context<Self>) {
+        if !SCHEDULE_BACKEND_SUPPORTED {
+            return;
+        }
         let directory = self
             .projects
             .first()
@@ -143,6 +155,9 @@ impl Screen {
     }
 
     fn submit_new_task(&mut self, cx: &mut Context<Self>) {
+        if !SCHEDULE_BACKEND_SUPPORTED {
+            return;
+        }
         let Some(form) = self.new_task.as_mut() else {
             return;
         };
@@ -155,20 +170,21 @@ impl Screen {
     }
 
     fn sync_selection(&mut self) {
-        let rows = visible(tasks_of(&self.state), self.filter, &self.query);
-        let still_visible = self
+        let rows = visible(tasks_of(&self.state), ScheduledFilter::All, &self.query);
+        let still_visible = |id: &str| rows.iter().any(|task| task.id == id);
+        if self
             .selected
             .as_deref()
-            .is_some_and(|id| rows.iter().any(|task| task.id == id));
-        if !still_visible {
-            self.selected = rows.first().map(|task| task.id.clone());
+            .is_some_and(|id| !still_visible(id))
+        {
+            self.selected = None;
         }
-        let expanded_visible = self
+        if self
             .expanded
             .as_deref()
-            .is_some_and(|id| rows.iter().any(|task| task.id == id));
-        if !expanded_visible {
-            self.expanded = self.selected.clone();
+            .is_some_and(|id| !still_visible(id))
+        {
+            self.expanded = None;
         }
     }
 
@@ -180,28 +196,6 @@ impl Screen {
             self.expanded = Some(id.clone());
         }
         self.selected = Some(id);
-    }
-
-    fn set_status(&mut self, task: &ScheduleInfo, cx: &mut Context<Self>) {
-        // 占位：真实接线时在此调用 schedule.pause / schedule.resume，再派发 task.upserted。
-        let mut updated = task.clone();
-        updated.status = if task.status == ScheduleStatus::Paused {
-            ScheduleStatus::Active
-        } else {
-            ScheduleStatus::Paused
-        };
-        self.dispatch(TaskEvent::TaskUpserted(updated), cx);
-    }
-
-    fn remove(&mut self, task: &ScheduleInfo, cx: &mut Context<Self>) {
-        // 占位：真实接线时在此调用 schedule.delete 与 session.remove。
-        if self.selected.as_deref() == Some(task.id.as_str()) {
-            self.selected = None;
-        }
-        if self.expanded.as_deref() == Some(task.id.as_str()) {
-            self.expanded = None;
-        }
-        self.dispatch(TaskEvent::TaskRemoved(task.id.clone()), cx);
     }
 
     fn project_of(&self, task: &ScheduleInfo) -> Option<String> {
@@ -219,38 +213,34 @@ impl Screen {
         Some(default_folder_name(directory))
     }
 
-    fn on_action(&mut self, action: ScheduledAction, cx: &mut Context<Self>) {
+    fn on_action(&mut self, action: ScheduledAction, window: &mut Window, cx: &mut Context<Self>) {
         match action {
-            ScheduledAction::Retry => self.dispatch(TaskEvent::LoadStarted, cx),
-            ScheduledAction::OpenNewTask => self.open_new_task(cx),
-            ScheduledAction::SelectFilter(index) => {
-                let Some(filter) = SCHEDULED_FILTERS.get(index) else {
-                    return;
-                };
-                self.filter = *filter;
-                self.sync_selection();
+            ScheduledAction::ToggleSearch => {
+                self.search_open = !self.search_open;
+                if self.search_open {
+                    window.focus(&self.search_focus, cx);
+                } else {
+                    self.query.clear();
+                    self.sync_selection();
+                }
                 cx.notify();
             }
+            ScheduledAction::Retry => {
+                if SCHEDULE_BACKEND_SUPPORTED {
+                    self.dispatch(TaskEvent::LoadStarted, cx);
+                }
+            }
+            ScheduledAction::OpenNewTask => self.open_new_task(cx),
             ScheduledAction::SelectTask(index) => {
-                let rows = visible(tasks_of(&self.state), self.filter, &self.query);
+                let rows = self.flat_visible();
                 let Some(task) = rows.get(index) else {
                     return;
                 };
                 self.select(&task.id);
                 cx.notify();
             }
-            ScheduledAction::ToggleTaskStatus => {
-                let Some(task) = self.selected_task() else {
-                    return;
-                };
-                self.set_status(&task, cx);
-            }
-            ScheduledAction::DeleteTask => {
-                let Some(task) = self.selected_task() else {
-                    return;
-                };
-                self.remove(&task, cx);
-            }
+            // 后端未接入暂停/恢复/删除接口，详情页不展示这些按钮。
+            ScheduledAction::ToggleTaskStatus | ScheduledAction::DeleteTask => {}
             ScheduledAction::CancelNewTask => self.close_new_task(cx),
             ScheduledAction::NextStep => {
                 if let Some(form) = self.new_task.as_mut() {
@@ -293,16 +283,56 @@ impl Screen {
         }
     }
 
-    fn selected_task(&self) -> Option<ScheduleInfo> {
-        let rows = visible(tasks_of(&self.state), self.filter, &self.query);
-        let id = self.selected.as_deref()?;
-        rows.iter().find(|task| task.id == id).cloned()
+    /// 搜索过滤后的任务按状态分组：运行中、已暂停、已完成，只保留非空分组。
+    fn grouped_tasks(&self) -> Vec<(&'static str, Vec<ScheduleInfo>)> {
+        let rows = visible(tasks_of(&self.state), ScheduledFilter::All, &self.query);
+        let mut groups = Vec::new();
+        for (title, status) in [
+            ("运行中", ScheduleStatus::Active),
+            ("已暂停", ScheduleStatus::Paused),
+            ("已完成", ScheduleStatus::Done),
+        ] {
+            let tasks: Vec<ScheduleInfo> = rows
+                .iter()
+                .filter(|task| task.status == status)
+                .cloned()
+                .collect();
+            if !tasks.is_empty() {
+                groups.push((title, tasks));
+            }
+        }
+        groups
+    }
+
+    /// 与卡片渲染顺序一致的可见任务扁平列表。
+    fn flat_visible(&self) -> Vec<ScheduleInfo> {
+        self.grouped_tasks()
+            .into_iter()
+            .flat_map(|(_, tasks)| tasks)
+            .collect()
+    }
+
+    fn on_search_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        if event.keystroke.key.eq_ignore_ascii_case("escape") {
+            if self.query.is_empty() {
+                self.search_open = false;
+            } else {
+                self.query.clear();
+                self.sync_selection();
+            }
+            cx.notify();
+            return;
+        }
+        if ui::module::edit_query(&mut self.query, event) {
+            self.sync_selection();
+            cx.notify();
+        }
     }
 }
 
 fn view_tone(tone: ScheduleTone) -> Tone {
     match tone {
-        ScheduleTone::Critical => Tone::Critical,
+        ScheduleTone::Critical => Tone::Danger,
         ScheduleTone::Success => Tone::Success,
     }
 }
@@ -311,7 +341,7 @@ impl Render for Screen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::from_appearance(window.appearance());
         let tasks = tasks_of(&self.state);
-        let rows = visible(tasks, self.filter, &self.query);
+        let rows = visible(tasks, ScheduledFilter::All, &self.query);
 
         let names: Vec<String> = rows.iter().map(ScheduleInfo::display_name).collect();
         let whens: Vec<String> = rows.iter().map(|task| task.when.describe()).collect();
@@ -319,52 +349,14 @@ impl Render for Screen {
             .iter()
             .map(|task| format_time(task.next_due_at))
             .collect();
-
-        let filters: Vec<FilterChipView<'_>> = SCHEDULED_FILTERS
-            .into_iter()
-            .map(|filter| FilterChipView {
-                label: filter.label(),
-                count: tasks
-                    .iter()
-                    .filter(|task| matches(task, filter))
-                    .count(),
-                selected: filter == self.filter,
-            })
-            .collect();
-
-        let row_views: Vec<TaskRowView<'_>> = rows
+        let last_fireds: Vec<String> = rows
             .iter()
-            .enumerate()
-            .map(|(index, task)| TaskRowView {
-                id: &task.id,
-                display_name: &names[index],
-                when: &whens[index],
-                status_label: task.status.label(),
-                tone: tone_of(task)
-                    .map(view_tone)
-                    .unwrap_or(Tone::Neutral),
-                failed: task.last_outcome == Some(ScheduleOutcome::Failed),
-                next_due: task.next_due_at.map(|_| next_runs[index].as_str()),
-                selected: self.selected.as_deref() == Some(task.id.as_str()),
-                expanded: self.expanded.as_deref() == Some(task.id.as_str()),
-            })
+            .map(|task| format_time(task.last_fired_at))
             .collect();
-
-        let body = if self.state.is_loading() && tasks.is_empty() {
-            ListBody::Loading
-        } else if tasks.is_empty() {
-            ListBody::Empty
-        } else if rows.is_empty() {
-            ListBody::NoMatches
-        } else {
-            ListBody::Rows(&row_views)
-        };
-
-        let list = ListView {
-            query: &self.query,
-            filters: &filters,
-            body,
-        };
+        let projects: Vec<String> = rows
+            .iter()
+            .map(|task| self.project_of(task).unwrap_or_else(|| "—".to_string()))
+            .collect();
 
         let log_times: Vec<String> = match &self.logs {
             RunLogs::Ready(entries) => entries
@@ -391,46 +383,89 @@ impl Render for Screen {
             RunLogs::Ready(_) => LogsView::Ready(&log_views),
         };
 
-        let selected_index = self
-            .selected
-            .as_deref()
-            .and_then(|id| rows.iter().position(|task| task.id == id));
-        let detail_project = selected_index.and_then(|index| self.project_of(&rows[index]));
-        let detail_last_fired =
-            selected_index.map(|index| format_time(rows[index].last_fired_at));
-        let detail_view = selected_index.map(|index| {
-            let task = &rows[index];
-            DetailView {
-                display_name: &names[index],
-                when: &whens[index],
-                status_label: task.status.label(),
-                tz: &task.tz,
-                next_run: &next_runs[index],
-                project: detail_project.as_deref().unwrap_or("—"),
-                run_count: task.run_count,
-                last_outcome: task
-                    .last_outcome
-                    .map(ScheduleOutcome::label)
-                    .unwrap_or("—"),
-                tone: tone_of(task)
-                    .map(view_tone)
-                    .unwrap_or(Tone::Neutral),
-                last_fired: detail_last_fired.as_deref().unwrap_or("—"),
-                fired: task.last_fired_at.is_some(),
-                output_preview: output_preview(task),
-                prompt: prompt_of(task),
-                logs,
-                last_output: task
-                    .last_output
-                    .as_deref()
-                    .filter(|text| !text.trim().is_empty()),
-                status_action: match task.status {
-                    ScheduleStatus::Done => None,
-                    ScheduleStatus::Paused => Some(StatusAction::Resume),
-                    ScheduleStatus::Active => Some(StatusAction::Pause),
-                },
+        let row_views: Vec<TaskRowView<'_>> = rows
+            .iter()
+            .enumerate()
+            .map(|(index, task)| {
+                let tone = tone_of(task).map(view_tone).unwrap_or(Tone::Neutral);
+                TaskRowView {
+                    id: &task.id,
+                    display_name: &names[index],
+                    when: &whens[index],
+                    status_label: task.status.label(),
+                    tone,
+                    failed: task.last_outcome == Some(ScheduleOutcome::Failed),
+                    next_due: task.next_due_at.map(|_| next_runs[index].as_str()),
+                    expanded: self.expanded.as_deref() == Some(task.id.as_str()),
+                    body: TaskBodyView {
+                        next_run: &next_runs[index],
+                        project: &projects[index],
+                        run_count: task.run_count,
+                        last_outcome: task.last_outcome.map(ScheduleOutcome::label).unwrap_or("—"),
+                        tone,
+                        last_fired: &last_fireds[index],
+                        fired: task.last_fired_at.is_some(),
+                        output_preview: output_preview(task),
+                        prompt: prompt_of(task),
+                        logs,
+                        last_output: task
+                            .last_output
+                            .as_deref()
+                            .filter(|text| !text.trim().is_empty()),
+                        status_action: if SCHEDULE_BACKEND_SUPPORTED {
+                            match task.status {
+                                ScheduleStatus::Done => None,
+                                ScheduleStatus::Paused => Some(StatusAction::Resume),
+                                ScheduleStatus::Active => Some(StatusAction::Pause),
+                            }
+                        } else {
+                            None
+                        },
+                        busy: self.busy.as_deref() == Some(task.id.as_str()),
+                        can_manage: SCHEDULE_BACKEND_SUPPORTED,
+                    },
+                }
+            })
+            .collect();
+
+        let mut ordered: Vec<TaskRowView<'_>> = Vec::with_capacity(row_views.len());
+        let mut group_specs: Vec<(&'static str, usize)> = Vec::new();
+        for (title, status) in [
+            ("运行中", ScheduleStatus::Active),
+            ("已暂停", ScheduleStatus::Paused),
+            ("已完成", ScheduleStatus::Done),
+        ] {
+            let start = ordered.len();
+            for (task, view) in rows.iter().zip(&row_views) {
+                if task.status == status {
+                    ordered.push(*view);
+                }
             }
-        });
+            let count = ordered.len() - start;
+            if count > 0 {
+                group_specs.push((title, count));
+            }
+        }
+        let mut group_views: Vec<TaskGroupView<'_>> = Vec::new();
+        let mut offset = 0usize;
+        for (title, count) in &group_specs {
+            group_views.push(TaskGroupView {
+                title,
+                count: *count,
+                tasks: &ordered[offset..offset + *count],
+            });
+            offset += *count;
+        }
+
+        let empty = if self.state.is_loading() && tasks.is_empty() {
+            Some(TaskEmptyView::Loading)
+        } else if tasks.is_empty() {
+            Some(TaskEmptyView::Empty)
+        } else if rows.is_empty() {
+            Some(TaskEmptyView::NoMatches)
+        } else {
+            None
+        };
 
         let form = self.new_task.as_ref();
         let frequency_views: Vec<FrequencyView<'_>> = FREQUENCIES
@@ -480,18 +515,29 @@ impl Render for Screen {
 
         let pane = match new_task_view.as_ref() {
             Some(form) => PaneView::NewTask(form),
-            None => PaneView::Detail(detail_view.as_ref()),
+            None => PaneView::List,
         };
         let view = ScheduledView {
             error: self.state.error_message(),
-            show_new_button: self.new_task.is_none(),
-            list,
+            query: &self.query,
+            search_open: self.search_open,
+            search_focus: &self.search_focus,
+            can_create: SCHEDULE_BACKEND_SUPPORTED,
+            empty,
+            groups: &group_views,
             pane,
         };
 
         let this = cx.weak_entity();
-        ui::scheduled::render(&theme, &view, move |action, _window, cx| {
-            let _ = this.update(cx, |screen, cx| screen.on_action(action, cx));
-        })
+        let on_action = move |action: ScheduledAction, window: &mut Window, cx: &mut gpui::App| {
+            let _ = this.update(cx, |screen, cx| screen.on_action(action, window, cx));
+        };
+        let on_search_key = cx.listener(|this, event: &KeyDownEvent, _, cx| {
+            this.on_search_key(event, cx);
+        });
+        let on_search_click = cx.listener(|this, _: &ClickEvent, window, cx| {
+            window.focus(&this.search_focus, cx);
+        });
+        super::view::render(&theme, &view, on_action, on_search_key, on_search_click)
     }
 }

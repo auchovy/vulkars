@@ -6,9 +6,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use protocol::config::{
-    ConfigEntry, ConfigInfo, ConfigPatch, ModelConfig, ProviderConfig,
-};
+use protocol::config::{ConfigEntry, ConfigInfo, ConfigPatch, ModelConfig, ProviderConfig};
 use protocol::model::{Compatibility, ModelLimit};
 
 use super::discovery::{self, Sources};
@@ -138,10 +136,7 @@ fn mark_writable(entries: &mut [ConfigEntry], global: &Path) {
         return;
     }
     for entry in entries.iter_mut() {
-        let ConfigEntry::Document {
-            path, writable, ..
-        } = entry
-        else {
+        let ConfigEntry::Document { path, writable, .. } = entry else {
             continue;
         };
         let Some(path) = path else {
@@ -268,16 +263,18 @@ fn merge_provider(base: ProviderConfig, overlay: ProviderConfig) -> ProviderConf
         },
         body: match (base.body, overlay.body) {
             (None, None) => None,
-            (base, overlay) => Some(merge_json(
-                base.map(|value| serde_json::Value::Object(value.into_iter().collect()))
-                    .unwrap_or(serde_json::Value::Null),
-                overlay
-                    .map(|value| serde_json::Value::Object(value.into_iter().collect()))
-                    .unwrap_or(serde_json::Value::Null),
-            )
-            .as_object()
-            .map(|object| object.clone().into_iter().collect())
-            .unwrap_or_default()),
+            (base, overlay) => Some(
+                merge_json(
+                    base.map(|value| serde_json::Value::Object(value.into_iter().collect()))
+                        .unwrap_or(serde_json::Value::Null),
+                    overlay
+                        .map(|value| serde_json::Value::Object(value.into_iter().collect()))
+                        .unwrap_or(serde_json::Value::Null),
+                )
+                .as_object()
+                .map(|object| object.clone().into_iter().collect())
+                .unwrap_or_default(),
+            ),
         },
         models,
     }
@@ -303,10 +300,7 @@ fn merge_model(base: ModelConfig, overlay: ModelConfig) -> ModelConfig {
     }
 }
 
-fn merge_limit(
-    base: Option<ModelLimit>,
-    overlay: Option<ModelLimit>,
-) -> Option<ModelLimit> {
+fn merge_limit(base: Option<ModelLimit>, overlay: Option<ModelLimit>) -> Option<ModelLimit> {
     match (base, overlay) {
         (None, None) => None,
         (base, overlay) => {

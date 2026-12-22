@@ -7,9 +7,7 @@
 
 use gpui::{App, ClickEvent, Div, Stateful, Window};
 
-use ui::composer::attachments::{
-    AttachmentStatus, AttachmentType, AttachmentView,
-};
+use ui::composer::attachments::{AttachmentStatus, AttachmentType, AttachmentView};
 use ui::theme::Theme;
 
 use super::model::{Attachment, AttachmentKind, UploadState};
@@ -39,13 +37,9 @@ pub fn render(
                 AttachmentKind::File => AttachmentType::File,
             },
             status: match attachment.upload {
-                UploadState::Ready => {
-                    AttachmentStatus::Ready(size.as_deref().unwrap_or_default())
-                }
+                UploadState::Ready => AttachmentStatus::Ready(size.as_deref().unwrap_or_default()),
                 UploadState::Failed => AttachmentStatus::Failed,
-                UploadState::Uploading(percent) => {
-                    AttachmentStatus::Uploading(percent)
-                }
+                UploadState::Uploading(percent) => AttachmentStatus::Uploading(percent),
             },
         })
         .collect::<Vec<_>>();

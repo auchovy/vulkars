@@ -67,6 +67,36 @@ pub enum ProviderSignIn {
     },
 }
 
+impl From<protocol::integration::IntegrationAttempt> for ProviderAuthorization {
+    fn from(attempt: protocol::integration::IntegrationAttempt) -> Self {
+        Self {
+            attempt_id: attempt.attempt_id,
+            url: attempt.url,
+            instructions: attempt.instructions,
+            mode: match attempt.mode {
+                protocol::integration::OAuthMode::Auto => OAuthMode::Auto,
+                protocol::integration::OAuthMode::Code => OAuthMode::Code,
+            },
+            time: Some(AuthorizationTime {
+                created: attempt.time.created as i64,
+                expires: attempt.time.expires as i64,
+            }),
+        }
+    }
+}
+
+impl From<protocol::integration::IntegrationCommandAttempt> for CommandAttempt {
+    fn from(attempt: protocol::integration::IntegrationCommandAttempt) -> Self {
+        Self {
+            attempt_id: attempt.attempt_id,
+            time: Some(AuthorizationTime {
+                created: attempt.time.created as i64,
+                expires: attempt.time.expires as i64,
+            }),
+        }
+    }
+}
+
 impl ProviderSignIn {
     pub fn kind(&self) -> SignInKind {
         match self {
@@ -105,7 +135,13 @@ impl ProviderSignIn {
     }
 
     pub fn browser_failed(&self) -> bool {
-        matches!(self, Self::Browser { browser_failed: true, .. })
+        matches!(
+            self,
+            Self::Browser {
+                browser_failed: true,
+                ..
+            }
+        )
     }
 }
 
@@ -528,9 +564,9 @@ fn select(
 
     if answer.is_none()
         && form.is_some_and(|fields| {
-            fields.iter().any(|field| {
-                field.kind == FormFieldKind::External || !field.hidden
-            })
+            fields
+                .iter()
+                .any(|field| field.kind == FormFieldKind::External || !field.hidden)
         })
     {
         return unchanged(
@@ -629,10 +665,7 @@ fn refresh(state: &ProviderConnectState, sign_in: ProviderSignIn) -> ProviderCon
     }
 }
 
-fn started(
-    state: &ProviderConnectState,
-    event: ProviderConnectEvent,
-) -> ProviderConnectTransition {
+fn started(state: &ProviderConnectState, event: ProviderConnectEvent) -> ProviderConnectTransition {
     let Some(selection) = state.selection() else {
         return unchanged(state.clone(), Vec::new());
     };
@@ -716,15 +749,8 @@ fn started(
     }
 }
 
-fn polled(
-    state: &ProviderConnectState,
-    event: ProviderConnectEvent,
-) -> ProviderConnectTransition {
-    let ProviderConnectState::Waiting {
-        selection,
-        sign_in,
-    } = state
-    else {
+fn polled(state: &ProviderConnectState, event: ProviderConnectEvent) -> ProviderConnectTransition {
+    let ProviderConnectState::Waiting { selection, sign_in } = state else {
         return unchanged(state.clone(), Vec::new());
     };
 
@@ -759,8 +785,8 @@ fn polled(
                 }],
             }
         }
-        outcome @ (ProviderPollOutcome::Failed { .. }
-        | ProviderPollOutcome::Unreachable { .. }) => {
+        outcome
+        @ (ProviderPollOutcome::Failed { .. } | ProviderPollOutcome::Unreachable { .. }) => {
             let retry = if matches!(outcome, ProviderPollOutcome::Unreachable { .. })
                 && sign_in.kind() == SignInKind::Browser
             {
@@ -919,23 +945,34 @@ pub fn transition_provider_connect(
         );
     }
 
-    if let ProviderConnectEvent::BrowserOpened {
-        attempt_id,
-        opened,
-    } = &event
-    {
+    if let ProviderConnectEvent::BrowserOpened { attempt_id, opened } = &event {
         let updated = match state {
             ProviderConnectState::Waiting {
                 selection,
-                sign_in: ProviderSignIn::Browser { method, authorization, .. },
+                sign_in:
+                    ProviderSignIn::Browser {
+                        method,
+                        authorization,
+                        ..
+                    },
             }
             | ProviderConnectState::Refreshing {
                 selection,
-                sign_in: ProviderSignIn::Browser { method, authorization, .. },
+                sign_in:
+                    ProviderSignIn::Browser {
+                        method,
+                        authorization,
+                        ..
+                    },
             }
             | ProviderConnectState::Connected {
                 selection,
-                sign_in: ProviderSignIn::Browser { method, authorization, .. },
+                sign_in:
+                    ProviderSignIn::Browser {
+                        method,
+                        authorization,
+                        ..
+                    },
             } if authorization.attempt_id == *attempt_id => {
                 let next_sign_in = ProviderSignIn::Browser {
                     method: method.clone(),
@@ -948,12 +985,10 @@ pub fn transition_provider_connect(
                         selection: selection.clone(),
                         sign_in: next_sign_in,
                     },
-                    ProviderConnectState::Refreshing { .. } => {
-                        ProviderConnectState::Refreshing {
-                            selection: selection.clone(),
-                            sign_in: next_sign_in,
-                        }
-                    }
+                    ProviderConnectState::Refreshing { .. } => ProviderConnectState::Refreshing {
+                        selection: selection.clone(),
+                        sign_in: next_sign_in,
+                    },
                     ProviderConnectState::Connected { .. } => ProviderConnectState::Connected {
                         selection: selection.clone(),
                         sign_in: next_sign_in,
@@ -983,7 +1018,10 @@ pub fn transition_provider_connect(
         return started(state, event);
     }
 
-    if let ProviderConnectState::Entering { selection, sign_in, .. } = state {
+    if let ProviderConnectState::Entering {
+        selection, sign_in, ..
+    } = state
+    {
         let ProviderConnectEvent::EntrySubmitted { value } = event else {
             return unchanged(state.clone(), Vec::new());
         };

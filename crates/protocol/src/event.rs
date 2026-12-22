@@ -279,6 +279,8 @@ pub enum Event {
     },
     #[serde(rename = "plugin.updated")]
     PluginUpdated {},
+    #[serde(rename = "integration.updated")]
+    IntegrationUpdated {},
 }
 
 impl Event {
@@ -322,6 +324,7 @@ impl Event {
             Self::CredentialUpdated {} => "credential.updated",
             Self::CredentialSwitched { .. } => "credential.switched",
             Self::PluginUpdated {} => "plugin.updated",
+            Self::IntegrationUpdated {} => "integration.updated",
         }
     }
 }

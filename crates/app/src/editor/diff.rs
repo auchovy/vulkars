@@ -9,12 +9,12 @@
 use std::ops::Range;
 
 use gpui::{rgb, rgba};
-use ui::theme::editor as tokens;
 use gpui_monaco::diff::{DetailedLineRangeMapping, DiffOptions, compute_diff};
 use gpui_monaco::text::{PointUtf16, normalize_line_endings};
 use gpui_monaco::{
     DecorationColor, DecorationOptions, OverviewRulerDecoration, OverviewRulerLane, TextModel,
 };
+use ui::theme::editor as tokens;
 
 /// 按行统计的 diff 变化量。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

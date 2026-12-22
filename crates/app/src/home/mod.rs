@@ -20,9 +20,8 @@ pub use model::{
 };
 pub use projects::{
     HomeProjectsState, ProjectDeleteConfirm, ProjectDeleteDialog, ProjectGroup, ProjectMenuAction,
-    ProjectMenuContext, ProjectMenuItem, ProjectRenameDraft, ProjectRenamePlan,
-    can_delete_project, plan_project_rename, project_delete_dialog, project_groups,
-    project_menu_items,
+    ProjectMenuContext, ProjectMenuItem, ProjectRenameDraft, ProjectRenamePlan, can_delete_project,
+    plan_project_rename, project_delete_dialog, project_groups, project_menu_items,
 };
 pub use screen::{ProjectRenameRequest, Screen};
 pub use sessions::{
@@ -33,8 +32,7 @@ pub use sessions::{
     build_home_session_records, compare_session_time, filter_home_sessions, group_sessions,
     home_project_for_session, home_session_location, home_session_search_key, local_day,
     looks_like_session_id, merge_home_session_index, merge_pinned_records, next_search_key,
-    order_by_session_place, parse_home_session_index, plan_archive_session,
-    plan_delete_session, plan_open_session, plan_session_rename, remove_session_records,
-    retain_home_sessions, search_placeholder, session_place, session_tree_descendants,
-    transition_home_sessions,
+    order_by_session_place, parse_home_session_index, plan_archive_session, plan_delete_session,
+    plan_open_session, plan_session_rename, remove_session_records, retain_home_sessions,
+    search_placeholder, session_place, session_tree_descendants, transition_home_sessions,
 };

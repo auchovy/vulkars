@@ -187,6 +187,8 @@ pub struct ScreenView<'a> {
     pub method_prompt: &'a str,
     pub method_action: &'a str,
     pub pair_hint: bool,
+    /// 功能不可用时的说明提示。
+    pub notice: Option<&'a str>,
 }
 
 /// 全屏连接页动作。
@@ -194,42 +196,70 @@ pub struct ScreenView<'a> {
 pub enum ScreenAction {
     Submit,
     ToggleMethod,
+    Back,
+}
+
+fn back_button(
+    theme: &Theme,
+    id: &str,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    div()
+        .id(id.to_owned())
+        .h(px(32.))
+        .w_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(theme.layout.menu_item_radius)
+        .text_size(px(13.))
+        .text_color(theme.colors.text_secondary)
+        .cursor_pointer()
+        .hover(|style| style.bg(theme.colors.hover_bg))
+        .on_click(on_click)
+        .child("返回")
+}
+
+fn notice_box(theme: &Theme, notice: &str) -> Div {
+    div()
+        .px(px(10.))
+        .py(px(8.))
+        .rounded(theme.layout.menu_item_radius)
+        .bg(theme.colors.raised_bg)
+        .text_size(px(12.))
+        .line_height(px(18.))
+        .text_color(theme.colors.text_secondary)
+        .child(notice.to_owned())
 }
 
 /// 渲染全屏连接页；字段按键通过 `on_field_key` 回传。
-pub fn screen<F, K>(
-    theme: &Theme,
-    view: &ScreenView<'_>,
-    on_action: F,
-    on_field_key: K,
-) -> Div
+pub fn screen<F, K>(theme: &Theme, view: &ScreenView<'_>, on_action: F, on_field_key: K) -> Div
 where
     F: Fn(ScreenAction, &mut Window, &mut App) + Clone + 'static,
     K: Fn(FieldKind, &KeyDownEvent, &mut Window, &mut App) + Clone + 'static,
 {
-    let mut form = div()
-        .w(px(420.))
-        .flex()
-        .flex_col()
-        .gap(px(16.))
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(6.))
-                .child(
-                    div()
-                        .text_size(px(20.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child("连接到这台服务器"),
-                )
-                .child(
-                    div()
-                        .text_size(px(13.))
-                        .text_color(theme.colors.text_secondary)
-                        .child(view.description.to_owned()),
-                ),
-        );
+    let mut form = div().w(px(420.)).flex().flex_col().gap(px(16.)).child(
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .child(
+                div()
+                    .text_size(px(20.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("连接到这台服务器"),
+            )
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(theme.colors.text_secondary)
+                    .child(view.description.to_owned()),
+            ),
+    );
+
+    if let Some(notice) = view.notice {
+        form = form.child(notice_box(theme, notice));
+    }
 
     for field_view in view.fields {
         let handler = on_field_key.clone();
@@ -263,7 +293,11 @@ where
         );
     }
 
-    let submit_label = if view.busy { "正在检查…" } else { "连接" };
+    let submit_label = if view.busy {
+        "正在检查…"
+    } else {
+        "连接"
+    };
     form = form.child(primary_button(
         theme,
         "server-connect-submit",
@@ -282,6 +316,11 @@ where
         view.disabled,
         13.,
         click(&on_action, ScreenAction::ToggleMethod),
+    ));
+    form = form.child(back_button(
+        theme,
+        "server-connect-back",
+        click(&on_action, ScreenAction::Back),
     ));
 
     if view.pair_hint {
@@ -326,6 +365,8 @@ pub struct DialogView<'a> {
     pub can_submit: bool,
     pub method_prompt: &'a str,
     pub method_action: &'a str,
+    /// 功能不可用时的说明提示。
+    pub notice: Option<&'a str>,
 }
 
 /// 服务器对话框动作。
@@ -337,12 +378,7 @@ pub enum DialogAction {
 }
 
 /// 渲染添加/编辑服务器对话框；字段按键通过 `on_field_key` 回传。
-pub fn dialog<F, K>(
-    theme: &Theme,
-    view: &DialogView<'_>,
-    on_action: F,
-    on_field_key: K,
-) -> Div
+pub fn dialog<F, K>(theme: &Theme, view: &DialogView<'_>, on_action: F, on_field_key: K) -> Div
 where
     F: Fn(DialogAction, &mut Window, &mut App) + Clone + 'static,
     K: Fn(FieldKind, &KeyDownEvent, &mut Window, &mut App) + Clone + 'static,
@@ -372,6 +408,10 @@ where
                 .text_color(theme.colors.text_secondary)
                 .child("此服务器需要重新登录。"),
         );
+    }
+
+    if let Some(notice) = view.notice {
+        card = card.child(notice_box(theme, notice));
     }
 
     for field_view in view.fields {
@@ -453,10 +493,7 @@ where
         .child(card)
 }
 
-fn click<F, A>(
-    on_action: &F,
-    action: A,
-) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static
+fn click<F, A>(on_action: &F, action: A) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static
 where
     F: Fn(A, &mut Window, &mut App) + Clone + 'static,
     A: Clone + 'static,

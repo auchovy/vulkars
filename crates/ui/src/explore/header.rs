@@ -4,8 +4,8 @@
 //! 探索页页头：标题、说明、区块 tab 与搜索框。
 
 use gpui::{
-    App, ClickEvent, Div, FocusHandle, FontWeight, KeyDownEvent, Stateful, Window, div,
-    prelude::*, px,
+    App, ClickEvent, Div, FocusHandle, FontWeight, KeyDownEvent, Stateful, Window, div, prelude::*,
+    px,
 };
 
 use crate::theme::Theme;
@@ -73,13 +73,12 @@ where
                         ),
                 )
                 .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(4.))
-                        .children(view.tabs.iter().enumerate().map(|(index, tab)| {
-                            tab_button(theme, tab, index, &on_action)
-                        })),
+                    div().flex().items_center().gap(px(4.)).children(
+                        view.tabs
+                            .iter()
+                            .enumerate()
+                            .map(|(index, tab)| tab_button(theme, tab, index, &on_action)),
+                    ),
                 ),
         )
         .child(search_box(

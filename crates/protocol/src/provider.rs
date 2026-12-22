@@ -10,11 +10,7 @@ use serde::{Deserialize, Serialize};
 pub struct ProviderModelsInput {
     #[serde(rename = "baseURL")]
     pub base_url: String,
-    #[serde(
-        rename = "apiKey",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "apiKey", default, skip_serializing_if = "Option::is_none")]
     pub api_key: Option<String>,
 }
 

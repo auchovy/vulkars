@@ -16,8 +16,7 @@ pub const RESPONSE_TIMEOUT: u64 = 60_000;
 pub const TOOL_TIMEOUT: u64 = 100_000;
 
 /// 一轮中超时仍未完成调用的输出。
-pub const TIMED_OUT: &str =
-    "{\"error\":\"Tool request timed out. Do not claim it succeeded or resend an uncertain admission.\"}";
+pub const TIMED_OUT: &str = "{\"error\":\"Tool request timed out. Do not claim it succeeded or resend an uncertain admission.\"}";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToolOutput {
@@ -144,11 +143,7 @@ pub struct DelegationRequest {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VoiceDelegationEffect {
     /// 替换委派的计时器；触发时以该尝试编号派发 `delegation.timeout`。
-    Deadline {
-        id: String,
-        attempt: u64,
-        ms: u64,
-    },
+    Deadline { id: String, attempt: u64, ms: u64 },
     /// 按顺序运行调用，并在每个调用完成时以该尝试编号派发 `tool.completed`。
     Round {
         id: String,
@@ -175,7 +170,10 @@ pub fn create_voice_delegation_state() -> VoiceDelegationState {
 }
 
 pub fn has_delegation(state: &VoiceDelegationState, id: &str) -> bool {
-    state.delegations.iter().any(|delegation| delegation.id == id)
+    state
+        .delegations
+        .iter()
+        .any(|delegation| delegation.id == id)
 }
 
 /// 只要还有委派打开，会话回复就等待，避免盖过它的回答。
@@ -470,7 +468,10 @@ fn responded_delegation(
 
     match event {
         ResponseEvent::Created { .. } => {
-            let updated = Delegation { phase, ..delegation };
+            let updated = Delegation {
+                phase,
+                ..delegation
+            };
             VoiceDelegationTransition {
                 state: replace_delegation(state, updated),
                 effects: Vec::new(),
@@ -675,9 +676,7 @@ fn is_responding(delegation: &Delegation) -> bool {
 }
 
 fn truthy(value: Option<&str>) -> Option<String> {
-    value
-        .filter(|text| !text.is_empty())
-        .map(str::to_string)
+    value.filter(|text| !text.is_empty()).map(str::to_string)
 }
 
 fn replace_delegation(
@@ -699,9 +698,7 @@ fn finish_delegation(
     delegation: &Delegation,
     outcome: FinishOutcome,
 ) -> VoiceDelegationTransition {
-    state
-        .delegations
-        .retain(|item| item.id != delegation.id);
+    state.delegations.retain(|item| item.id != delegation.id);
     VoiceDelegationTransition {
         state,
         effects: vec![VoiceDelegationEffect::Finish {

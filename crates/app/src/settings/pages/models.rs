@@ -21,23 +21,28 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
         Some(model) => format!("{}（{}）", model.name, model.provider_id),
         None => "自动选择".to_owned(),
     };
-    let current_model = row(theme, "当前模型", "在会话中默认使用的模型。").child(chip(theme, current));
+    let current_model =
+        row(theme, "当前模型", "在会话中默认使用的模型。").child(chip(theme, current));
 
-    let actions = controls_row()
-        .child(action_button(
-            theme,
-            ("settings-models-enable-all", 0),
-            "启用所有模型",
-            |screen| screen.set_all_models_visible(true),
-            cx,
-        ))
-        .child(action_button(
-            theme,
-            ("settings-models-disable-all", 0),
-            "禁用所有模型",
-            |screen| screen.set_all_models_visible(false),
-            cx,
-        ));
+    let actions = if screen.models().is_empty() {
+        controls_row().child(chip(theme, "暂无可配置的模型"))
+    } else {
+        controls_row()
+            .child(action_button(
+                theme,
+                ("settings-models-enable-all", 0),
+                "启用所有模型",
+                |screen| screen.set_all_models_visible(true),
+                cx,
+            ))
+            .child(action_button(
+                theme,
+                ("settings-models-disable-all", 0),
+                "禁用所有模型",
+                |screen| screen.set_all_models_visible(false),
+                cx,
+            ))
+    };
     let visibility = row(theme, "模型可见性", "启用或禁用模型中显示的全部模型。").child(actions);
 
     let model_rows: Vec<AnyElement> = screen
@@ -47,12 +52,14 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
         .map(|(index, model)| model_row(screen, theme, index, model, cx))
         .collect();
     let list_rows = if model_rows.is_empty() {
-        vec![empty_state(
-            theme,
-            "暂无可用模型",
-            "连接提供商后，可用模型会显示在这里。",
-        )
-        .into_any_element()]
+        vec![
+            empty_state(
+                theme,
+                "暂无可用模型",
+                "连接提供商后，可用模型会显示在这里。",
+            )
+            .into_any_element(),
+        ]
     } else {
         model_rows
     };
@@ -96,9 +103,9 @@ fn model_row(
     let provider_id = model.provider_id.to_string();
     let model_id = model.id.clone();
     let visible = screen.is_model_visible(&provider_id, &model_id);
-    let is_default = screen.default_model().is_some_and(|default| {
-        default.provider_id == model.provider_id && default.id == model.id
-    });
+    let is_default = screen
+        .default_model()
+        .is_some_and(|default| default.provider_id == model.provider_id && default.id == model.id);
 
     let toggle_provider = provider_id.clone();
     let toggle_model = model_id.clone();
@@ -106,12 +113,7 @@ fn model_row(
         screen.toggle_model_visible(&toggle_provider, &toggle_model);
         cx.notify();
     });
-    let switch = ui::settings::toggle(
-        theme,
-        ("settings-model-visible", index),
-        visible,
-        on_toggle,
-    );
+    let switch = ui::settings::toggle(theme, ("settings-model-visible", index), visible, on_toggle);
 
     let description = if model.enabled {
         format!("{} · {}", model.provider_id, model.id)

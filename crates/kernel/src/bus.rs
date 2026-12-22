@@ -78,9 +78,8 @@ impl EventBus {
         session_id: &SessionId,
         event: Event,
     ) -> Result<(), KernelError> {
-        let mut data = serde_json::to_value(&event).map_err(|error| {
-            KernelError::Storage(format!("failed to encode event: {error}"))
-        })?;
+        let mut data = serde_json::to_value(&event)
+            .map_err(|error| KernelError::Storage(format!("failed to encode event: {error}")))?;
         if let Some(object) = data.as_object_mut() {
             object.remove("type");
         }

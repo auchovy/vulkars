@@ -75,16 +75,14 @@ fn status_failure(status: StatusCode, headers: &HeaderMap, body: &str) -> Provid
         let preview: String = trimmed.chars().take(1024).collect();
         format!("HTTP {status}: {preview}")
     };
-    ProviderFailure::status(
-        status.as_u16(),
-        retry_after_ms,
-        should_retry,
-        message,
-    )
+    ProviderFailure::status(status.as_u16(), retry_after_ms, should_retry, message)
 }
 
 fn retry_after_ms(headers: &HeaderMap) -> Option<u64> {
-    if let Some(value) = headers.get("retry-after-ms").and_then(|value| value.to_str().ok()) {
+    if let Some(value) = headers
+        .get("retry-after-ms")
+        .and_then(|value| value.to_str().ok())
+    {
         if let Ok(ms) = value.trim().parse::<u64>() {
             return Some(ms);
         }

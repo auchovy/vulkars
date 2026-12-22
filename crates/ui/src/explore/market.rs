@@ -4,8 +4,8 @@
 //! 探索市场分组与条目卡片视觉组件。
 
 use gpui::{
-    AnyElement, App, ClickEvent, Div, FontWeight, SharedString, Stateful, Window, div,
-    prelude::*, px,
+    AnyElement, App, ClickEvent, Div, FontWeight, SharedString, Stateful, Window, div, prelude::*,
+    px,
 };
 
 use crate::theme::Theme;
@@ -112,16 +112,12 @@ where
                         .child(section.title.to_owned()),
                 )
                 .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap(px(10.))
-                        .children(
-                            section
-                                .entries
-                                .iter()
-                                .map(|entry| entry_card(theme, entry, on_action)),
-                        ),
+                    div().flex().flex_wrap().gap(px(10.)).children(
+                        section
+                            .entries
+                            .iter()
+                            .map(|entry| entry_card(theme, entry, on_action)),
+                    ),
                 )
         }))
 }

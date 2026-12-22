@@ -5,5 +5,6 @@
 
 pub mod catalog;
 pub mod screen;
+mod view;
 
 pub use screen::Screen;

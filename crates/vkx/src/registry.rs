@@ -11,9 +11,7 @@ use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use protocol::plugin::{
-    ManifestRuntime, PluginDisplay, PluginLocalEntry, PluginLocalVersion,
-};
+use protocol::plugin::{ManifestRuntime, PluginDisplay, PluginLocalEntry, PluginLocalVersion};
 use serde::Deserialize;
 
 use crate::VkxError;
@@ -73,18 +71,16 @@ pub async fn catalog() -> Result<Vec<PluginLocalEntry>, VkxError> {
     if url.is_empty() {
         return Ok(Vec::new());
     }
-    let hit = cache().lock().ok().and_then(|guard| {
-        guard
-            .as_ref()
-            .and_then(|cached| cached.snapshot(&url, &ca))
-    });
+    let hit = cache()
+        .lock()
+        .ok()
+        .and_then(|guard| guard.as_ref().and_then(|cached| cached.snapshot(&url, &ca)));
     if let Some((at, _, entries)) = &hit {
         if at.elapsed() < CATALOG_FRESH {
             return Ok(entries.clone());
         }
     }
-    let base = reqwest::Url::parse(&url)
-        .map_err(|error| VkxError::Invalid(error.to_string()))?;
+    let base = reqwest::Url::parse(&url).map_err(|error| VkxError::Invalid(error.to_string()))?;
     let target = base
         .join("/api/v1/catalog")
         .map_err(|error| VkxError::Invalid(error.to_string()))?;
@@ -161,23 +157,19 @@ pub async fn catalog() -> Result<Vec<PluginLocalEntry>, VkxError> {
 }
 
 /// 读取注册表上某个插件的 README；未指定版本时读取最新版本。
-pub async fn readme(
-    id: &str,
-    version: Option<&str>,
-) -> Result<String, VkxError> {
+pub async fn readme(id: &str, version: Option<&str>) -> Result<String, VkxError> {
     let (url, ca) = settings();
     if url.is_empty() {
         return Err(VkxError::Invalid(
             "This deployment configures no plugin registry.".to_owned(),
         ));
     }
-    let base = reqwest::Url::parse(&url)
-        .map_err(|error| VkxError::Invalid(error.to_string()))?;
+    let base = reqwest::Url::parse(&url).map_err(|error| VkxError::Invalid(error.to_string()))?;
     let mut target = base;
     {
-        let mut segments = target.path_segments_mut().map_err(|_| {
-            VkxError::Invalid(format!("invalid registry URL: {url}"))
-        })?;
+        let mut segments = target
+            .path_segments_mut()
+            .map_err(|_| VkxError::Invalid(format!("invalid registry URL: {url}")))?;
         segments.clear();
         segments.extend(["api", "v1", "plugins", id, "readme"]);
     }
@@ -206,8 +198,7 @@ pub async fn readme(
 }
 
 fn build_client(ca: &str) -> Result<reqwest::Client, VkxError> {
-    let mut builder = reqwest::Client::builder()
-        .timeout(Duration::from_secs(15));
+    let mut builder = reqwest::Client::builder().timeout(Duration::from_secs(15));
     if !ca.is_empty() {
         let pem = std::fs::read_to_string(Path::new(ca))
             .map_err(|error| VkxError::Invalid(error.to_string()))?;
@@ -226,13 +217,8 @@ impl Cache {
         url: &str,
         ca: &str,
     ) -> Option<(Instant, Option<String>, Vec<PluginLocalEntry>)> {
-        (self.url == url && self.ca == ca).then(|| {
-            (
-                self.at,
-                self.etag.clone(),
-                self.entries.clone(),
-            )
-        })
+        (self.url == url && self.ca == ca)
+            .then(|| (self.at, self.etag.clone(), self.entries.clone()))
     }
 }
 
@@ -242,11 +228,10 @@ pub fn merge(
     local: Vec<PluginLocalEntry>,
     registry: Vec<PluginLocalEntry>,
 ) -> Vec<PluginLocalEntry> {
-    let mut entries: std::collections::BTreeMap<String, PluginLocalEntry> =
-        registry
-            .into_iter()
-            .map(|entry| (entry.id.clone(), entry))
-            .collect();
+    let mut entries: std::collections::BTreeMap<String, PluginLocalEntry> = registry
+        .into_iter()
+        .map(|entry| (entry.id.clone(), entry))
+        .collect();
     for entry in local {
         let id = entry.id.clone();
         match entries.remove(&id) {
@@ -294,8 +279,6 @@ fn merge_versions(
         by_version.insert(merged.version.clone(), merged);
     }
     let mut versions: Vec<PluginLocalVersion> = by_version.into_values().collect();
-    versions.sort_by(|a, b| {
-        crate::manifest::compare_versions(&b.version, &a.version)
-    });
+    versions.sort_by(|a, b| crate::manifest::compare_versions(&b.version, &a.version));
     versions
 }

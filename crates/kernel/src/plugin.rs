@@ -33,11 +33,7 @@ pub(crate) struct PluginService {
 }
 
 impl PluginService {
-    pub(crate) fn new(
-        config: &KernelConfig,
-        store: Arc<dyn SessionStore>,
-        bus: EventBus,
-    ) -> Self {
+    pub(crate) fn new(config: &KernelConfig, store: Arc<dyn SessionStore>, bus: EventBus) -> Self {
         let home = paths::resolve_home(config.home_directory.as_deref());
         let config_dir = config
             .config_global_directory
@@ -63,13 +59,9 @@ impl PluginService {
     }
 
     pub(crate) fn gui(&self, id: &PluginId) -> Result<GuiBundle, KernelError> {
-        installed::gui_bundle(&self.home, id.as_str()).ok_or_else(|| {
-            KernelError::PluginNotFound {
-                plugin_id: id.to_string(),
-                message: format!(
-                    "No active plugin with a ./gui-experimental bundle: {id}"
-                ),
-            }
+        installed::gui_bundle(&self.home, id.as_str()).ok_or_else(|| KernelError::PluginNotFound {
+            plugin_id: id.to_string(),
+            message: format!("No active plugin with a ./gui-experimental bundle: {id}"),
         })
     }
 
@@ -118,15 +110,11 @@ impl PluginService {
         Ok(())
     }
 
-    pub(crate) fn local_plugins(
-        &self,
-    ) -> Result<Vec<PluginLocalEntry>, KernelError> {
+    pub(crate) fn local_plugins(&self) -> Result<Vec<PluginLocalEntry>, KernelError> {
         Ok(local::list(&self.home))
     }
 
-    pub(crate) async fn catalog(
-        &self,
-    ) -> Result<Vec<PluginLocalEntry>, KernelError> {
+    pub(crate) async fn catalog(&self) -> Result<Vec<PluginLocalEntry>, KernelError> {
         let local = local::list(&self.home);
         // 注册表不可用或未配置时不能拖垮本机目录。
         let published = registry::catalog().await.unwrap_or_default();
@@ -180,10 +168,7 @@ impl PluginService {
         })
     }
 
-    pub(crate) fn uninstall(
-        &self,
-        id: &PluginId,
-    ) -> Result<PluginUninstallResponse, KernelError> {
+    pub(crate) fn uninstall(&self, id: &PluginId) -> Result<PluginUninstallResponse, KernelError> {
         let uninstalled = bundle::uninstall(id.as_str(), &self.home, &self.config_dir)
             .map_err(invalid_request)?;
         self.bus.publish(Event::PluginUpdated {});
@@ -204,9 +189,7 @@ impl PluginService {
         {
             return Err(KernelError::PluginNotFound {
                 plugin_id: id.to_string(),
-                message: format!(
-                    "Plugin is not in the current server inventory: {id}"
-                ),
+                message: format!("Plugin is not in the current server inventory: {id}"),
             });
         }
         self.bus.publish(Event::PluginUpdated {});
@@ -218,9 +201,9 @@ impl PluginService {
         id: &PluginId,
     ) -> Result<protocol::plugin::PluginIdResponse, KernelError> {
         let inventory = self.list()?;
-        let has_runtime = inventory.iter().any(|plugin| {
-            plugin.id.as_ref() == Some(id) && plugin.runtime.is_some()
-        });
+        let has_runtime = inventory
+            .iter()
+            .any(|plugin| plugin.id.as_ref() == Some(id) && plugin.runtime.is_some());
         if !has_runtime {
             return Err(KernelError::PluginNotFound {
                 plugin_id: id.to_string(),
@@ -241,12 +224,8 @@ impl PluginService {
         &self,
         payload: InboxPublish,
     ) -> Result<InboxPublishResponse, KernelError> {
-        let id = inbox::publish(
-            &self.kv(),
-            payload.plugin.as_str(),
-            &payload.message,
-        )
-        .map_err(vkx_to_kernel)?;
+        let id = inbox::publish(&self.kv(), payload.plugin.as_str(), &payload.message)
+            .map_err(vkx_to_kernel)?;
         Ok(InboxPublishResponse { id })
     }
 
@@ -270,9 +249,7 @@ fn vkx_to_kernel(error: VkxError) -> KernelError {
             plugin_id: String::new(),
             message,
         },
-        VkxError::ServiceUnavailable(message) => {
-            KernelError::ServiceUnavailable(message)
-        }
+        VkxError::ServiceUnavailable(message) => KernelError::ServiceUnavailable(message),
         VkxError::Storage(message) => KernelError::Storage(message),
     }
 }

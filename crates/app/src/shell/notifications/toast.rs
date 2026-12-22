@@ -75,11 +75,15 @@ impl ToastOptions {
             && self.duration_ms == other.duration_ms
             && self.persistent == other.persistent
             && self.actions.len() == other.actions.len()
-            && self.actions.iter().zip(&other.actions).all(|(first, second)| {
-                first.label == second.label
-                    && first.variant == second.variant
-                    && first.dismiss_on_click == second.dismiss_on_click
-            })
+            && self
+                .actions
+                .iter()
+                .zip(&other.actions)
+                .all(|(first, second)| {
+                    first.label == second.label
+                        && first.variant == second.variant
+                        && first.dismiss_on_click == second.dismiss_on_click
+                })
     }
 }
 

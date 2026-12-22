@@ -24,6 +24,8 @@ pub struct ConnectScreen {
     url_focus: FocusHandle,
     password_focus: FocusHandle,
     pending_effects: Vec<ServerConnectEffect>,
+    /// 每次启动或取消超时都会递增，旧定时任务据此失效。
+    timeout_generation: u64,
 }
 
 impl ConnectScreen {
@@ -40,6 +42,7 @@ impl ConnectScreen {
             url_focus: cx.focus_handle(),
             password_focus: cx.focus_handle(),
             pending_effects: Vec::new(),
+            timeout_generation: 0,
         };
 
         cx.observe(&screen.navigation, |this, navigation, cx| {
@@ -61,10 +64,10 @@ impl ConnectScreen {
         };
 
         if current != url {
-            self.state = create_server_connect_state(ServerConnectTarget::Connect {
-                url: url.clone(),
-            });
+            self.state =
+                create_server_connect_state(ServerConnectTarget::Connect { url: url.clone() });
             self.pending_effects.clear();
+            self.timeout_generation = self.timeout_generation.wrapping_add(1);
             cx.notify();
         }
     }
@@ -111,7 +114,47 @@ impl ConnectScreen {
 
     fn dispatch_ui(&mut self, event: ServerConnectEvent, cx: &mut Context<Self>) {
         let effects = self.dispatch(event, cx);
-        self.pending_effects.extend(effects);
+        for effect in effects {
+            match effect {
+                // 超时定时器归屏幕自己管理，驱动层不需要再处理。
+                ServerConnectEffect::TimerStart {
+                    attempt,
+                    timeout_ms,
+                } => self.start_timeout(attempt, timeout_ms, cx),
+                ServerConnectEffect::TimerStop => {
+                    self.timeout_generation = self.timeout_generation.wrapping_add(1);
+                }
+                // 关闭连接页时离开当前路由；保存与连接请求仍留给驱动层。
+                ServerConnectEffect::Close { .. } => self.leave(cx),
+                effect => self.pending_effects.push(effect),
+            }
+        }
+    }
+
+    fn start_timeout(&mut self, attempt: u32, timeout_ms: u64, cx: &mut Context<Self>) {
+        self.timeout_generation = self.timeout_generation.wrapping_add(1);
+        let generation = self.timeout_generation;
+        let duration = std::time::Duration::from_millis(timeout_ms);
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(duration).await;
+            let _ = this.update(cx, |screen, cx| {
+                if screen.timeout_generation == generation
+                    && screen.state.status() == super::connect::ServerConnectStatus::Submitting
+                    && screen.state.attempt() == attempt
+                {
+                    screen.dispatch_ui(ServerConnectEvent::SubmitTimedOut { attempt }, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn leave(&mut self, cx: &mut Context<Self>) {
+        self.navigation.update(cx, |navigation, cx| {
+            if !navigation.back(cx) {
+                navigation.navigate(Route::Home, cx);
+            }
+        });
     }
 
     fn focus_for(&self, field: ServerConnectField) -> &FocusHandle {
@@ -192,6 +235,7 @@ impl ConnectScreen {
                 };
                 self.dispatch_ui(ServerConnectEvent::MethodChanged { method: next }, cx);
             }
+            ScreenAction::Back => self.leave(cx),
         }
     }
 }
@@ -285,13 +329,13 @@ impl Render for ConnectScreen {
             method_prompt,
             method_action,
             pair_hint: !is_password,
+            notice: view.notice.as_deref(),
         };
 
         let weak = cx.weak_entity();
-        let on_action =
-            move |action: ScreenAction, _window: &mut Window, cx: &mut App| {
-                let _ = weak.update(cx, |screen, cx| screen.handle_action(action, cx));
-            };
+        let on_action = move |action: ScreenAction, _window: &mut Window, cx: &mut App| {
+            let _ = weak.update(cx, |screen, cx| screen.handle_action(action, cx));
+        };
         let weak = cx.weak_entity();
         let on_field_key =
             move |kind: FieldKind, event: &KeyDownEvent, _window: &mut Window, cx: &mut App| {

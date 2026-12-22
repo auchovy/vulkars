@@ -7,18 +7,7 @@ use serde::{Deserialize, Serialize};
 
 /// 服务器连接键：HTTP 连接使用规范 URL，sidecar 固定为 `sidecar`，
 /// 插件服务器使用 `plugin:id`。
-#[derive(
-    Clone,
-    Debug,
-    Default,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Hash,
-    Serialize,
-    Deserialize,
-)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct ServerKey(String);
 
 impl ServerKey {

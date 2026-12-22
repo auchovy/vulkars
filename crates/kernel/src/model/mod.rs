@@ -19,8 +19,8 @@ mod catalog;
 mod resolver;
 mod retry;
 
-pub(crate) use catalog::{supports_text, ModelCatalog};
-pub(crate) use resolver::{with_variant, ModelResolver, ResolvedModel};
+pub(crate) use catalog::{ModelCatalog, supports_text};
+pub(crate) use resolver::{ModelResolver, ResolvedModel, with_variant};
 pub(crate) use retry::{OneShotPolicy, RetryDecision, RetryPolicy};
 
 /// 传给 provider 的一次推理请求；已携带解析后的运行时配置。

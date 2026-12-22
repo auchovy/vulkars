@@ -11,11 +11,11 @@ pub mod storage;
 
 pub use model::{
     AppearanceSettings, CollapseTiming, ExperimentalSettings, FollowUpBehavior, GeneralSettings,
-    KEYBIND_RENAMES, MEMORY_INJECTION_BUDGET_TIERS, MEMORY_LISTING_LIMIT_TIERS, MemoryInjectionMode,
-    MemorySettings, MobileTitlebarPosition, NotificationsSettings, PermissionsSettings,
-    ReduceMotion, SETTINGS_KEY, Settings, SoundsSettings, TimelineWidth, TranscriptView,
-    WorkspaceDefaultDestination, WorkspacesSettings, auto_approves, auto_approves_on_server,
-    migrate, normalize_font_family, project_settings_key,
+    KEYBIND_RENAMES, MEMORY_INJECTION_BUDGET_TIERS, MEMORY_LISTING_LIMIT_TIERS,
+    MemoryInjectionMode, MemorySettings, MobileTitlebarPosition, NotificationsSettings,
+    PermissionsSettings, ReduceMotion, SETTINGS_KEY, Settings, SoundsSettings, TimelineWidth,
+    TranscriptView, WorkspaceDefaultDestination, WorkspacesSettings, auto_approves,
+    auto_approves_on_server, migrate, normalize_font_family, project_settings_key,
 };
 pub use screen::{Screen, SettingsCommand};
 

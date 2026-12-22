@@ -11,8 +11,8 @@ use kernel::Kernel;
 use protocol::id::{PermissionId, SessionId};
 use protocol::location::LocationResponse;
 use protocol::permission::{
-    PermissionAskRequest, PermissionAskResponse, PermissionReplyRequest,
-    PermissionRequest, PermissionSavedInfo, PermissionSavedUpdate,
+    PermissionAskRequest, PermissionAskResponse, PermissionReplyRequest, PermissionRequest,
+    PermissionSavedInfo, PermissionSavedUpdate,
 };
 use serde::{Deserialize, Serialize};
 
@@ -81,12 +81,7 @@ pub async fn reply_permission(
 ) -> Result<StatusCode, ApiError> {
     let request = parse_json(body)?;
     kernel
-        .resolve_permission(
-            session_id,
-            request_id,
-            request.decision,
-            request.message,
-        )
+        .resolve_permission(session_id, request_id, request.decision, request.message)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

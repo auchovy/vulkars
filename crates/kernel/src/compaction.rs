@@ -20,7 +20,7 @@ use serde_json::json;
 use crate::bus::EventBus;
 use crate::credential::CredentialService;
 use crate::error::{KernelError, ProviderFailure};
-use crate::model::{stream_text, ModelCatalog, ModelResolver, ResolvedModel};
+use crate::model::{ModelCatalog, ModelResolver, ResolvedModel, stream_text};
 use crate::provider::{ModelProvider, ProviderCatalog, ProviderRegistry};
 use crate::session::Session;
 use crate::store::SessionStore;
@@ -122,11 +122,7 @@ pub(crate) fn estimate_tokens(text: &str) -> u64 {
 }
 
 /// 回合开始前判断当前上下文是否超过自动压缩阈值。
-pub(crate) fn should_compact(
-    session: &Session,
-    model: &ModelInfo,
-    info: &ConfigInfo,
-) -> bool {
+pub(crate) fn should_compact(session: &Session, model: &ModelInfo, info: &ConfigInfo) -> bool {
     let compaction = info.compaction.as_ref();
     if compaction.and_then(|config| config.auto) == Some(false) {
         return false;
@@ -165,36 +161,21 @@ pub(crate) async fn compact(
         return Ok(false);
     };
 
-    let preferred = crate::agent::get(
-        &deps.info,
-        deps.home.as_deref(),
-        "summary",
-    )
-    .and_then(|agent| agent.model)
-    .map(protocol::model::ModelRef::from);
+    let preferred = crate::agent::get(&deps.info, deps.home.as_deref(), "summary")
+        .and_then(|agent| agent.model)
+        .map(protocol::model::ModelRef::from);
     let model = {
-        let resolver = ModelResolver::new(
-            &deps.models,
-            &deps.providers,
-            &deps.credentials,
-        );
+        let resolver = ModelResolver::new(&deps.models, &deps.providers, &deps.credentials);
         match resolver.resolve(preferred.or_else(|| session.model.clone())) {
             Ok(Some(model)) => Ok(Some(model)),
             Ok(None) => resolver.resolve(None),
             Err(error) => Err(error),
         }
     };
-    let resolved = match model.and_then(|model| {
-        model.ok_or(KernelError::ModelNotConfigured)
-    }) {
+    let resolved = match model.and_then(|model| model.ok_or(KernelError::ModelNotConfigured)) {
         Ok(model) => model,
         Err(error) => {
-            record_failure(
-                &deps,
-                session_id,
-                reason.as_str(),
-                &error.to_string(),
-            );
+            record_failure(&deps, session_id, reason.as_str(), &error.to_string());
             return Err(error);
         }
     };
@@ -215,17 +196,10 @@ pub(crate) async fn compact(
         .registry
         .get(&resolved.selected.provider_id)
         .unwrap_or_else(|| crate::provider::adapter(resolved.vendor));
-    let summary = match summarize(provider.as_ref(), &resolved, &transcript)
-        .await
-    {
+    let summary = match summarize(provider.as_ref(), &resolved, &transcript).await {
         Ok(summary) => summary,
         Err(error) => {
-            record_failure(
-                &deps,
-                session_id,
-                reason.as_str(),
-                &error.to_string(),
-            );
+            record_failure(&deps, session_id, reason.as_str(), &error.to_string());
             return Err(error);
         }
     };
@@ -244,11 +218,8 @@ pub(crate) async fn compact(
     };
     let mut messages = vec![checkpoint.clone()];
     messages.extend(split.kept);
-    deps.store.replace_messages(
-        session_id,
-        &messages,
-        crate::clock::now_millis(),
-    )?;
+    deps.store
+        .replace_messages(session_id, &messages, crate::clock::now_millis())?;
     deps.bus.emit(
         deps.store.as_ref(),
         session_id,
@@ -362,12 +333,7 @@ fn summary_body(text: &str) -> String {
         )
 }
 
-fn record_failure(
-    deps: &CompactionDeps,
-    session_id: &SessionId,
-    reason: &str,
-    message: &str,
-) {
+fn record_failure(deps: &CompactionDeps, session_id: &SessionId, reason: &str, message: &str) {
     let _ = deps.bus.record(
         deps.store.as_ref(),
         session_id,
@@ -389,8 +355,7 @@ async fn summarize(
     transcript: &str,
 ) -> Result<String, KernelError> {
     let mut messages = vec![user_message(build_prompt(transcript))];
-    let reply = request_summary(provider, resolved, messages.clone())
-        .await?;
+    let reply = request_summary(provider, resolved, messages.clone()).await?;
     if summary_filled(&reply) {
         return Ok(reply);
     }
@@ -441,11 +406,7 @@ fn build_prompt(transcript: &str) -> String {
     format!("{}\n\nConversation:\n{transcript}", parts.join("\n\n"))
 }
 
-fn render_transcript(
-    messages: &[Message],
-    previous: Option<&str>,
-    budget: usize,
-) -> String {
+fn render_transcript(messages: &[Message], previous: Option<&str>, budget: usize) -> String {
     let mut blocks: Vec<String> = Vec::new();
     if let Some(summary) = previous.filter(|text| !text.is_empty()) {
         let label = format!("[Previous summary]: {summary}");
@@ -468,9 +429,7 @@ fn render_transcript(
     let omitted = blocks.len() - selected.len();
     let mut transcript = String::new();
     if omitted > 0 {
-        transcript.push_str(&format!(
-            "[{omitted} older messages omitted]\n\n"
-        ));
+        transcript.push_str(&format!("[{omitted} older messages omitted]\n\n"));
     }
     transcript.push_str(&selected.join("\n\n"));
     transcript
@@ -493,13 +452,13 @@ fn render_message(message: &Message) -> Option<String> {
 
 fn render_part(role: Role, part: &ContentPart) -> Option<String> {
     match part {
-        ContentPart::Text { text } => (!text.is_empty())
-            .then(|| format!("[{}]: {text}", role_label(role))),
-        ContentPart::Reasoning { text } => (!text.is_empty())
-            .then(|| format!("[Assistant thinking]: {text}")),
-        ContentPart::File { uri, mime, .. } => {
-            Some(format!("[Attached {mime}: {uri}]"))
+        ContentPart::Text { text } => {
+            (!text.is_empty()).then(|| format!("[{}]: {text}", role_label(role)))
         }
+        ContentPart::Reasoning { text } => {
+            (!text.is_empty()).then(|| format!("[Assistant thinking]: {text}"))
+        }
+        ContentPart::File { uri, mime, .. } => Some(format!("[Attached {mime}: {uri}]")),
         ContentPart::ToolCall(call) => Some(format!(
             "[Assistant tool call]: {}({})",
             call.name, call.arguments
@@ -571,9 +530,7 @@ fn ceiling(window: u64, buffer: Option<&CompactionBuffer>) -> Option<u64> {
         return None;
     }
     let buffer_tokens = match buffer {
-        Some(CompactionBuffer::Percent(value)) => {
-            percent_tokens(window, value)
-        }
+        Some(CompactionBuffer::Percent(value)) => percent_tokens(window, value),
         Some(CompactionBuffer::Tokens(tokens)) => Some(*tokens),
         None => None,
     };
@@ -605,17 +562,13 @@ fn estimate_message(message: &Message) -> u64 {
 
 fn estimate_part(part: &ContentPart) -> u64 {
     match part {
-        ContentPart::Text { text } | ContentPart::Reasoning { text } => {
-            estimate_tokens(text)
-        }
+        ContentPart::Text { text } | ContentPart::Reasoning { text } => estimate_tokens(text),
         ContentPart::File { mime, .. } => estimate_media(mime),
         ContentPart::ToolCall(call) => {
             let arguments = call.arguments.to_string();
             estimate_tokens(&format!("{}{arguments}", call.name))
         }
-        ContentPart::ToolResult(result) => {
-            estimate_tokens(&result.content)
-        }
+        ContentPart::ToolResult(result) => estimate_tokens(&result.content),
     }
 }
 

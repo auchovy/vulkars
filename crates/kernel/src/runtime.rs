@@ -12,22 +12,17 @@ use protocol::config::{ConfigEntry, ConfigInfo, ConfigPatch};
 use protocol::diff::FileDiffInfo;
 use protocol::event::Event;
 use protocol::id::{MessageId, PermissionId, SessionId, TurnId};
-use protocol::inbox::{
-    CompactionPayload, InboxDelivery, InboxInfo, InboxItem, UserPayload,
-};
-use protocol::message::{
-    Message, SessionMessagesQuery, SessionMessagesResponse,
-};
+use protocol::inbox::{CompactionPayload, InboxDelivery, InboxInfo, InboxItem, UserPayload};
+use protocol::message::{Message, SessionMessagesQuery, SessionMessagesResponse};
 use protocol::model::{ModelRef, ProviderId, ProviderInfo};
 use protocol::permission::{
-    PermissionAskRequest, PermissionAskResponse, PermissionEffect,
-    PermissionReply, PermissionRequest, PermissionRule, PermissionSavedInfo,
-    PermissionSavedUpdate,
+    PermissionAskRequest, PermissionAskResponse, PermissionEffect, PermissionReply,
+    PermissionRequest, PermissionRule, PermissionSavedInfo, PermissionSavedUpdate,
 };
 use protocol::session::{
-    SessionAgentRequest, SessionCompactionRequest, SessionCreateRequest,
-    SessionInfo, SessionLogEntry, SessionModelRequest, SessionPromptRequest,
-    SessionSnapshot, SessionUpdateRequest,
+    SessionAgentRequest, SessionCompactionRequest, SessionCreateRequest, SessionInfo,
+    SessionLogEntry, SessionModelRequest, SessionPromptRequest, SessionSnapshot,
+    SessionUpdateRequest,
 };
 use serde_json::{Value, json};
 use tokio::sync::{Notify, mpsc, watch};
@@ -42,23 +37,21 @@ use crate::credential::CredentialService;
 use crate::error::KernelError;
 use crate::ids;
 use crate::inbox;
+use crate::integration::IntegrationService;
 use crate::kernel::Kernel;
 use crate::model::{ModelCatalog, ModelResolver, with_variant};
-use crate::permission::{
-    self, PermissionBroker, PermissionResolution, ResolvedPermission,
-};
+use crate::permission::{self, PermissionBroker, PermissionResolution, ResolvedPermission};
 use crate::plugin::PluginService;
 use crate::provider::{self, ProviderCatalog, ProviderRegistry};
 use crate::runner::{self, Run};
-use crate::shell;
 use crate::session::Session;
+use crate::shell;
 use crate::store::{BASELINE_PROJECT_ID, MemoryStore, SessionStore, SqliteStore};
 use crate::title::TitleDeps;
 use crate::tool::{LocalToolExecutor, ToolCatalog, ToolExecutor};
 
 const INIT_DESCRIPTION: &str = "guided AGENTS.md setup";
-const REVIEW_DESCRIPTION: &str =
-    "review changes [commit|branch|pr], defaults to uncommitted";
+const REVIEW_DESCRIPTION: &str = "review changes [commit|branch|pr], defaults to uncommitted";
 
 const INIT_TEMPLATE: &str = r#"Create or update `AGENTS.md` for this repository.
 
@@ -257,8 +250,7 @@ impl TurnBoard {
 
     fn is_busy(&self, session_id: &SessionId) -> bool {
         let state = self.lock();
-        state.turns.contains_key(session_id)
-            || state.compacting.contains(session_id)
+        state.turns.contains_key(session_id) || state.compacting.contains(session_id)
     }
 
     fn insert(
@@ -268,9 +260,7 @@ impl TurnBoard {
         cancel: watch::Sender<bool>,
     ) -> Result<(), KernelError> {
         let mut state = self.lock();
-        if state.turns.contains_key(&session_id)
-            || state.compacting.contains(&session_id)
-        {
+        if state.turns.contains_key(&session_id) || state.compacting.contains(&session_id) {
             return Err(KernelError::TurnInProgress(session_id));
         }
         state
@@ -335,19 +325,14 @@ impl TurnBoard {
     }
 
     /// 等待会话空闲并原子占住压缩槽，期间新回合会被拒绝。
-    async fn acquire_compaction(
-        self: &Arc<Self>,
-        session_id: &SessionId,
-    ) -> CompactionGuard {
+    async fn acquire_compaction(self: &Arc<Self>, session_id: &SessionId) -> CompactionGuard {
         loop {
             let notified = self.idle.notified();
             tokio::pin!(notified);
             let _ = notified.as_mut().enable();
             {
                 let mut state = self.lock();
-                if !state.turns.contains_key(session_id)
-                    && !state.compacting.contains(session_id)
-                {
+                if !state.turns.contains_key(session_id) && !state.compacting.contains(session_id) {
                     state.compacting.insert(session_id.clone());
                     break;
                 }
@@ -400,6 +385,7 @@ struct Runtime {
     registry: ProviderRegistry,
     config_service: ConfigService,
     credentials: CredentialService,
+    integrations: IntegrationService,
     providers: ProviderCatalog,
     models: ModelCatalog,
     tools: ToolCatalog,
@@ -428,9 +414,7 @@ pub(crate) fn start(config: KernelConfig) -> Result<Kernel, KernelError> {
 }
 
 /// 配置了数据库路径时落盘 SQLite，否则使用内存存储隔离测试环境。
-fn session_store(
-    path: Option<&Path>,
-) -> Result<Arc<dyn SessionStore>, KernelError> {
+fn session_store(path: Option<&Path>) -> Result<Arc<dyn SessionStore>, KernelError> {
     match path {
         Some(path) => Ok(Arc::new(SqliteStore::open(path)?)),
         None => Ok(Arc::new(MemoryStore::new())),
@@ -469,24 +453,23 @@ fn start_runtime(
     if tokio::runtime::Handle::try_current().is_err() {
         return Err(KernelError::RuntimeMissing);
     }
-    let directory = config.config_directory.clone().unwrap_or_else(|| {
-        std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
-    });
-    let config_service =
-        ConfigService::new(directory, config.config_global_directory.clone());
+    let directory = config
+        .config_directory
+        .clone()
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    let config_service = ConfigService::new(directory, config.config_global_directory.clone());
     let info = config_service.snapshot()?;
     let home = config
         .home_directory
         .clone()
         .or_else(|| std::env::var_os("HOME").map(PathBuf::from));
     let providers = ProviderCatalog::build(&config, &info);
-    let models =
-        ModelCatalog::build(&providers, requested_default(&config, &info));
+    let models = ModelCatalog::build(&providers, requested_default(&config, &info));
     let (sender, receiver) = mpsc::unbounded_channel();
     let bus = EventBus::new();
     let credentials = CredentialService::new(store.clone(), bus.clone());
-    let plugin =
-        Arc::new(PluginService::new(&config, store.clone(), bus.clone()));
+    let integrations = IntegrationService::new(credentials.clone(), bus.clone(), &config, &info);
+    let plugin = Arc::new(PluginService::new(&config, store.clone(), bus.clone()));
     let runtime = Runtime {
         config,
         info,
@@ -495,6 +478,7 @@ fn start_runtime(
         registry,
         config_service,
         credentials,
+        integrations,
         providers,
         models,
         tools,
@@ -509,10 +493,7 @@ fn start_runtime(
 }
 
 /// 配置里的默认模型：配置文件里的 `model` 选择优先，其次启动配置。
-fn requested_default(
-    config: &KernelConfig,
-    info: &ConfigInfo,
-) -> Option<ModelRef> {
+fn requested_default(config: &KernelConfig, info: &ConfigInfo) -> Option<ModelRef> {
     info.model
         .clone()
         .map(ModelRef::from)
@@ -576,10 +557,7 @@ fn evaluate_template(template: &str, input: &str) -> String {
         out.push(ch);
         index += ch.len_utf8();
     }
-    if last == 0
-        && !template.contains("$ARGUMENTS")
-        && !input.trim().is_empty()
-    {
+    if last == 0 && !template.contains("$ARGUMENTS") && !input.trim().is_empty() {
         out.push_str("\n\n");
         out.push_str(input);
     }
@@ -606,8 +584,7 @@ fn parse_command_args(input: &str) -> Vec<String> {
                 .position(|item| *item == ch)
                 .map(|offset| index + 1 + offset);
             if let Some(close) = close {
-                let value: String =
-                    chars[index + 1..close].iter().collect();
+                let value: String = chars[index + 1..close].iter().collect();
                 args.push(value);
                 index = close + 1;
             } else {
@@ -696,9 +673,8 @@ fn parse_placeholder(digits: &[u8]) -> Option<usize> {
 }
 
 fn decode_diffs(data: &str) -> Result<Vec<FileDiffInfo>, KernelError> {
-    serde_json::from_str(data).map_err(|error| {
-        KernelError::Storage(format!("failed to decode turn diff: {error}"))
-    })
+    serde_json::from_str(data)
+        .map_err(|error| KernelError::Storage(format!("failed to decode turn diff: {error}")))
 }
 
 fn record_inbox_delivered(
@@ -730,9 +706,9 @@ async fn run_compaction(
     let _guard = turns.acquire_compaction(&session_id).await;
     loop {
         let pending = match inbox::list(store.as_ref(), &session_id) {
-            Ok(items) => items.into_iter().find(|info| {
-                matches!(&info.item, InboxItem::Compaction { .. })
-            }),
+            Ok(items) => items
+                .into_iter()
+                .find(|info| matches!(&info.item, InboxItem::Compaction { .. })),
             Err(_) => break,
         };
         let Some(info) = pending else {
@@ -740,18 +716,9 @@ async fn run_compaction(
         };
         match store.inbox_remove(&info.id) {
             Ok(true) => {
-                let _ = record_inbox_delivered(
-                    store.as_ref(),
-                    &bus,
-                    &session_id,
-                    &info.id,
-                );
-                let _ = compaction::compact(
-                    deps.clone(),
-                    &session_id,
-                    CompactionReason::Manual,
-                )
-                .await;
+                let _ = record_inbox_delivered(store.as_ref(), &bus, &session_id, &info.id);
+                let _ =
+                    compaction::compact(deps.clone(), &session_id, CompactionReason::Manual).await;
             }
             Ok(false) => continue,
             Err(_) => break,
@@ -805,32 +772,16 @@ impl Runtime {
         let InboxItem::User { payload, .. } = info.item else {
             return Ok(());
         };
-        match self.start_turn(
-            session,
-            info.id.clone(),
-            payload.text,
-            None,
-            None,
-        ) {
+        match self.start_turn(session, info.id.clone(), payload.text, None, None) {
             Ok(()) => {
                 if self.store.inbox_remove(&info.id)? {
-                    record_inbox_delivered(
-                        self.store.as_ref(),
-                        &self.bus,
-                        session_id,
-                        &info.id,
-                    )?;
+                    record_inbox_delivered(self.store.as_ref(), &self.bus, session_id, &info.id)?;
                 }
                 Ok(())
             }
             Err(KernelError::TurnInProgress(_)) => Ok(()),
             Err(error) => {
-                let _ = inbox::cancel(
-                    self.store.as_ref(),
-                    &self.bus,
-                    session_id,
-                    &info.id,
-                );
+                let _ = inbox::cancel(self.store.as_ref(), &self.bus, session_id, &info.id);
                 Err(error)
             }
         }
@@ -912,9 +863,9 @@ impl Runtime {
                 respond(reply, self.compact_session(&session_id, request));
             }
             Command::ListInbox { session_id, reply } => {
-                let result = self.load_session(&session_id).and_then(|_| {
-                    inbox::list(self.store.as_ref(), &session_id)
-                });
+                let result = self
+                    .load_session(&session_id)
+                    .and_then(|_| inbox::list(self.store.as_ref(), &session_id));
                 respond(reply, result);
             }
             Command::CancelInbox {
@@ -924,12 +875,7 @@ impl Runtime {
                 reply,
             } => {
                 let result = self.load_session(&session_id).and_then(|_| {
-                    inbox::cancel(
-                        self.store.as_ref(),
-                        &self.bus,
-                        &session_id,
-                        &inbox_id,
-                    )
+                    inbox::cancel(self.store.as_ref(), &self.bus, &session_id, &inbox_id)
                 });
                 respond(reply, result);
             }
@@ -939,10 +885,7 @@ impl Runtime {
                 delivery,
                 reply,
             } => {
-                respond(
-                    reply,
-                    self.update_inbox(&session_id, &inbox_id, delivery),
-                );
+                respond(reply, self.update_inbox(&session_id, &inbox_id, delivery));
             }
             Command::RunCommand {
                 session_id,
@@ -978,10 +921,7 @@ impl Runtime {
                 request_id,
                 reply,
             } => {
-                respond(
-                    reply,
-                    self.permissions.get_owned(&session_id, &request_id),
-                );
+                respond(reply, self.permissions.get_owned(&session_id, &request_id));
             }
             Command::AskPermission {
                 session_id,
@@ -999,22 +939,11 @@ impl Runtime {
             } => {
                 respond(
                     reply,
-                    self.resolve_permission(
-                        &session_id,
-                        &request_id,
-                        decision,
-                        message,
-                    ),
+                    self.resolve_permission(&session_id, &request_id, decision, message),
                 );
             }
-            Command::ListSavedPermissions {
-                project_id,
-                reply,
-            } => {
-                respond(
-                    reply,
-                    self.list_saved_permissions(project_id.as_deref()),
-                );
+            Command::ListSavedPermissions { project_id, reply } => {
+                respond(reply, self.list_saved_permissions(project_id.as_deref()));
             }
             Command::UpdateSavedPermission { id, update, reply } => {
                 respond(reply, self.update_saved_permission(&id, &update));
@@ -1034,19 +963,13 @@ impl Runtime {
             Command::ListProviders { reply } => {
                 respond(reply, Ok(self.providers.available()));
             }
-            Command::GetProvider {
-                provider_id,
-                reply,
-            } => {
+            Command::GetProvider { provider_id, reply } => {
                 respond(reply, self.get_provider(&provider_id));
             }
             Command::ListProviderModels { input, reply } => {
                 tokio::spawn(async move {
-                    let result = provider::list_models(
-                        &input.base_url,
-                        input.api_key.as_deref(),
-                    )
-                    .await;
+                    let result =
+                        provider::list_models(&input.base_url, input.api_key.as_deref()).await;
                     respond(reply, result);
                 });
             }
@@ -1071,6 +994,109 @@ impl Runtime {
             Command::DeleteCredential { id, reply } => {
                 respond(reply, self.credentials.remove(&id));
             }
+            Command::ListIntegrations { reply } => {
+                respond(reply, self.integrations.list());
+            }
+            Command::GetIntegration {
+                integration_id,
+                reply,
+            } => {
+                respond(reply, self.integrations.get(&integration_id));
+            }
+            Command::ConnectIntegrationKey {
+                integration_id,
+                input,
+                reply,
+            } => {
+                respond(reply, self.integrations.connect_key(&integration_id, input));
+            }
+            Command::ConnectIntegrationExternal {
+                integration_id,
+                input,
+                reply,
+            } => {
+                respond(
+                    reply,
+                    self.integrations.connect_external(&integration_id, input),
+                );
+            }
+            Command::ConnectIntegrationOAuth {
+                integration_id,
+                input,
+                reply,
+            } => {
+                respond(
+                    reply,
+                    self.integrations.connect_oauth(&integration_id, input),
+                );
+            }
+            Command::OAuthAttemptStatus {
+                integration_id,
+                attempt_id,
+                reply,
+            } => {
+                respond(
+                    reply,
+                    self.integrations.oauth_status(&integration_id, &attempt_id),
+                );
+            }
+            Command::CompleteOAuthAttempt {
+                integration_id,
+                attempt_id,
+                input,
+                reply,
+            } => {
+                respond(
+                    reply,
+                    self.integrations
+                        .oauth_complete(&integration_id, &attempt_id, input),
+                );
+            }
+            Command::CancelOAuthAttempt {
+                integration_id,
+                attempt_id,
+                reply,
+            } => {
+                respond(
+                    reply,
+                    self.integrations.oauth_cancel(&integration_id, &attempt_id),
+                );
+            }
+            Command::ConnectIntegrationCommand {
+                integration_id,
+                input,
+                reply,
+            } => {
+                respond(
+                    reply,
+                    self.integrations.connect_command(&integration_id, input),
+                );
+            }
+            Command::CommandAttemptStatus {
+                integration_id,
+                attempt_id,
+                reply,
+            } => {
+                respond(
+                    reply,
+                    self.integrations
+                        .command_status(&integration_id, &attempt_id),
+                );
+            }
+            Command::CancelCommandAttempt {
+                integration_id,
+                attempt_id,
+                reply,
+            } => {
+                respond(
+                    reply,
+                    self.integrations
+                        .command_cancel(&integration_id, &attempt_id),
+                );
+            }
+            Command::AddIntegrationWellKnown { url, reply } => {
+                respond(reply, self.integrations.add_wellknown(&url));
+            }
             Command::ListPlugins { reply } => {
                 respond(reply, self.plugin.list());
             }
@@ -1092,15 +1118,10 @@ impl Runtime {
                     respond(reply, plugin.catalog().await);
                 });
             }
-            Command::PluginReadme {
-                id,
-                version,
-                reply,
-            } => {
+            Command::PluginReadme { id, version, reply } => {
                 let plugin = self.plugin.clone();
                 tokio::spawn(async move {
-                    let result =
-                        plugin.readme(&id, version.as_deref()).await;
+                    let result = plugin.readme(&id, version.as_deref()).await;
                     respond(reply, result);
                 });
             }
@@ -1138,40 +1159,30 @@ impl Runtime {
         self.config_service.entries()
     }
 
-    fn update_config(
-        &mut self,
-        patch: &ConfigPatch,
-    ) -> Result<bool, KernelError> {
+    fn update_config(&mut self, patch: &ConfigPatch) -> Result<bool, KernelError> {
         let changed = self.config_service.update(patch)?;
         if !changed {
             return Ok(false);
         }
         let info = self.config_service.snapshot()?;
         self.providers = ProviderCatalog::build(&self.config, &info);
-        self.models = ModelCatalog::build(
-            &self.providers,
-            requested_default(&self.config, &info),
-        );
+        self.models = ModelCatalog::build(&self.providers, requested_default(&self.config, &info));
+        self.integrations.replace(&self.config, &info);
         self.info = info;
         self.bus.publish(Event::ConfigUpdated {});
         self.bus.publish(Event::ProviderUpdated {});
         self.bus.publish(Event::ModelUpdated {});
+        self.bus.publish(Event::IntegrationUpdated {});
         Ok(true)
     }
 
-    fn get_provider(
-        &self,
-        provider_id: &ProviderId,
-    ) -> Result<ProviderInfo, KernelError> {
+    fn get_provider(&self, provider_id: &ProviderId) -> Result<ProviderInfo, KernelError> {
         self.providers
             .get(provider_id)
             .ok_or_else(|| KernelError::ProviderNotFound(provider_id.clone()))
     }
 
-    fn load_session(
-        &self,
-        session_id: &SessionId,
-    ) -> Result<Session, KernelError> {
+    fn load_session(&self, session_id: &SessionId) -> Result<Session, KernelError> {
         self.store
             .load(session_id)?
             .ok_or_else(|| KernelError::SessionNotFound(session_id.clone()))
@@ -1203,10 +1214,7 @@ impl Runtime {
         }
     }
 
-    fn create_session(
-        &self,
-        request: SessionCreateRequest,
-    ) -> Result<SessionInfo, KernelError> {
+    fn create_session(&self, request: SessionCreateRequest) -> Result<SessionInfo, KernelError> {
         let id = request.id.unwrap_or_else(ids::session_id);
         if let Some(existing) = self.store.load(&id)? {
             return Ok(existing.info);
@@ -1228,10 +1236,7 @@ impl Runtime {
         Ok(session.info)
     }
 
-    fn get_session(
-        &self,
-        session_id: &SessionId,
-    ) -> Result<SessionSnapshot, KernelError> {
+    fn get_session(&self, session_id: &SessionId) -> Result<SessionSnapshot, KernelError> {
         Ok(self.load_session(session_id)?.snapshot())
     }
 
@@ -1276,9 +1281,7 @@ impl Runtime {
         request: SessionAgentRequest,
     ) -> Result<(), KernelError> {
         let mut session = self.load_session(session_id)?;
-        if agent::get(&self.info, self.home.as_deref(), &request.agent)
-            .is_none()
-        {
+        if agent::get(&self.info, self.home.as_deref(), &request.agent).is_none() {
             return Err(KernelError::AgentNotFound(request.agent));
         }
         session.agent = Some(request.agent);
@@ -1316,10 +1319,7 @@ impl Runtime {
         Ok(())
     }
 
-    fn session_context(
-        &self,
-        session_id: &SessionId,
-    ) -> Result<Vec<Message>, KernelError> {
+    fn session_context(&self, session_id: &SessionId) -> Result<Vec<Message>, KernelError> {
         Ok(self.load_session(session_id)?.context_messages())
     }
 
@@ -1334,8 +1334,7 @@ impl Runtime {
             .load_events(session_id.as_str(), after)?
             .into_iter()
             .map(|stored| {
-                let data =
-                    serde_json::from_str(&stored.data).unwrap_or(Value::Null);
+                let data = serde_json::from_str(&stored.data).unwrap_or(Value::Null);
                 crate::bus::log_entry(stored, data)
             })
             .collect();
@@ -1359,9 +1358,7 @@ impl Runtime {
         let range = match &to {
             Some(to) => diffs
                 .iter()
-                .position(|diff| {
-                    diff.from_message_id.as_str() == to.as_str()
-                })
+                .position(|diff| diff.from_message_id.as_str() == to.as_str())
                 .map_or(diffs.len(), |index| index + 1),
             None => diffs.len(),
         };
@@ -1394,12 +1391,8 @@ impl Runtime {
             },
             delivery,
         };
-        let InboxInfo { id, item, .. } = inbox::enqueue(
-            self.store.as_ref(),
-            &self.bus,
-            session_id,
-            item,
-        )?;
+        let InboxInfo { id, item, .. } =
+            inbox::enqueue(self.store.as_ref(), &self.bus, session_id, item)?;
         if delivery != InboxDelivery::Steer || self.turns.is_busy(session_id) {
             return Ok(());
         }
@@ -1409,23 +1402,13 @@ impl Runtime {
         match self.start_turn(session, id.clone(), payload.text, None, None) {
             Ok(()) => {
                 if self.store.inbox_remove(&id)? {
-                    record_inbox_delivered(
-                        self.store.as_ref(),
-                        &self.bus,
-                        session_id,
-                        &id,
-                    )?;
+                    record_inbox_delivered(self.store.as_ref(), &self.bus, session_id, &id)?;
                 }
                 Ok(())
             }
             Err(KernelError::TurnInProgress(_)) => Ok(()),
             Err(error) => {
-                let _ = inbox::cancel(
-                    self.store.as_ref(),
-                    &self.bus,
-                    session_id,
-                    &id,
-                );
+                let _ = inbox::cancel(self.store.as_ref(), &self.bus, session_id, &id);
                 Err(error)
             }
         }
@@ -1477,8 +1460,7 @@ impl Runtime {
             inbox_id,
             delivery,
         )?;
-        if delivery == InboxDelivery::Steer && !self.turns.is_busy(session_id)
-        {
+        if delivery == InboxDelivery::Steer && !self.turns.is_busy(session_id) {
             self.advance_inbox(session_id)?;
         }
         Ok(())
@@ -1503,48 +1485,35 @@ impl Runtime {
             .commands
             .as_ref()
             .and_then(|commands| commands.get(&request.name));
-        let (text, agent_override, model_override) =
-            if let Some(command) = configured {
-                let (agent_override, agent_model) = match &command.agent {
-                    Some(agent_id) => {
-                        let agent = agent::get(
-                            &self.info,
-                            self.home.as_deref(),
-                            agent_id,
-                        )
-                        .ok_or_else(|| {
-                            KernelError::AgentNotFound(agent_id.clone())
-                        })?;
-                        (Some(agent_id.clone()), agent.model)
-                    }
-                    None => (None, None),
-                };
-                let model_override = command
-                    .model
-                    .clone()
-                    .or(agent_model)
-                    .map(ModelRef::from);
-                let text = evaluate_template(&command.template, &request.text);
-                (text, agent_override, model_override)
-            } else if request.name == "init" {
-                (
-                    render_builtin(INIT_TEMPLATE, &request.text, &workspace),
-                    None,
-                    None,
-                )
-            } else if request.name == "review" {
-                (
-                    render_builtin(REVIEW_TEMPLATE, &request.text, &workspace),
-                    None,
-                    None,
-                )
-            } else {
-                return Err(KernelError::CommandNotFound(request.name.clone()));
+        let (text, agent_override, model_override) = if let Some(command) = configured {
+            let (agent_override, agent_model) = match &command.agent {
+                Some(agent_id) => {
+                    let agent = agent::get(&self.info, self.home.as_deref(), agent_id)
+                        .ok_or_else(|| KernelError::AgentNotFound(agent_id.clone()))?;
+                    (Some(agent_id.clone()), agent.model)
+                }
+                None => (None, None),
             };
+            let model_override = command.model.clone().or(agent_model).map(ModelRef::from);
+            let text = evaluate_template(&command.template, &request.text);
+            (text, agent_override, model_override)
+        } else if request.name == "init" {
+            (
+                render_builtin(INIT_TEMPLATE, &request.text, &workspace),
+                None,
+                None,
+            )
+        } else if request.name == "review" {
+            (
+                render_builtin(REVIEW_TEMPLATE, &request.text, &workspace),
+                None,
+                None,
+            )
+        } else {
+            return Err(KernelError::CommandNotFound(request.name.clone()));
+        };
         let delivery = request.delivery.unwrap_or(InboxDelivery::Steer);
-        if delivery == InboxDelivery::Steer
-            && !self.turns.is_busy(session_id)
-        {
+        if delivery == InboxDelivery::Steer && !self.turns.is_busy(session_id) {
             let message_id = ids::message_id();
             match self.start_turn(
                 session,
@@ -1615,13 +1584,8 @@ impl Runtime {
         model_override: Option<ModelRef>,
     ) -> Result<(), KernelError> {
         let session_id = session.info.id.clone();
-        let requested_agent =
-            agent_override.as_deref().or(session.agent.as_deref());
-        let Some(agent) = agent::resolve(
-            &self.info,
-            self.home.as_deref(),
-            requested_agent,
-        ) else {
+        let requested_agent = agent_override.as_deref().or(session.agent.as_deref());
+        let Some(agent) = agent::resolve(&self.info, self.home.as_deref(), requested_agent) else {
             let missing = requested_agent.unwrap_or(agent::DEFAULT_AGENT);
             return Err(KernelError::AgentNotFound(missing.to_owned()));
         };
@@ -1632,11 +1596,7 @@ impl Runtime {
         let requested_model = model_override
             .or_else(|| session.model.clone())
             .or_else(|| agent.model.clone().map(ModelRef::from));
-        let resolver = ModelResolver::new(
-            &self.models,
-            &self.providers,
-            &self.credentials,
-        );
+        let resolver = ModelResolver::new(&self.models, &self.providers, &self.credentials);
         let resolution = match resolver.resolve(requested_model)? {
             Some(resolution) => resolution,
             None => resolver
@@ -1736,11 +1696,9 @@ impl Runtime {
                 source: request.source,
                 message: None,
             };
-            self.permissions
-                .register(pending.clone(), request.agent)?;
-            self.bus.publish(Event::PermissionRequested {
-                request: pending,
-            });
+            self.permissions.register(pending.clone(), request.agent)?;
+            self.bus
+                .publish(Event::PermissionRequested { request: pending });
         }
         Ok(PermissionAskResponse { id, effect })
     }
@@ -1760,11 +1718,8 @@ impl Runtime {
             .flatten()
             .filter(|resources| !resources.is_empty());
         if let Some(resources) = save {
-            self.store.permission_saved_add(
-                BASELINE_PROJECT_ID,
-                &request.action,
-                resources,
-            )?;
+            self.store
+                .permission_saved_add(BASELINE_PROJECT_ID, &request.action, resources)?;
         }
         let resolved = self.permissions.reply(session_id, request_id, decision)?;
         self.notify_resolved(session_id, decision, message.as_deref(), resolved);
@@ -1807,10 +1762,7 @@ impl Runtime {
         };
         let saved = permission::saved_rules(self.store.as_ref())?;
         for pending in self.permissions.session_requests(session_id) {
-            let agent_id = pending
-                .agent
-                .as_deref()
-                .or(session.agent.as_deref());
+            let agent_id = pending.agent.as_deref().or(session.agent.as_deref());
             let agent_permissions = self.agent_permissions(agent_id);
             let access = permission::ToolAccess {
                 action: pending.request.action.clone(),
@@ -1834,20 +1786,12 @@ impl Runtime {
                 Err(KernelError::PermissionNotFound(_)) => continue,
                 Err(error) => return Err(error),
             };
-            self.notify_resolved(
-                session_id,
-                PermissionReply::Always,
-                None,
-                resolved,
-            );
+            self.notify_resolved(session_id, PermissionReply::Always, None, resolved);
         }
         Ok(())
     }
 
-    fn agent_permissions(
-        &self,
-        agent_id: Option<&str>,
-    ) -> Vec<PermissionRule> {
+    fn agent_permissions(&self, agent_id: Option<&str>) -> Vec<PermissionRule> {
         agent::resolve(&self.info, self.home.as_deref(), agent_id)
             .map(|agent| agent.permissions)
             .unwrap_or_default()
@@ -1858,12 +1802,8 @@ impl Runtime {
         project_id: Option<&str>,
     ) -> Result<Vec<PermissionSavedInfo>, KernelError> {
         let project_id = project_id.unwrap_or(BASELINE_PROJECT_ID);
-        let items =
-            self.store.permission_saved_list(Some(project_id))?;
-        Ok(items
-            .into_iter()
-            .map(permission::saved_info)
-            .collect())
+        let items = self.store.permission_saved_list(Some(project_id))?;
+        Ok(items.into_iter().map(permission::saved_info).collect())
     }
 
     fn update_saved_permission(

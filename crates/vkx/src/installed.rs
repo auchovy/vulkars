@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use protocol::plugin::{
-    GuiBundle, ManifestRuntime, PluginFeatures, PluginInfo, PluginRuntime, PluginSource,
-    PluginState, PluginKind, RuntimePhase, RuntimeStatus, ManifestEntry,
+    GuiBundle, ManifestEntry, ManifestRuntime, PluginFeatures, PluginInfo, PluginKind,
+    PluginRuntime, PluginSource, PluginState, RuntimePhase, RuntimeStatus,
 };
 use serde_json::Value;
 
@@ -96,16 +96,12 @@ fn runtime_placeholder() -> PluginRuntime {
 }
 
 fn resolve_installed_entries(directory: &Path, declared: &ManifestEntry) -> ManifestEntry {
-    manifest::resolve_entries_lenient(declared, &|path: &str| {
-        directory.join(path).is_file()
-    })
+    manifest::resolve_entries_lenient(declared, &|path: &str| directory.join(path).is_file())
 }
 
 /// 读取一个已安装插件的预构建 GUI bundle；没有可用 GUI 入口时返回 `None`。
 pub fn gui_bundle(home: &Path, id: &str) -> Option<GuiBundle> {
-    let directory = PluginPaths::new(home.to_path_buf())
-        .install_root()
-        .join(id);
+    let directory = PluginPaths::new(home.to_path_buf()).install_root().join(id);
     if !directory.is_dir() {
         return None;
     }
@@ -129,9 +125,7 @@ pub fn gui_bundle(home: &Path, id: &str) -> Option<GuiBundle> {
 
 /// 已安装插件的运行时声明（供 runtime retry 判断是否存在）。
 pub fn runtime_declaration(home: &Path, id: &str) -> Option<ManifestRuntime> {
-    let directory = PluginPaths::new(home.to_path_buf())
-        .install_root()
-        .join(id);
+    let directory = PluginPaths::new(home.to_path_buf()).install_root().join(id);
     let parsed = manifest::read_manifest_json(&directory).ok()?;
     parsed
         .get("runtime")

@@ -12,9 +12,7 @@ mod layout;
 pub mod search;
 pub mod sidebar;
 
-pub use controls::{
-    action_button, cycle_button, navigate_button, segmented, toggle,
-};
+pub use controls::{action_button, cycle_button, navigate_button, segmented, toggle};
 pub use layout::{
     about_intro, card, chip, controls_row, empty_state, note, page_body, page_header, row,
     search_row, section,

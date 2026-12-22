@@ -354,6 +354,8 @@ pub struct SidePanel {
     width: Pixels,
     /// 用户点击面板开关按钮后置位，由根视图观察并折叠侧面板。
     toggle_requested: bool,
+    /// 用户点击文件区刷新按钮后置位；数据源在驱动层，根视图取走后再回填模型。
+    refresh_requested: bool,
 }
 
 impl SidePanel {
@@ -362,6 +364,7 @@ impl SidePanel {
             model: SidePanelModel::default(),
             width,
             toggle_requested: false,
+            refresh_requested: false,
         }
     }
 
@@ -370,6 +373,7 @@ impl SidePanel {
             model,
             width,
             toggle_requested: false,
+            refresh_requested: false,
         }
     }
 
@@ -379,6 +383,10 @@ impl SidePanel {
 
     pub fn take_toggle_requested(&mut self) -> bool {
         std::mem::take(&mut self.toggle_requested)
+    }
+
+    pub fn take_refresh_requested(&mut self) -> bool {
+        std::mem::take(&mut self.refresh_requested)
     }
 
     pub fn set_width(&mut self, width: Pixels, cx: &mut Context<Self>) {
@@ -424,6 +432,10 @@ impl SidePanel {
                 self.toggle_requested = true;
                 cx.notify();
             }
+            SidePanelAction::Refresh => {
+                self.refresh_requested = true;
+                cx.notify();
+            }
             // 新建与关闭标签由外层面板宿主接线；当前模型只维护固定三个分区。
             SidePanelAction::CloseTab(_) | SidePanelAction::NewTab => {}
         }
@@ -453,6 +465,10 @@ impl Render for SidePanel {
             tabs: &tabs,
             active_tab: active_tab_index(self.model.section),
             body,
+            // 当前只有三个固定内置分区，没有可新建的插件标签。
+            show_new_tab: false,
+            // 根视图尚未消费刷新请求，不展示点了没有反馈的刷新按钮。
+            show_refresh: false,
         };
         let this = cx.weak_entity();
         ui::side_panel::render(&theme, &view, move |action, _window, cx| {
@@ -482,6 +498,8 @@ pub fn render_with(theme: &Theme, model: &SidePanelModel) -> AnyElement {
         tabs: &tabs,
         active_tab: active_tab_index(model.section),
         body,
+        show_new_tab: false,
+        show_refresh: false,
     };
     ui::side_panel::render_static(theme, &view).into_any_element()
 }

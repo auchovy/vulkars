@@ -3,8 +3,8 @@
 
 use super::model::{IntegrationInfo, IntegrationMethod};
 use super::state::{
-    EntryError, ProviderAuthorization, ProviderConnectState, ProviderConnectStatus,
-    ProviderSignIn, SignInKind,
+    EntryError, ProviderAuthorization, ProviderConnectState, ProviderConnectStatus, ProviderSignIn,
+    SignInKind,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

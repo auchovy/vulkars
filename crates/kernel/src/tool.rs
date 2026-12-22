@@ -182,8 +182,5 @@ fn normalize_path(path: &Path) -> Option<PathBuf> {
 
 /// 给文件操作错误附上操作与路径，便于模型定位失败原因。
 pub(super) fn path_error(action: &str, path: &Path, error: std::io::Error) -> KernelError {
-    KernelError::InvalidRequest(format!(
-        "failed to {action} `{}`: {error}",
-        path.display()
-    ))
+    KernelError::InvalidRequest(format!("failed to {action} `{}`: {error}", path.display()))
 }

@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-//! 时间线滚动跟随状态机与模型到视图的投影（对应 `packages/app/src/session/timeline/**`）。
+//! 时间线滚动跟随状态机与回答页投影（对应 `packages/app/src/session/timeline/**`）。
 //!
-//! 上半部分是滚动跟随状态机的纯逻辑移植（`timeline/machine.ts`）；渲染组件位于
-//! [`ui::session::timeline`]，本模块把 [`SessionModel`] 投影成借用视图。
+//! 上半部分是滚动跟随状态机的纯逻辑移植（`timeline/machine.ts`）；下半部分把
+//! [`SessionModel`] 映射为 [`SessionMessageInfo`] 窗口并交给 `timeline::answer`
+//! 生成回答页快照。渲染组件位于 [`ui::session::timeline`]。
 
-use std::borrow::Cow;
-use std::collections::HashSet;
-
-use serde_json::Value;
-use ui::session::timeline::{
-    AssistantMessageView, FileChipView, MessageView, PartView, ReasoningView, RetryView,
-    TextBlockView, TimelineView, ToolDetailView, ToolStatusKind, ToolView, UserMessageView,
-    WorkingStepView,
+use serde_json::{Map, Value};
+use timeline::message::{
+    AssistantContent, AssistantMessage, AssistantRetry, ErrorResponse as TimelineErrorResponse,
+    IdleMessage, IdleOutcome, MessageBase, MessageTime, ModelRef, SessionError as TimelineError,
+    SessionMessageInfo, ToolPart as TimelineToolPart, ToolState, ToolTime, UserMessage,
 };
+use timeline::types::Snapshot;
+
+use protocol::error::SessionError as ProtocolError;
 
 use super::model::{
-    ExecutionState, FilePart, MessagePart, SessionModel, TimelineMessage, ToolPart, ToolStatus,
-    WorkingStep,
+    ExecutionState, MessagePart, SessionModel, TimelineMessage, ToolPart, ToolStatus,
 };
 
 /// 距离底部不超过该值就算“在末尾”。
@@ -83,28 +83,47 @@ pub enum FollowState {
 #[derive(Clone, Debug, PartialEq)]
 pub enum FollowEvent {
     Follow,
-    ReturnStart { attempt: u32 },
-    ReturnRun { attempt: u32 },
+    ReturnStart {
+        attempt: u32,
+    },
+    ReturnRun {
+        attempt: u32,
+    },
     Detach,
     Anchor(FollowAnchor),
     Release,
-    ScrollIntent { upward: bool, overflow: bool },
+    ScrollIntent {
+        upward: bool,
+        overflow: bool,
+    },
     PointerDown,
     PointerUp,
-    TouchStart { nested: bool },
-    TouchDrag { overflow: bool },
-    TouchEnd { scrolling: bool },
+    TouchStart {
+        nested: bool,
+    },
+    TouchDrag {
+        overflow: bool,
+    },
+    TouchEnd {
+        scrolling: bool,
+    },
     Scroll {
         scroll_top: f32,
         previous_top: f32,
         max_scroll: f32,
         previous_max_scroll: f32,
     },
-    ScrollSettled { at_reachable_end: bool },
-    LandingStart { deadline: u64 },
+    ScrollSettled {
+        at_reachable_end: bool,
+    },
+    LandingStart {
+        deadline: u64,
+    },
     LandingCancel,
     Landed,
-    LandingExpire { now: u64 },
+    LandingExpire {
+        now: u64,
+    },
 }
 
 pub fn create_follow_state() -> FollowState {
@@ -149,9 +168,7 @@ pub fn transition_follow(state: &FollowState, event: &FollowEvent) -> FollowStat
         FollowEvent::Follow => match state {
             FollowState::Anchored { .. } => following_state(None),
             FollowState::Detached { gesture, .. } => following_state(contact(gesture.clone())),
-            FollowState::Following { .. } => {
-                with_gesture(state, contact(state_gesture(state)))
-            }
+            FollowState::Following { .. } => with_gesture(state, contact(state_gesture(state))),
             _ => state.clone(),
         },
         _ => match state {
@@ -216,8 +233,10 @@ fn transition_unanchored(state: &FollowState, event: &FollowEvent) -> FollowStat
             with_gesture(state, Some(gesture))
         }
         FollowEvent::TouchDrag { overflow } => {
-            if !matches!(state, FollowState::Detached { .. } | FollowState::Landing { .. })
-                && state_gesture(state) == Some(FollowGesture::Touch)
+            if !matches!(
+                state,
+                FollowState::Detached { .. } | FollowState::Landing { .. }
+            ) && state_gesture(state) == Some(FollowGesture::Touch)
                 && *overflow
             {
                 detached_state(Some(FollowGesture::Touch), false)
@@ -251,9 +270,7 @@ fn transition_unanchored(state: &FollowState, event: &FollowEvent) -> FollowStat
             *max_scroll,
             *previous_max_scroll,
         ),
-        FollowEvent::ScrollSettled { at_reachable_end } => {
-            settled(state, *at_reachable_end)
-        }
+        FollowEvent::ScrollSettled { at_reachable_end } => settled(state, *at_reachable_end),
         _ => state.clone(),
     }
 }
@@ -261,9 +278,7 @@ fn transition_unanchored(state: &FollowState, event: &FollowEvent) -> FollowStat
 pub fn is_following(state: &FollowState) -> bool {
     matches!(
         state,
-        FollowState::Following { .. }
-            | FollowState::Returning { .. }
-            | FollowState::Landing { .. }
+        FollowState::Following { .. } | FollowState::Returning { .. } | FollowState::Landing { .. }
     )
 }
 
@@ -277,7 +292,10 @@ pub fn follow_anchor(state: &FollowState) -> Option<&FollowAnchor> {
 /// iOS 在惯性滚动结束前会延迟应用滚动位置，因此需要延迟尺寸补偿。
 pub fn defers_adjustments(state: &FollowState) -> bool {
     match state {
-        FollowState::Detached { gesture: Some(gesture), .. } => *gesture != FollowGesture::Pointer,
+        FollowState::Detached {
+            gesture: Some(gesture),
+            ..
+        } => *gesture != FollowGesture::Pointer,
         _ => false,
     }
 }
@@ -431,163 +449,280 @@ fn touch_held(gesture: Option<&FollowGesture>) -> bool {
     )
 }
 
-/// 把会话模型投影成时间线借用视图。
+/// 投影结果：消息窗口与回答页快照一起交给视图层。
 ///
-/// `working_step` 由调用方持有（[`SessionModel::working_step`] 返回所有权），
-/// 视图只借用其字段，避免逐帧复制。
-pub fn project<'a>(
-    model: &'a SessionModel,
-    expanded_tools: &HashSet<String>,
-    working_step: Option<&'a WorkingStep>,
-) -> TimelineView<'a> {
-    TimelineView {
-        messages: model
-            .visible_messages()
-            .map(|message| project_message(message, expanded_tools))
-            .collect(),
-        working_step: working_step.map(project_working_step),
-        retry: model.retry.as_ref().map(|retry| RetryView {
-            attempt: retry.attempt,
-            message: retry.error.message.as_str(),
-        }),
-        failure: match &model.execution {
-            ExecutionState::Failed(error) => Some(error.message.as_str()),
+/// `messages` 供回答页页脚读取投影快照之外的事实（模型、代理、token 与完成时间）；
+/// `snapshot` 是 `timeline::answer` 生成的节点、分组与轮次。
+pub struct ProjectedTimeline {
+    pub messages: Vec<SessionMessageInfo>,
+    pub snapshot: Snapshot,
+}
+
+/// 把会话模型投影成回答页快照；上一版快照用于复用未变化的节点与条目。
+pub fn project_answer(model: &SessionModel, previous: Option<&Snapshot>) -> ProjectedTimeline {
+    let messages = map_model_messages(model);
+    let snapshot = timeline::answer::project_timeline(&messages, previous, None);
+    ProjectedTimeline { messages, snapshot }
+}
+
+fn map_model_messages(model: &SessionModel) -> Vec<SessionMessageInfo> {
+    let visible: Vec<&TimelineMessage> = model.visible_messages().collect();
+    let mut messages = Vec::with_capacity(visible.len() + 1);
+    for message in &visible {
+        messages.push(map_message(model, message));
+    }
+    if let Some(idle) = terminal_idle(model, &visible) {
+        messages.push(SessionMessageInfo::Idle(idle));
+    }
+    messages
+}
+
+fn map_message(model: &SessionModel, message: &TimelineMessage) -> SessionMessageInfo {
+    if message.is_user() {
+        return SessionMessageInfo::User(map_user(message));
+    }
+    SessionMessageInfo::Assistant(map_assistant(model, message))
+}
+
+fn map_user(message: &TimelineMessage) -> UserMessage {
+    let files: Vec<Value> = message
+        .parts
+        .iter()
+        .filter_map(|part| match part {
+            MessagePart::File(file) => Some(serde_json::json!({
+                "type": "file",
+                "uri": file.uri,
+                "mime": file.mime,
+                "name": file.name,
+            })),
             _ => None,
+        })
+        .collect();
+    UserMessage {
+        base: message_base(
+            message.id.as_str(),
+            message.created_at,
+            Some(message.created_at),
+        ),
+        text: message.text(),
+        files: (!files.is_empty()).then_some(files),
+        agents: None,
+        skills: None,
+    }
+}
+
+fn map_assistant(model: &SessionModel, message: &TimelineMessage) -> AssistantMessage {
+    let created = if message.created_at > 0 {
+        message.created_at
+    } else {
+        message
+            .step
+            .as_ref()
+            .map(|step| step.started as i64)
+            .unwrap_or(0)
+    };
+    let mut content = Vec::with_capacity(message.parts.len());
+    let mut step_title: Option<String> = None;
+    for part in &message.parts {
+        match part {
+            MessagePart::Text(text) => {
+                if step_title.is_none() {
+                    step_title = text
+                        .step_title
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|title| !title.is_empty())
+                        .map(str::to_owned);
+                }
+                content.push(AssistantContent::Text {
+                    text: text.text.clone(),
+                    native: None,
+                });
+            }
+            MessagePart::Reasoning(reasoning) => {
+                content.push(AssistantContent::Reasoning {
+                    text: reasoning.text.clone(),
+                    native: None,
+                    time: None,
+                });
+            }
+            MessagePart::Tool(tool) => {
+                content.push(AssistantContent::Tool(map_tool(tool, created)));
+            }
+            MessagePart::File(_) => {}
+        }
+    }
+    let metadata = step_title.map(|title| {
+        let mut map = Map::new();
+        map.insert("stepTitle".to_owned(), Value::String(title));
+        map
+    });
+    let retry = model
+        .retry
+        .as_ref()
+        .filter(|retry| retry.message_id.as_str() == message.id.as_str())
+        .map(|retry| AssistantRetry {
+            attempt: retry.attempt,
+            at: retry.at as i64,
+            error: map_error(&retry.error),
+        });
+    let (agent, model_ref, raw_finish, tokens, error) = match &message.step {
+        Some(step) => (
+            step.agent.clone(),
+            ModelRef {
+                id: step.model.model.clone(),
+                provider_id: step.model.provider_id.as_str().to_owned(),
+                variant: step.model.variant.clone(),
+            },
+            step.raw_finish.clone(),
+            step.tokens.map(|tokens| {
+                serde_json::json!({
+                    "input": tokens.input_tokens,
+                    "output": tokens.output_tokens,
+                    "reasoning": 0,
+                    "cache": { "read": 0, "write": 0 },
+                })
+            }),
+            step.error.as_ref().map(map_error),
+        ),
+        None => (
+            String::new(),
+            ModelRef {
+                id: String::new(),
+                provider_id: String::new(),
+                variant: None,
+            },
+            None,
+            None,
+            None,
+        ),
+    };
+    let completed = if message.streaming {
+        None
+    } else {
+        Some(created)
+    };
+    AssistantMessage {
+        base: MessageBase {
+            metadata,
+            ..message_base(message.id.as_str(), created, completed)
+        },
+        agent,
+        model: model_ref,
+        content,
+        snapshot: None,
+        finish: None,
+        raw_finish,
+        native: None,
+        cost: None,
+        tokens,
+        error,
+        retry,
+    }
+}
+
+fn map_tool(tool: &ToolPart, created: i64) -> TimelineToolPart {
+    let (state, completed) = match &tool.status {
+        ToolStatus::Inputting(raw) => (ToolState::Streaming { input: raw.clone() }, None),
+        ToolStatus::Running(input) => (
+            ToolState::Running {
+                input: value_map(input),
+                metadata: Map::new(),
+            },
+            None,
+        ),
+        ToolStatus::Succeeded { input, output } => (
+            ToolState::Completed {
+                input: value_map(input),
+                content: vec![serde_json::json!({ "type": "text", "text": output })],
+                metadata: None,
+            },
+            Some(created),
+        ),
+        ToolStatus::Failed { input, error } => (
+            ToolState::Error {
+                input: value_map(input),
+                error: map_error(error),
+                content: None,
+                metadata: None,
+            },
+            Some(created),
+        ),
+    };
+    TimelineToolPart {
+        id: tool.id.clone(),
+        name: tool.name.clone(),
+        icon: None,
+        executed: Some(tool.executed),
+        native: None,
+        state,
+        time: ToolTime {
+            created,
+            ran: None,
+            completed,
         },
     }
 }
 
-fn project_message<'a>(
-    message: &'a TimelineMessage,
-    expanded_tools: &HashSet<String>,
-) -> MessageView<'a> {
-    if message.is_user() {
-        return MessageView::User(project_user_message(message));
-    }
-    MessageView::Assistant(AssistantMessageView {
-        id: message.id.as_str(),
-        parts: message
-            .parts
-            .iter()
-            .map(|part| project_part(part, expanded_tools))
-            .collect(),
-        streaming: message.streaming,
-    })
-}
-
-fn project_user_message<'a>(message: &'a TimelineMessage) -> UserMessageView<'a> {
-    UserMessageView {
-        id: message.id.as_str(),
-        text: project_user_text(message),
-        files: message
-            .parts
-            .iter()
-            .filter_map(|part| match part {
-                MessagePart::File(file) => Some(FileChipView {
-                    label: file_label(file),
-                }),
-                _ => None,
-            })
-            .collect(),
-    }
-}
-
-/// 多个文本片段以换行连接；单片段直接借用模型里的字符串。
-fn project_user_text<'a>(message: &'a TimelineMessage) -> Cow<'a, str> {
-    let mut texts = message.parts.iter().filter_map(|part| match part {
-        MessagePart::Text(text) => Some(text.text.as_str()),
-        _ => None,
-    });
-    match (texts.next(), texts.next()) {
-        (None, _) => Cow::Borrowed(""),
-        (Some(only), None) => Cow::Borrowed(only),
-        (Some(first), Some(second)) => {
-            let mut joined = String::from(first);
-            joined.push('\n');
-            joined.push_str(second);
-            for text in texts {
-                joined.push('\n');
-                joined.push_str(text);
-            }
-            Cow::Owned(joined)
+fn value_map(value: &Value) -> Map<String, Value> {
+    match value {
+        Value::Object(map) => map.clone(),
+        Value::Null => Map::new(),
+        other => {
+            let mut map = Map::new();
+            map.insert("value".to_owned(), other.clone());
+            map
         }
     }
 }
 
-fn file_label(file: &FilePart) -> &str {
-    file.name
-        .as_deref()
-        .filter(|name| !name.is_empty())
-        .unwrap_or(&file.uri)
-}
-
-fn project_part<'a>(part: &'a MessagePart, expanded_tools: &HashSet<String>) -> PartView<'a> {
-    match part {
-        MessagePart::Text(text) => PartView::Text(TextBlockView {
-            ordinal: text.ordinal,
-            step_title: text.step_title.as_deref(),
-            text: &text.text,
-            streaming: text.streaming,
-        }),
-        MessagePart::Reasoning(reasoning) => PartView::Reasoning(ReasoningView {
-            text: &reasoning.text,
-            streaming: reasoning.streaming,
-        }),
-        MessagePart::Tool(tool) => PartView::Tool(project_tool(tool, expanded_tools)),
-        MessagePart::File(file) => PartView::File(FileChipView {
-            label: file_label(file),
-        }),
+fn map_error(error: &ProtocolError) -> TimelineError {
+    TimelineError {
+        kind: error.kind.clone(),
+        message: error.message.clone(),
+        status: error.status.map(i64::from),
+        response: error
+            .response
+            .as_ref()
+            .map(|response| TimelineErrorResponse {
+                body: response.body.clone(),
+            }),
+        retry_after_ms: error.retry_after_ms.map(|value| value as i64),
     }
 }
 
-fn project_tool<'a>(tool: &'a ToolPart, expanded_tools: &HashSet<String>) -> ToolView<'a> {
-    let open = expanded_tools.contains(&tool.id);
-    let status = match &tool.status {
-        ToolStatus::Inputting(_) => ToolStatusKind::Inputting,
-        ToolStatus::Running(_) => ToolStatusKind::Running,
-        ToolStatus::Succeeded { .. } => ToolStatusKind::Succeeded,
-        ToolStatus::Failed { .. } => ToolStatusKind::Failed,
+fn message_base(id: &str, created: i64, completed: Option<i64>) -> MessageBase {
+    MessageBase {
+        id: id.to_owned(),
+        metadata: None,
+        time: MessageTime {
+            created,
+            streamed: None,
+            completed,
+        },
+    }
+}
+
+/// 模型不在运行中时补一条 idle 消息，闭合最后一个轮次并承载失败/中断状态。
+fn terminal_idle(model: &SessionModel, messages: &[&TimelineMessage]) -> Option<IdleMessage> {
+    let last = messages.last()?;
+    if model.execution.is_running() || model.is_busy() {
+        return None;
+    }
+    let (outcome, error) = match &model.execution {
+        ExecutionState::Failed(error) => (IdleOutcome::Failed, Some(map_error(error))),
+        ExecutionState::Interrupted(_) => (IdleOutcome::Interrupted, None),
+        ExecutionState::Idle | ExecutionState::Succeeded => (IdleOutcome::Succeeded, None),
+        ExecutionState::Running => return None,
     };
-    ToolView {
-        id: &tool.id,
-        name: &tool.name,
-        open,
-        status,
-        // 折叠的工具卡片不渲染详情，避免每帧格式化未展开的参数。
-        detail: open.then(|| project_tool_detail(&tool.status)),
-    }
-}
-
-fn project_tool_detail<'a>(status: &'a ToolStatus) -> ToolDetailView<'a> {
-    match status {
-        ToolStatus::Inputting(raw) => ToolDetailView::Inputting(raw.as_str()),
-        ToolStatus::Running(input) => ToolDetailView::Running(Cow::Owned(format_json(input))),
-        ToolStatus::Succeeded { input, output } => ToolDetailView::Succeeded {
-            input: Cow::Owned(format_json(input)),
-            output: output.as_str(),
-        },
-        ToolStatus::Failed { input, error } => ToolDetailView::Failed {
-            input: (!input.is_null()).then(|| Cow::Owned(format_json(input))),
-            error: error.message.as_str(),
-        },
-    }
-}
-
-fn format_json(value: &Value) -> String {
-    if value.is_null() {
-        return String::new();
-    }
-    serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string())
-}
-
-fn project_working_step(step: &WorkingStep) -> WorkingStepView<'_> {
-    WorkingStepView {
-        kind_label: step.kind.label(),
-        label: step.label.as_deref(),
-        detail: step.detail.as_deref(),
-        path: step.path.as_deref(),
-        file: step.file.as_deref(),
-        extra_files: step.extra_files,
-        running: step.running,
-    }
+    let created = last.created_at;
+    Some(IdleMessage {
+        base: message_base(
+            &format!("idle:{}", last.id.as_str()),
+            created,
+            Some(created),
+        ),
+        outcome,
+        error,
+    })
 }

@@ -23,20 +23,14 @@ pub fn select_directory_error(entry: Option<&DirectoryState>) -> Option<&str> {
 }
 
 /// 已列举目录的子节点（保持列举顺序；节点缺失时跳过）。
-pub fn select_directory_children<'a>(
-    state: &'a FileTreeState,
-    dir: &str,
-) -> Vec<&'a FileNode> {
+pub fn select_directory_children<'a>(state: &'a FileTreeState, dir: &str) -> Vec<&'a FileNode> {
     let FileTreeState::Active { nodes, dirs, .. } = state else {
         return Vec::new();
     };
     let Some(children) = dirs.get(dir).and_then(DirectoryState::children) else {
         return Vec::new();
     };
-    children
-        .iter()
-        .filter_map(|path| nodes.get(path))
-        .collect()
+    children.iter().filter_map(|path| nodes.get(path)).collect()
 }
 
 pub fn select_tree_node<'a>(state: &'a FileTreeState, path: &str) -> Option<&'a FileNode> {

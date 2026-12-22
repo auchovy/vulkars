@@ -3,23 +3,17 @@
 
 //! 探索页屏幕：市场浏览、搜索与详情（对应 `packages/app/src/explore/market.tsx`、`plugins.tsx`、`skills.tsx`）。
 
-use gpui::{
-    ClickEvent, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, Render, Window,
-};
+use gpui::{ClickEvent, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, Render, Window};
 
-use ui::explore::{
-    CatalogPluginDetailView, CatalogSkillDetailView, DetailContentView, DetailView, EntryView,
-    ExploreAction, ExploreView, GroupView, HeaderView, MarketView, PluginDetailView, SectionView,
-    SkillDetailView, TabView,
-};
 use ui::theme::Theme;
 
 use crate::navigation::{Navigation, Route};
 
 use super::catalog::{
-    CatalogPlugin, CatalogSkill, ExploreItem, ExploreSection, InstalledSkill, MarketEntry,
-    MarketGroup, PluginInfo, PluginState, category_label, explore_groups,
+    CatalogPlugin, CatalogSkill, ExploreSection, InstalledSkill, MarketEntry, MarketGroup,
+    PluginInfo, explore_groups,
 };
+use super::view::{self, ExploreAction, ExploreView};
 
 pub struct Screen {
     navigation: Entity<Navigation>,
@@ -36,10 +30,9 @@ pub struct Screen {
 impl Screen {
     pub fn new(cx: &mut Context<Self>, navigation: Entity<Navigation>) -> Self {
         let (section, selected_id) = match navigation.read(cx).route() {
-            Route::Explore { section, id } => (
-                ExploreSection::from_route(section.as_deref()),
-                id.clone(),
-            ),
+            Route::Explore { section, id } => {
+                (ExploreSection::from_route(section.as_deref()), id.clone())
+            }
             _ => (ExploreSection::Plugins, None),
         };
 
@@ -142,6 +135,25 @@ impl Screen {
         cx.notify();
     }
 
+    fn close_detail(&mut self, cx: &mut Context<Self>) {
+        if self.selected_id.is_none() {
+            return;
+        }
+
+        self.selected_id = None;
+        let section = self.section;
+        self.navigation.update(cx, |navigation, cx| {
+            navigation.navigate(
+                Route::Explore {
+                    section: Some(section.id().to_string()),
+                    id: None,
+                },
+                cx,
+            );
+        });
+        cx.notify();
+    }
+
     fn groups(&self) -> Vec<MarketGroup> {
         explore_groups(
             self.section,
@@ -188,20 +200,12 @@ impl Screen {
                     self.select_entry(id, cx);
                 }
             }
+            ExploreAction::Back => self.close_detail(cx),
         }
     }
 
     fn on_search_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
-        let key = event.keystroke.key.to_lowercase();
-
-        if key == "backspace" {
-            if self.query.pop().is_some() {
-                cx.notify();
-            }
-            return;
-        }
-
-        if key == "escape" {
+        if event.keystroke.key.eq_ignore_ascii_case("escape") {
             if !self.query.is_empty() {
                 self.query.clear();
                 cx.notify();
@@ -209,11 +213,8 @@ impl Screen {
             return;
         }
 
-        if let Some(ch) = event.keystroke.key_char.as_deref() {
-            if !ch.is_empty() && !ch.chars().any(|c| c.is_control()) {
-                self.query.push_str(ch);
-                cx.notify();
-            }
+        if ui::module::edit_query(&mut self.query, event) {
+            cx.notify();
         }
     }
 }
@@ -223,29 +224,12 @@ impl Render for Screen {
         let theme = Theme::from_appearance(window.appearance());
         let groups = self.groups();
         let selected = self.selected_entry(&groups);
-        let selected_id = self.selected_id.as_deref();
-        let query = self.query.as_str();
-        let tabs = [
-            TabView {
-                id: "explore-tab-plugins",
-                label: ExploreSection::Plugins.label(),
-                active: self.section == ExploreSection::Plugins,
-            },
-            TabView {
-                id: "explore-tab-skills",
-                label: ExploreSection::Skills.label(),
-                active: self.section == ExploreSection::Skills,
-            },
-        ];
         let view = ExploreView {
-            header: HeaderView {
-                description: self.section.description(),
-                tabs: &tabs,
-                query,
-                focus: &self.search_focus,
-            },
-            market: market_view(&groups, selected_id, query),
-            detail: selected.map(detail_view),
+            section: self.section,
+            query: &self.query,
+            search_focus: &self.search_focus,
+            groups: &groups,
+            selected,
         };
         let this = cx.weak_entity();
         let on_action = move |action: ExploreAction, _window: &mut Window, cx: &mut gpui::App| {
@@ -258,135 +242,6 @@ impl Render for Screen {
             window.focus(&this.search_focus, cx);
         });
 
-        ui::explore::render(&theme, &view, on_action, on_search_key, on_search_click)
-    }
-}
-
-fn market_view<'a>(
-    groups: &'a [MarketGroup],
-    selected_id: Option<&str>,
-    query: &'a str,
-) -> MarketView<'a> {
-    let mut action = 0usize;
-    let views = groups
-        .iter()
-        .map(|group| GroupView {
-            title: &group.title,
-            sections: group
-                .sections
-                .iter()
-                .map(|section| SectionView {
-                    title: &section.title,
-                    entries: section
-                        .entries
-                        .iter()
-                        .map(|entry| {
-                            let view = EntryView {
-                                key: &entry.key,
-                                name: &entry.name,
-                                description: &entry.description,
-                                source_label: &entry.source_label,
-                                badge: entry.badge.as_deref(),
-                                tone: entry.tone,
-                                selected: selected_id == Some(entry.id.as_str()),
-                                action,
-                            };
-                            action += 1;
-                            view
-                        })
-                        .collect(),
-                })
-                .collect(),
-        })
-        .collect();
-
-    MarketView {
-        groups: views,
-        query,
-    }
-}
-
-fn detail_view(entry: &MarketEntry) -> DetailView<'_> {
-    DetailView {
-        name: &entry.name,
-        tone: entry.tone,
-        source_label: &entry.source_label,
-        description: &entry.description,
-        failed: entry.failed,
-        badge: entry.badge.as_deref(),
-        installable: entry.install_label.is_some(),
-        content: detail_content(&entry.item),
-    }
-}
-
-fn detail_content(item: &ExploreItem) -> DetailContentView<'_> {
-    match item {
-        ExploreItem::Plugin(plugin) => {
-            let failed_error = match &plugin.state {
-                PluginState::Failed { error, .. } => Some(error.as_str()),
-                _ => None,
-            };
-            let (author, repository, tools, skills) = match &plugin.display {
-                Some(display) => (
-                    display
-                        .author
-                        .as_deref()
-                        .filter(|author| !author.is_empty()),
-                    display
-                        .repository
-                        .as_deref()
-                        .filter(|repository| !repository.is_empty()),
-                    display
-                        .tools
-                        .as_deref()
-                        .filter(|tools| !tools.is_empty())
-                        .map(|tools| tools.iter().map(String::as_str).collect())
-                        .unwrap_or_default(),
-                    display
-                        .skills
-                        .as_deref()
-                        .filter(|skills| !skills.is_empty())
-                        .map(|skills| skills.iter().map(|skill| skill.name.as_str()).collect())
-                        .unwrap_or_default(),
-                ),
-                None => (None, None, Vec::new(), Vec::new()),
-            };
-
-            DetailContentView::Plugin(PluginDetailView {
-                failed_error,
-                author,
-                repository,
-                tools,
-                skills,
-            })
-        }
-        ExploreItem::Skill(skill) => DetailContentView::Skill(SkillDetailView {
-            path: &skill.path,
-            autoinvoke: skill.autoinvoke,
-            content: &skill.content,
-        }),
-        ExploreItem::CatalogPlugin(entry) => {
-            DetailContentView::CatalogPlugin(CatalogPluginDetailView {
-                author: &entry.author,
-                package: &entry.package,
-                details: entry.details.as_deref(),
-                tools: entry.tools.iter().map(String::as_str).collect(),
-                mcp_servers: entry.mcp_servers.iter().map(String::as_str).collect(),
-                skills: entry
-                    .skills
-                    .iter()
-                    .map(|skill| skill.name.as_str())
-                    .collect(),
-                version: entry.version.as_deref(),
-            })
-        }
-        ExploreItem::CatalogSkill(entry) => {
-            DetailContentView::CatalogSkill(CatalogSkillDetailView {
-                category: entry.category.map(category_label),
-                title: &entry.title,
-                description: &entry.description,
-                instructions: &entry.instructions,
-            })
-        }
+        view::render(&theme, &view, on_action, on_search_key, on_search_click)
     }
 }

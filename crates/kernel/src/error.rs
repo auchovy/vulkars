@@ -119,6 +119,20 @@ pub enum KernelError {
     #[error("invalid kernel request: {0}")]
     InvalidRequest(String),
     #[error("{message}")]
+    IntegrationNotFound { message: String },
+    #[error("{message}")]
+    IntegrationMethodNotFound { message: String },
+    #[error("{message}")]
+    IntegrationAttemptNotFound { message: String },
+    #[error("{message}")]
+    IntegrationAuthorization { message: String },
+    #[error("Authorization code is required")]
+    IntegrationCodeRequired,
+    #[error("{message}")]
+    IntegrationPolicy { message: String },
+    #[error("{message}")]
+    IntegrationWellKnown { message: String },
+    #[error("{message}")]
     PluginNotFound { plugin_id: String, message: String },
     #[error("{0}")]
     ServiceUnavailable(String),

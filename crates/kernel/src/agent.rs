@@ -71,9 +71,7 @@ pub(crate) fn list(info: &ConfigInfo, home: Option<&Path>) -> Vec<AgentInfo> {
         .default_agent
         .as_deref()
         .filter(|id| selectable(agents.get(*id)))
-        .or_else(|| {
-            selectable(agents.get(DEFAULT_AGENT)).then_some(DEFAULT_AGENT)
-        })
+        .or_else(|| selectable(agents.get(DEFAULT_AGENT)).then_some(DEFAULT_AGENT))
         .map(str::to_owned)
         .or_else(|| {
             agents
@@ -95,9 +93,7 @@ pub(crate) fn list(info: &ConfigInfo, home: Option<&Path>) -> Vec<AgentInfo> {
 
 /// 按 id 读取代理；不存在返回 `None`。
 pub(crate) fn get(info: &ConfigInfo, home: Option<&Path>, id: &str) -> Option<AgentInfo> {
-    list(info, home)
-        .into_iter()
-        .find(|agent| agent.id == id)
+    list(info, home).into_iter().find(|agent| agent.id == id)
 }
 
 /// 解析会话请求的代理：显式 id 必须存在，否则取配置默认的可选代理。
@@ -168,8 +164,10 @@ fn builtin(home: Option<&Path>) -> BTreeMap<String, AgentInfo> {
     ]);
 
     let mut plan = default_info("plan", "Plan");
-    plan.description =
-        Some("Read-only agent for exploring the codebase and planning work before implementation.".to_owned());
+    plan.description = Some(
+        "Read-only agent for exploring the codebase and planning work before implementation."
+            .to_owned(),
+    );
     plan.permissions.extend([
         rule("question", "*", PermissionEffect::Allow),
         rule("edit", "*", PermissionEffect::Deny),
@@ -206,15 +204,8 @@ fn builtin(home: Option<&Path>) -> BTreeMap<String, AgentInfo> {
     .collect()
 }
 
-fn apply_config(
-    agents: &mut BTreeMap<String, AgentInfo>,
-    info: &ConfigInfo,
-    home: Option<&Path>,
-) {
-    let shared = expand_permissions(
-        info.permissions.as_deref().unwrap_or_default(),
-        home,
-    );
+fn apply_config(agents: &mut BTreeMap<String, AgentInfo>, info: &ConfigInfo, home: Option<&Path>) {
+    let shared = expand_permissions(info.permissions.as_deref().unwrap_or_default(), home);
     if !shared.is_empty() {
         for agent in agents.values_mut() {
             agent.permissions.extend(shared.iter().cloned());
@@ -272,10 +263,7 @@ fn apply_item(agent: &mut AgentInfo, item: &AgentConfig, home: Option<&Path>) {
 }
 
 /// 配置文档级与代理级权限统一追加到代理规则末尾；仅展开路径类动作的 home。
-fn expand_permissions(
-    rules: &[PermissionRule],
-    home: Option<&Path>,
-) -> Vec<PermissionRule> {
+fn expand_permissions(rules: &[PermissionRule], home: Option<&Path>) -> Vec<PermissionRule> {
     rules
         .iter()
         .map(|rule| match rule.action.as_str() {

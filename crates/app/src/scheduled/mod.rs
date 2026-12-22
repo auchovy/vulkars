@@ -12,5 +12,6 @@ pub mod machine;
 pub mod model;
 pub mod recurrence;
 pub mod screen;
+mod view;
 
 pub use screen::Screen;

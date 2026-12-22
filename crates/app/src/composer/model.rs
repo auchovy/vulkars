@@ -136,9 +136,7 @@ impl Draft {
 
     /// 在光标处插入文本（有选区时先替换选区），并把光标移到插入内容末尾。
     pub fn insert(&mut self, value: &str) {
-        let range = self
-            .selection_range()
-            .unwrap_or(self.cursor..self.cursor);
+        let range = self.selection_range().unwrap_or(self.cursor..self.cursor);
         let normalized = normalize_newlines(value);
         let start = byte_index(&self.text, range.start);
         let end = byte_index(&self.text, range.end);
@@ -149,12 +147,7 @@ impl Draft {
     }
 
     /// 用 `value` 替换字符区间 `[start, end)`，并把光标放到替换文本末尾。
-    pub fn replace_range(
-        &mut self,
-        start: usize,
-        end: usize,
-        value: &str,
-    ) -> bool {
+    pub fn replace_range(&mut self, start: usize, end: usize, value: &str) -> bool {
         if start > end || end > self.char_count() {
             return false;
         }
@@ -345,10 +338,14 @@ impl AttachmentKind {
             .rsplit_once('.')
             .map(|(_, extension)| extension.to_lowercase());
         match extension.as_deref() {
-            Some("png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" | "ico"
-                | "heic" | "tif" | "tiff") => Self::Image,
-            Some("pdf" | "doc" | "docx" | "md" | "txt" | "rtf" | "xls" | "xlsx"
-                | "csv" | "ppt" | "pptx") => Self::Document,
+            Some(
+                "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" | "ico" | "heic" | "tif"
+                | "tiff",
+            ) => Self::Image,
+            Some(
+                "pdf" | "doc" | "docx" | "md" | "txt" | "rtf" | "xls" | "xlsx" | "csv" | "ppt"
+                | "pptx",
+            ) => Self::Document,
             _ => Self::File,
         }
     }
@@ -422,9 +419,7 @@ impl Attachments {
             return false;
         };
         item.upload = match upload {
-            UploadState::Uploading(percent) => {
-                UploadState::Uploading(percent.min(100))
-            }
+            UploadState::Uploading(percent) => UploadState::Uploading(percent.min(100)),
             other => other,
         };
         true
@@ -557,16 +552,28 @@ impl Controls {
         cycle(&self.agents, &mut self.agent);
     }
 
+    /// 当前选中智能体在候选中的下标。
+    pub fn agent_index(&self) -> Option<usize> {
+        self.agents.iter().position(|agent| agent == &self.agent)
+    }
+
+    /// 用服务端代理列表替换候选；当前选中仍可用时保留，否则回退到首个候选。
+    pub fn set_agents(&mut self, agents: Vec<String>) {
+        if agents.is_empty() {
+            return;
+        }
+        if !agents.iter().any(|agent| agent == &self.agent) {
+            self.agent = agents[0].clone();
+        }
+        self.agents = agents;
+    }
+
     pub fn cycle_variant(&mut self) {
         cycle(&self.variants, &mut self.variant);
     }
 
     /// 用模型目录替换候选；当前选择仍可用时保留，否则回退到默认模型或首个候选。
-    pub fn set_models(
-        &mut self,
-        models: Vec<ModelOption>,
-        default: Option<ModelOption>,
-    ) {
+    pub fn set_models(&mut self, models: Vec<ModelOption>, default: Option<ModelOption>) {
         let current = self.model.take();
         self.models = models;
         self.model = current

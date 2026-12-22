@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-use super::tab::{same_session_tab, SessionTab, Tab};
+use super::tab::{SessionTab, Tab, same_session_tab};
 
 // ---------------------------------------------------------------------------
 // 预览状态机（对应 `tabs/preview-machine.ts`）

@@ -14,22 +14,23 @@ mod model;
 mod suggestions;
 
 pub use model::{
-    Attachment, AttachmentKind, Attachments, Controls, Draft, History,
-    ModelOption, SubmissionState, UploadState,
+    Attachment, AttachmentKind, Attachments, Controls, Draft, History, ModelOption,
+    SubmissionState, UploadState,
 };
 pub use suggestions::{
-    PopoverKind, Suggestion, SuggestionKind, SuggestionList, Trigger,
-    default_commands, detect_trigger, history_suggestions,
+    PopoverKind, Suggestion, SuggestionKind, SuggestionList, Trigger, default_commands,
+    detect_trigger, history_suggestions,
 };
 
 use std::ops::Range;
 
 use gpui::{
-    App, Bounds, ClickEvent, Context, Div, Entity, FocusHandle, IntoElement,
-    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    Render, Stateful, Subscription, Window, prelude::*,
+    App, Bounds, ClickEvent, Context, Div, Entity, FocusHandle, IntoElement, KeyDownEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, Stateful,
+    Subscription, Window, prelude::*,
 };
 
+use protocol::agent::AgentInfo;
 use protocol::model::{ModelInfo, ModelRef};
 use ui::composer::control::ModelLabel;
 use ui::composer::editor::EditorGeometry;
@@ -66,6 +67,9 @@ pub struct Screen {
     model_picker_active: Option<usize>,
     models_loaded: bool,
     model_request: Option<ModelRef>,
+    /// 与 `controls.agents` 平行的后端代理 ID。
+    agent_ids: Vec<String>,
+    agent_request: Option<String>,
 }
 
 impl Screen {
@@ -93,6 +97,8 @@ impl Screen {
             model_picker_active: None,
             models_loaded: false,
             model_request: None,
+            agent_ids: Vec::new(),
+            agent_request: None,
         }
     }
 
@@ -133,9 +139,10 @@ impl Screen {
 
     fn selected_model_index(&self) -> Option<usize> {
         self.controls.model.as_ref().and_then(|selected| {
-            self.controls.models.iter().position(|model| {
-                model.matches(&selected.provider_id, &selected.id)
-            })
+            self.controls
+                .models
+                .iter()
+                .position(|model| model.matches(&selected.provider_id, &selected.id))
         })
     }
 
@@ -149,23 +156,46 @@ impl Screen {
         self.controls.model.as_ref().map(ModelOption::model_ref)
     }
 
+    /// 用服务端代理列表替换智能体候选，并保留与 ID 平行的映射。
+    pub fn set_agents(&mut self, agents: Vec<AgentInfo>, cx: &mut Context<Self>) {
+        let agents: Vec<AgentInfo> = agents.into_iter().filter(|agent| !agent.hidden).collect();
+        if agents.is_empty() {
+            return;
+        }
+        let names: Vec<String> = agents
+            .iter()
+            .map(|agent| {
+                if agent.name.trim().is_empty() {
+                    agent.id.clone()
+                } else {
+                    agent.name.clone()
+                }
+            })
+            .collect();
+        self.agent_ids = agents.into_iter().map(|agent| agent.id).collect();
+        self.controls.set_agents(names);
+        cx.notify();
+    }
+
+    /// 取走用户切换智能体、等待主视图转发的代理 ID。
+    pub fn take_agent_request(&mut self) -> Option<String> {
+        self.agent_request.take()
+    }
+
+    fn current_agent_id(&self) -> Option<String> {
+        let index = self.controls.agent_index()?;
+        self.agent_ids.get(index).cloned()
+    }
+
     /// 替换文件/会话提及候选；补全下拉打开时立即重新过滤。
-    pub fn set_context_items(
-        &mut self,
-        items: Vec<Suggestion>,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn set_context_items(&mut self, items: Vec<Suggestion>, cx: &mut Context<Self>) {
         self.context_items = items;
         self.refresh_open_mentions();
         cx.notify();
     }
 
     /// 替换斜杠命令候选；补全下拉打开时立即重新过滤。
-    pub fn set_commands(
-        &mut self,
-        commands: Vec<Suggestion>,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn set_commands(&mut self, commands: Vec<Suggestion>, cx: &mut Context<Self>) {
         self.commands = commands;
         self.refresh_open_commands();
         cx.notify();
@@ -176,8 +206,7 @@ impl Screen {
         if self.history.is_empty() {
             return;
         }
-        self.suggestions
-            .open_history(query, self.history.entries());
+        self.suggestions.open_history(query, self.history.entries());
         cx.notify();
     }
 
@@ -209,6 +238,7 @@ impl Screen {
         self.model_picker_open = false;
         self.model_picker_active = None;
         self.model_request = None;
+        self.agent_request = None;
         self.shell_mode = false;
         self.submission = SubmissionState::Idle;
         self.submitted.clear();
@@ -259,16 +289,10 @@ impl Screen {
         cx.notify();
     }
 
-    fn on_key_down(
-        &mut self,
-        event: &KeyDownEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
         let modifiers = event.keystroke.modifiers;
-        let popover_visible =
-            self.suggestions.is_open() && !self.suggestions.items().is_empty();
+        let popover_visible = self.suggestions.is_open() && !self.suggestions.items().is_empty();
 
         if self.model_picker_open {
             match key {
@@ -336,9 +360,12 @@ impl Screen {
             }
         }
 
-        if key == "up" && modifiers.shift && !self.suggestions.is_open() {
-            self.open_history("", cx);
-            cx.stop_propagation();
+        // 补全列表为空时不占位显示，也不能吞掉历史搜索快捷键。
+        if key == "up" && modifiers.shift && !popover_visible {
+            if !self.history.is_empty() {
+                self.open_history("", cx);
+                cx.stop_propagation();
+            }
             return;
         }
 
@@ -494,24 +521,21 @@ impl Screen {
         }
         let cursor = self.draft.cursor();
         let before: String = self.draft.text().chars().take(cursor).collect();
-        let mention_open =
-            self.suggestions.kind() == Some(PopoverKind::Mention);
+        let mention_open = self.suggestions.kind() == Some(PopoverKind::Mention);
         match detect_trigger(&before, mention_open) {
             Some(Trigger::Command { query }) => {
                 if self.suggestions.kind() == Some(PopoverKind::Command) {
                     self.suggestions.set_query(&query);
                     return;
                 }
-                self.suggestions
-                    .open_commands(&query, &self.commands);
+                self.suggestions.open_commands(&query, &self.commands);
             }
             Some(Trigger::Mention { query, .. }) => {
                 if self.suggestions.kind() == Some(PopoverKind::Mention) {
                     self.suggestions.set_query(&query);
                     return;
                 }
-                self.suggestions
-                    .open_mentions(&query, &self.context_items);
+                self.suggestions.open_mentions(&query, &self.context_items);
             }
             None => self.suggestions.close(),
         }
@@ -522,8 +546,7 @@ impl Screen {
             return;
         }
         let query = self.suggestions.query().to_string();
-        self.suggestions
-            .open_mentions(&query, &self.context_items);
+        self.suggestions.open_mentions(&query, &self.context_items);
     }
 
     fn refresh_open_commands(&mut self) {
@@ -531,8 +554,7 @@ impl Screen {
             return;
         }
         let query = self.suggestions.query().to_string();
-        self.suggestions
-            .open_commands(&query, &self.commands);
+        self.suggestions.open_commands(&query, &self.commands);
     }
 
     fn toggle_model_picker(&mut self) {
@@ -609,16 +631,14 @@ impl Screen {
         match item.kind {
             SuggestionKind::Command => {
                 let text = format!("{} ", item.label);
-                self.draft
-                    .replace_range(0, self.draft.char_count(), &text);
+                self.draft.replace_range(0, self.draft.char_count(), &text);
             }
             SuggestionKind::History => {
                 self.draft.set_text(item.label.clone());
             }
             SuggestionKind::File | SuggestionKind::Session => {
                 let cursor = self.draft.cursor();
-                let before: String =
-                    self.draft.text().chars().take(cursor).collect();
+                let before: String = self.draft.text().chars().take(cursor).collect();
                 let start = match detect_trigger(&before, true) {
                     Some(Trigger::Mention { start, .. }) => start,
                     _ => cursor,
@@ -664,81 +684,80 @@ impl Screen {
         let weak = cx.weak_entity();
         let on_agent = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
             let _ = weak.update(cx, |this, cx| {
+                if this.controls.agents.is_empty() {
+                    return;
+                }
                 this.controls.cycle_agent();
+                this.agent_request = this.current_agent_id();
                 cx.notify();
             });
         };
         let weak = cx.weak_entity();
-        let on_model = move |event: &MouseDownEvent, _: &mut Window, cx: &mut App| {
+        let on_model = move |event: &MouseDownEvent, window: &mut Window, cx: &mut App| {
             if event.button != MouseButton::Left {
                 return;
             }
             cx.stop_propagation();
-            let _ = weak.update_in(cx, |this, window, cx| {
+            let _ = weak.update(cx, |this, cx| {
                 this.toggle_model_picker();
                 window.focus(&this.focus_handle, cx);
                 cx.notify();
             });
         };
         let weak = cx.weak_entity();
-        let on_attach = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-            let _ = weak.update_in(cx, |this, window, cx| {
+        let on_attach = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+            let _ = weak.update(cx, |this, cx| {
                 window.focus(&this.focus_handle, cx);
                 cx.notify();
             });
         };
-        let model_picker = self
-            .model_picker_open
-            .then(|| self.render_model_picker(theme, cx));
         let submit = self.submit_button(theme, cx);
 
         let attach = ui::composer::control::attach_button(theme, on_attach);
         let agent = ui::composer::control::agent_button(theme, &self.controls.agent, on_agent);
-        let model = ui::composer::control::model_wrapper(
-            ui::composer::control::model_button(
-                theme,
-                self.controls.model.as_ref().map(|model| ModelLabel {
-                    provider_id: &model.provider_id,
-                    name: model.display_name(),
-                }),
-                self.model_picker_open,
-                on_model,
-            ),
-            model_picker,
-        );
+        let model = ui::composer::control::model_wrapper(ui::composer::control::model_button(
+            theme,
+            self.controls.model.as_ref().map(|model| ModelLabel {
+                provider_id: &model.provider_id,
+                name: model.display_name(),
+            }),
+            self.model_picker_open,
+            on_model,
+        ));
 
         ui::composer::control::toolbar(theme, attach, agent, model, submit)
     }
 
     fn render_model_picker(&self, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
-        let rows: Vec<Stateful<Div>> = self
-            .controls
-            .models
-            .iter()
-            .enumerate()
-            .map(|(index, option)| {
-                let model = option.clone();
-                let weak = cx.weak_entity();
-                let on_click = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                    let _ = weak.update(cx, |this, cx| {
-                        this.request_model(model.clone(), cx);
-                    });
-                };
-                let selected = self.controls.model.as_ref().is_some_and(|current| {
-                    current.matches(&option.provider_id, &option.id)
-                });
-                let active = self.model_picker_active == Some(index);
-                ui::composer::control::model_row(
-                    theme,
-                    format!("composer-model-{}-{}", option.provider_id, option.id).into(),
-                    option.display_name(),
-                    &option.provider_id,
-                    selected,
-                    active,
-                    on_click,
-                )
-            })
-            .collect();
+        let rows: Vec<Stateful<Div>> =
+            self.controls
+                .models
+                .iter()
+                .enumerate()
+                .map(|(index, option)| {
+                    let model = option.clone();
+                    let weak = cx.weak_entity();
+                    let on_click = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                        let _ = weak.update(cx, |this, cx| {
+                            this.request_model(model.clone(), cx);
+                        });
+                    };
+                    let selected =
+                        self.controls.model.as_ref().is_some_and(|current| {
+                            current.matches(&option.provider_id, &option.id)
+                        });
+                    let active = self.model_picker_active == Some(index);
+                    ui::composer::control::model_row(
+                        theme,
+                        format!("composer-model-{}-{}", option.provider_id, option.id).into(),
+                        option.display_name(),
+                        &option.provider_id,
+                        selected,
+                        active,
+                        on_click,
+                    )
+                })
+                .collect();
         let weak = cx.weak_entity();
         let on_out = move |_: &MouseDownEvent, _: &mut Window, cx: &mut App| {
             let _ = weak.update(cx, |this, cx| {
@@ -761,12 +780,11 @@ impl Screen {
     fn submit_button(&self, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
         let stopping = self.submission.can_stop();
         let submitting = self.submission == SubmissionState::Submitting;
-        let has_content = !self.draft.text().trim().is_empty()
-            || !self.attachments.is_empty();
+        let has_content = !self.draft.text().trim().is_empty() || !self.attachments.is_empty();
         let enabled = stopping || (!submitting && has_content);
         let weak = cx.weak_entity();
         let on_click = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-            let _ = weak.update_in(cx, |this, _window, cx| {
+            let _ = weak.update(cx, |this, cx| {
                 if this.submission.can_stop() {
                     this.stop(cx);
                 } else {
@@ -780,16 +798,14 @@ impl Screen {
 }
 
 impl Render for Screen {
-    fn render(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::from_appearance(window.appearance());
-        let popover = {
+        let popover = if self.model_picker_open {
+            Some(self.render_model_picker(&theme, cx))
+        } else {
             let this = cx.weak_entity();
-            let on_pick = move |id: &str, _: &ClickEvent, _: &mut Window, cx: &mut App| {
-                let _ = this.update_in(cx, |this, window, cx| {
+            let on_pick = move |id: &str, _: &ClickEvent, window: &mut Window, cx: &mut App| {
+                let _ = this.update(cx, |this, cx| {
                     this.pick_suggestion(id);
                     this.notify_text_changed(window);
                     cx.notify();

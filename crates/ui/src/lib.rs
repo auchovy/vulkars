@@ -14,6 +14,7 @@ pub mod icons;
 pub mod inbox;
 pub mod knowledge;
 pub mod markdown;
+pub mod module;
 pub mod new_session;
 pub mod plugin;
 pub mod providers;

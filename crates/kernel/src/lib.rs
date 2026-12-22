@@ -23,6 +23,7 @@ mod diff;
 mod error;
 mod ids;
 mod inbox;
+mod integration;
 mod kernel;
 mod model;
 mod permission;

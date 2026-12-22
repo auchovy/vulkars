@@ -17,7 +17,9 @@ pub const MAX_RETRIES: u32 = 4;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VoiceReplyStatus {
     Idle,
-    Fetching { session_id: String },
+    Fetching {
+        session_id: String,
+    },
     /// 正在等待语音闸门放行下一条播报。
     Holding,
     Announcing,
@@ -44,13 +46,21 @@ pub struct VoiceReplyState {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VoiceReplyEvent {
     /// 通话传输已就绪；`session_ids` 是语音向其发送过工作的全部会话。
-    CallConnected { session_ids: Vec<String> },
+    CallConnected {
+        session_ids: Vec<String>,
+    },
     CallDisconnected,
     /// 委派打开期间播报等待，避免盖过它的回答。
-    DelegationsChanged { delegating: bool },
-    SessionsDirty { session_ids: Vec<String> },
+    DelegationsChanged {
+        delegating: bool,
+    },
+    SessionsDirty {
+        session_ids: Vec<String>,
+    },
     /// 某次委派把这些回复朗读了出来。
-    RepliesHeard { heard: Vec<HeardReply> },
+    RepliesHeard {
+        heard: Vec<HeardReply>,
+    },
     FetchSucceeded {
         attempt: u64,
         session_id: String,
@@ -60,9 +70,16 @@ pub enum VoiceReplyEvent {
         attempt: u64,
         session_id: String,
     },
-    GateOpened { attempt: u64 },
-    RetryDue { attempt: u64 },
-    AnnounceSucceeded { attempt: u64, reply: VoiceReply },
+    GateOpened {
+        attempt: u64,
+    },
+    RetryDue {
+        attempt: u64,
+    },
+    AnnounceSucceeded {
+        attempt: u64,
+        reply: VoiceReply,
+    },
     Disposed,
 }
 
@@ -76,13 +93,21 @@ pub enum VoiceReplyEffect {
     },
     FetchAbort,
     /// 语音闸门放行播报后派发 `gate.opened`。
-    Hold { attempt: u64 },
+    Hold {
+        attempt: u64,
+    },
     /// 在 `ms` 毫秒后派发 `retry.due`。
-    Retry { attempt: u64, ms: u64 },
+    Retry {
+        attempt: u64,
+        ms: u64,
+    },
     /// 取消挂起的 `hold` 或 `retry`。
     WaitClear,
     /// 把回复作为 Live 评论发送；发送完成后派发 `announce.succeeded`。
-    Announce { attempt: u64, reply: VoiceReply },
+    Announce {
+        attempt: u64,
+        reply: VoiceReply,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -320,24 +345,28 @@ fn replace_code_blocks(text: &str) -> String {
 }
 
 /// 没有正在运行的任务时开始下一步：先播报，再读取，最后重试。
-fn advance_reply(mut next: VoiceReplyState, mut effects: Vec<VoiceReplyEffect>) -> VoiceReplyTransition {
+fn advance_reply(
+    mut next: VoiceReplyState,
+    mut effects: Vec<VoiceReplyEffect>,
+) -> VoiceReplyTransition {
     if !next.connected || next.delegating {
         next.status = VoiceReplyStatus::Idle;
-        return VoiceReplyTransition { state: next, effects };
+        return VoiceReplyTransition {
+            state: next,
+            effects,
+        };
     }
     let attempt = next.attempt + 1;
     if !next.announcements.is_empty() {
         next.attempt = attempt;
         next.status = VoiceReplyStatus::Holding;
         effects.push(VoiceReplyEffect::Hold { attempt });
-        return VoiceReplyTransition { state: next, effects };
+        return VoiceReplyTransition {
+            state: next,
+            effects,
+        };
     }
-    if let Some(session_id) = next
-        .sessions
-        .first()
-        .cloned()
-        .filter(|id| !id.is_empty())
-    {
+    if let Some(session_id) = next.sessions.first().cloned().filter(|id| !id.is_empty()) {
         next.sessions.remove(0);
         next.attempt = attempt;
         next.status = VoiceReplyStatus::Fetching {
@@ -348,7 +377,10 @@ fn advance_reply(mut next: VoiceReplyState, mut effects: Vec<VoiceReplyEffect>) 
             session_id,
             timeout: FETCH_TIMEOUT,
         });
-        return VoiceReplyTransition { state: next, effects };
+        return VoiceReplyTransition {
+            state: next,
+            effects,
+        };
     }
     if !next.retry.is_empty() {
         let failures = next
@@ -363,10 +395,16 @@ fn advance_reply(mut next: VoiceReplyState, mut effects: Vec<VoiceReplyEffect>) 
             attempt,
             ms: RETRY_DELAY * 2u64.pow(failures.saturating_sub(1)),
         });
-        return VoiceReplyTransition { state: next, effects };
+        return VoiceReplyTransition {
+            state: next,
+            effects,
+        };
     }
     next.status = VoiceReplyStatus::Idle;
-    VoiceReplyTransition { state: next, effects }
+    VoiceReplyTransition {
+        state: next,
+        effects,
+    }
 }
 
 fn dirty_reply(mut state: VoiceReplyState, session_ids: &[String]) -> VoiceReplyTransition {

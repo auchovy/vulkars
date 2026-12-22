@@ -661,11 +661,7 @@ pub trait PlatformApi {
     }
 
     /// 用本地应用打开路径。
-    fn open_path(
-        &self,
-        _path: &str,
-        _app: Option<&str>,
-    ) -> Result<(), PlatformError> {
+    fn open_path(&self, _path: &str, _app: Option<&str>) -> Result<(), PlatformError> {
         Err(PlatformError::unsupported("open_path"))
     }
 
@@ -693,9 +689,7 @@ pub trait PlatformApi {
         &self,
         _opts: Option<&OpenDirectoryPickerOptions>,
     ) -> Result<PickerPaths, PlatformError> {
-        Err(PlatformError::unsupported(
-            "open_directory_picker_dialog",
-        ))
+        Err(PlatformError::unsupported("open_directory_picker_dialog"))
     }
 
     /// 打开文件路径选择器，返回选中路径；取消时 `None`。
@@ -703,9 +697,7 @@ pub trait PlatformApi {
         &self,
         _opts: &OpenFilePathPickerOptions,
     ) -> Result<Option<Vec<String>>, PlatformError> {
-        Err(PlatformError::unsupported(
-            "open_file_path_picker_dialog",
-        ))
+        Err(PlatformError::unsupported("open_file_path_picker_dialog"))
     }
 
     /// 打开附件选择器并读取所选文件。
@@ -713,32 +705,21 @@ pub trait PlatformApi {
         &self,
         _opts: &OpenAttachmentPickerOptions,
     ) -> Result<Vec<AttachmentSelection>, PlatformError> {
-        Err(PlatformError::unsupported(
-            "open_attachment_picker_dialog",
-        ))
+        Err(PlatformError::unsupported("open_attachment_picker_dialog"))
     }
 
     /// 写入文本到系统剪贴板。
-    fn write_clipboard_text(
-        &self,
-        _text: &str,
-    ) -> Result<(), PlatformError> {
+    fn write_clipboard_text(&self, _text: &str) -> Result<(), PlatformError> {
         Err(PlatformError::unsupported("write_clipboard_text"))
     }
 
     /// 读取剪贴板里的图片。
-    fn read_clipboard_image(
-        &self,
-    ) -> Result<Option<ClipboardImage>, PlatformError> {
+    fn read_clipboard_image(&self) -> Result<Option<ClipboardImage>, PlatformError> {
         Err(PlatformError::unsupported("read_clipboard_image"))
     }
 
     /// 发送系统通知。
-    fn notify(
-        &self,
-        _title: &str,
-        _description: Option<&str>,
-    ) -> Result<(), PlatformError> {
+    fn notify(&self, _title: &str, _description: Option<&str>) -> Result<(), PlatformError> {
         Err(PlatformError::unsupported("notify"))
     }
 
@@ -768,18 +749,12 @@ pub trait PlatformApi {
     }
 
     /// 写入渲染进程诊断文件，返回绝对路径。
-    fn write_diagnostics(
-        &self,
-        _name: &str,
-        _content: &str,
-    ) -> Result<String, PlatformError> {
+    fn write_diagnostics(&self, _name: &str, _content: &str) -> Result<String, PlatformError> {
         Err(PlatformError::unsupported("write_diagnostics"))
     }
 
     /// 读取主进程侧诊断快照。
-    fn read_diagnostics_main(
-        &self,
-    ) -> Result<MainDiagnosticsSnapshot, PlatformError> {
+    fn read_diagnostics_main(&self) -> Result<MainDiagnosticsSnapshot, PlatformError> {
         Err(PlatformError::unsupported("read_diagnostics_main"))
     }
 
@@ -799,10 +774,7 @@ pub trait PlatformApi {
     }
 
     /// 保存缩放档位并应用到所有窗口。
-    fn set_zoom_level(
-        &self,
-        _level: DesktopZoomLevel,
-    ) -> Result<(), PlatformError> {
+    fn set_zoom_level(&self, _level: DesktopZoomLevel) -> Result<(), PlatformError> {
         Err(PlatformError::unsupported("set_zoom_level"))
     }
 
@@ -817,10 +789,7 @@ pub trait PlatformApi {
     }
 
     /// 设置是否允许原生捏合/Ctrl 滚轮缩放。
-    fn set_pinch_zoom_enabled(
-        &self,
-        _enabled: bool,
-    ) -> Result<(), PlatformError> {
+    fn set_pinch_zoom_enabled(&self, _enabled: bool) -> Result<(), PlatformError> {
         Err(PlatformError::unsupported("set_pinch_zoom_enabled"))
     }
 
@@ -830,18 +799,12 @@ pub trait PlatformApi {
     }
 
     /// 开关原生拼写检查。
-    fn set_spellcheck_enabled(
-        &self,
-        _enabled: bool,
-    ) -> Result<(), PlatformError> {
+    fn set_spellcheck_enabled(&self, _enabled: bool) -> Result<(), PlatformError> {
         Err(PlatformError::unsupported("set_spellcheck_enabled"))
     }
 
     /// 从应用界面触发桌面菜单动作。
-    fn run_desktop_menu_action(
-        &self,
-        _action: DesktopMenuAction,
-    ) -> Result<(), PlatformError> {
+    fn run_desktop_menu_action(&self, _action: DesktopMenuAction) -> Result<(), PlatformError> {
         Err(PlatformError::unsupported("run_desktop_menu_action"))
     }
 
@@ -864,9 +827,7 @@ pub trait PlatformApi {
     }
 
     /// 选择知识库来源目录与文件。
-    fn pick_knowledge_sources(
-        &self,
-    ) -> Result<KnowledgeSourcePick, PlatformError> {
+    fn pick_knowledge_sources(&self) -> Result<KnowledgeSourcePick, PlatformError> {
         Err(PlatformError::unsupported("pick_knowledge_sources"))
     }
 
@@ -891,31 +852,21 @@ pub trait PlatformApi {
         &self,
         _callback: Box<dyn Fn(&KnowledgeImportProgress) + Send + Sync>,
     ) -> Result<u64, PlatformError> {
-        Err(PlatformError::unsupported(
-            "on_knowledge_import_progress",
-        ))
+        Err(PlatformError::unsupported("on_knowledge_import_progress"))
     }
 
     /// 恢复所有知识库的本地监听并返回离线变更。
-    fn resume_knowledge_sync(
-        &self,
-    ) -> Result<Vec<KnowledgeLocalChange>, PlatformError> {
+    fn resume_knowledge_sync(&self) -> Result<Vec<KnowledgeLocalChange>, PlatformError> {
         Err(PlatformError::unsupported("resume_knowledge_sync"))
     }
 
     /// 上报服务端已持有的文件。
-    fn mark_knowledge_synced(
-        &self,
-        _input: &KnowledgeSyncInput,
-    ) -> Result<usize, PlatformError> {
+    fn mark_knowledge_synced(&self, _input: &KnowledgeSyncInput) -> Result<usize, PlatformError> {
         Err(PlatformError::unsupported("mark_knowledge_synced"))
     }
 
     /// 忘记已删除文档的来源文件。
-    fn forget_knowledge_files(
-        &self,
-        _input: &KnowledgeSyncInput,
-    ) -> Result<usize, PlatformError> {
+    fn forget_knowledge_files(&self, _input: &KnowledgeSyncInput) -> Result<usize, PlatformError> {
         Err(PlatformError::unsupported("forget_knowledge_files"))
     }
 
@@ -924,16 +875,11 @@ pub trait PlatformApi {
         &self,
         _callback: Box<dyn Fn(&KnowledgeLocalChange) + Send + Sync>,
     ) -> Result<u64, PlatformError> {
-        Err(PlatformError::unsupported(
-            "on_knowledge_local_changes",
-        ))
+        Err(PlatformError::unsupported("on_knowledge_local_changes"))
     }
 
     /// 检查本机是否存在某个编辑器应用。
-    fn check_app_exists(
-        &self,
-        _app_name: &str,
-    ) -> Result<bool, PlatformError> {
+    fn check_app_exists(&self, _app_name: &str) -> Result<bool, PlatformError> {
         Err(PlatformError::unsupported("check_app_exists"))
     }
 
@@ -943,37 +889,22 @@ pub trait PlatformApi {
     }
 
     /// 通知主进程语音通话状态。
-    fn set_voice_call_active(
-        &self,
-        _active: bool,
-    ) -> Result<(), PlatformError> {
+    fn set_voice_call_active(&self, _active: bool) -> Result<(), PlatformError> {
         Err(PlatformError::unsupported("set_voice_call_active"))
     }
 
     /// 移动 macOS 红绿灯按钮位置。
-    fn set_traffic_lights_position(
-        &self,
-        _x: f64,
-        _y: f64,
-    ) -> Result<(), PlatformError> {
-        Err(PlatformError::unsupported(
-            "set_traffic_lights_position",
-        ))
+    fn set_traffic_lights_position(&self, _x: f64, _y: f64) -> Result<(), PlatformError> {
+        Err(PlatformError::unsupported("set_traffic_lights_position"))
     }
 
     /// 设置原生标题栏控件颜色；`None` 跟随主题。
-    fn set_titlebar_controls(
-        &self,
-        _color: Option<&str>,
-    ) -> Result<(), PlatformError> {
+    fn set_titlebar_controls(&self, _color: Option<&str>) -> Result<(), PlatformError> {
         Err(PlatformError::unsupported("set_titlebar_controls"))
     }
 
     /// 强制交互元素显示焦点样式。
-    fn set_force_focus(
-        &self,
-        _enabled: bool,
-    ) -> Result<(), PlatformError> {
+    fn set_force_focus(&self, _enabled: bool) -> Result<(), PlatformError> {
         Err(PlatformError::unsupported("set_force_focus"))
     }
 
@@ -982,16 +913,11 @@ pub trait PlatformApi {
         &self,
         _error: &FatalRendererErrorLog,
     ) -> Result<(), PlatformError> {
-        Err(PlatformError::unsupported(
-            "record_fatal_renderer_error",
-        ))
+        Err(PlatformError::unsupported("record_fatal_renderer_error"))
     }
 
     /// 订阅原生拖拽取消事件，返回取消订阅句柄。
-    fn on_drag_cancel(
-        &self,
-        _callback: Box<dyn Fn() + Send + Sync>,
-    ) -> Result<u64, PlatformError> {
+    fn on_drag_cancel(&self, _callback: Box<dyn Fn() + Send + Sync>) -> Result<u64, PlatformError> {
         Err(PlatformError::unsupported("on_drag_cancel"))
     }
 }
@@ -1097,6 +1023,19 @@ impl Platform {
     }
 }
 
+/// 用系统默认浏览器打开 URL；启动进程成功即视为已打开。
+pub fn open_in_browser(url: &str) -> bool {
+    #[cfg(target_os = "windows")]
+    let spawned = std::process::Command::new("cmd")
+        .args(["/C", "start", "", url])
+        .spawn();
+    #[cfg(target_os = "macos")]
+    let spawned = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let spawned = std::process::Command::new("xdg-open").arg(url).spawn();
+    spawned.is_ok()
+}
+
 /// 指定平台上可见的顶层菜单，委托 `platform::menu`。
 pub fn visible_menu_definitions(
     host: ::platform::menu::Platform,
@@ -1112,9 +1051,7 @@ pub fn bar_menu_definitions(
 }
 
 /// 按标识查找菜单条目，委托 `platform::menu`。
-pub fn find_menu_item(
-    key: &str,
-) -> Option<&'static ::platform::menu::Item> {
+pub fn find_menu_item(key: &str) -> Option<&'static ::platform::menu::Item> {
     ::platform::menu::find(key)
 }
 

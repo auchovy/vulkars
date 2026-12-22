@@ -66,8 +66,7 @@ pub const COMMAND_CATALOG_KEY: &str = "command.catalog.v1";
 pub const PLUGIN_SERVERS_KEY: &str = "plugin.servers";
 
 /// 每个草稿保存的键，对应 `DRAFT_PERSISTED_KEYS`。
-pub const DRAFT_PERSISTED_KEYS: [&str; 4] =
-    ["prompt", "comments", "file-view", "layout"];
+pub const DRAFT_PERSISTED_KEYS: [&str; 4] = ["prompt", "comments", "file-view", "layout"];
 
 /// 作用域片段里出现非法字符时的错误。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,10 +110,7 @@ impl ServerScope {
     /// 由服务器连接键推导作用域，对应 TS `ServerScope.fromServerKey`。
     ///
     /// 桌面内置 sidecar 与指定的规范本地服务器都归入 `local`。
-    pub fn from_server_key(
-        key: &str,
-        canonical_local: Option<&str>,
-    ) -> Result<Self, ScopeError> {
+    pub fn from_server_key(key: &str, canonical_local: Option<&str>) -> Result<Self, ScopeError> {
         if key == "sidecar" || canonical_local == Some(key) {
             return Ok(Self::local());
         }
@@ -144,10 +140,7 @@ pub struct ScopedKey(String);
 
 impl ScopedKey {
     /// 把作用域与若干键片段用 `\0` 连接，对应 TS `ScopedKey.from`。
-    pub fn from(
-        scope: &ServerScope,
-        parts: &[&str],
-    ) -> Result<Self, ScopeError> {
+    pub fn from(scope: &ServerScope, parts: &[&str]) -> Result<Self, ScopeError> {
         let mut out = String::from(scope.as_str());
         for part in parts {
             if part.contains('\0') {
@@ -162,10 +155,7 @@ impl ScopedKey {
     }
 
     /// 带尾部分隔符的键前缀，对应 TS `ScopedKey.prefix`。
-    pub fn prefix(
-        scope: &ServerScope,
-        parts: &[&str],
-    ) -> Result<String, ScopeError> {
+    pub fn prefix(scope: &ServerScope, parts: &[&str]) -> Result<String, ScopeError> {
         let mut out = Self::from(scope, parts)?.0;
         out.push('\0');
         Ok(out)
@@ -207,9 +197,7 @@ pub enum PersistError {
 impl fmt::Display for PersistError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::MissingWindowId => {
-                f.write_str("窗口作用域存储需要窗口 ID")
-            }
+            Self::MissingWindowId => f.write_str("窗口作用域存储需要窗口 ID"),
         }
     }
 }
@@ -248,10 +236,7 @@ impl Persist {
     }
 
     /// 带服务器作用域的全局键。
-    pub fn server_global(
-        scope: &ServerScope,
-        key: &str,
-    ) -> Result<PersistTarget, ScopeError> {
+    pub fn server_global(scope: &ServerScope, key: &str) -> Result<PersistTarget, ScopeError> {
         if scope.is_local() {
             return Ok(Self::global(key));
         }
@@ -278,15 +263,8 @@ impl Persist {
     }
 
     /// 本地工作区中某个会话的键。
-    pub fn session(
-        dir: &str,
-        session_id: &str,
-        key: &str,
-    ) -> PersistTarget {
-        local_workspace_target(
-            dir,
-            format!("session:{session_id}:{key}"),
-        )
+    pub fn session(dir: &str, session_id: &str, key: &str) -> PersistTarget {
+        local_workspace_target(dir, format!("session:{session_id}:{key}"))
     }
 
     /// 带服务器作用域的会话键。
@@ -296,19 +274,11 @@ impl Persist {
         session_id: &str,
         key: &str,
     ) -> Result<PersistTarget, ScopeError> {
-        server_workspace_target(
-            scope,
-            dir,
-            format!("session:{session_id}:{key}"),
-        )
+        server_workspace_target(scope, dir, format!("session:{session_id}:{key}"))
     }
 
     /// 有会话时用会话键，否则用工作区键。
-    pub fn scoped(
-        dir: &str,
-        session_id: Option<&str>,
-        key: &str,
-    ) -> PersistTarget {
+    pub fn scoped(dir: &str, session_id: Option<&str>, key: &str) -> PersistTarget {
         match session_id {
             Some(session_id) => Self::session(dir, session_id, key),
             None => Self::workspace(dir, key),
@@ -323,16 +293,17 @@ impl Persist {
         key: &str,
     ) -> Result<PersistTarget, ScopeError> {
         match session_id {
-            Some(session_id) => {
-                Self::server_session(scope, dir, session_id, key)
-            }
+            Some(session_id) => Self::server_session(scope, dir, session_id, key),
             None => Self::server_workspace(scope, dir, key),
         }
     }
 
     /// 把目标标记为草稿存储，对应 TS `Persist.prompt`。
     pub fn prompt(target: PersistTarget) -> PersistTarget {
-        PersistTarget { draft: true, ..target }
+        PersistTarget {
+            draft: true,
+            ..target
+        }
     }
 }
 
@@ -462,9 +433,7 @@ pub fn workspace_storage_aliases(dir: &str) -> Vec<String> {
     if raw != storage {
         result.push(raw);
     }
-    let drive = key.len() >= 3
-        && key.as_bytes()[1] == b':'
-        && key.as_bytes()[2] == b'/';
+    let drive = key.len() >= 3 && key.as_bytes()[1] == b':' && key.as_bytes()[2] == b'/';
     if drive {
         let backslash = workspace_storage(&key.replace('/', "\\"));
         if backslash != storage && !result.contains(&backslash) {
@@ -479,10 +448,7 @@ fn storage_head(value: &str, fallback: &str) -> String {
     let mut head = String::new();
     for unit in value.encode_utf16().take(12) {
         let safe = char::from_u32(u32::from(unit))
-            .filter(|ch| {
-                ch.is_ascii_alphanumeric()
-                    || matches!(ch, '.' | '_' | '-')
-            })
+            .filter(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
             .unwrap_or('-');
         head.push(safe);
     }
@@ -513,9 +479,7 @@ pub fn path_key(path: &str) -> String {
 
 fn is_drive(value: &str) -> bool {
     let bytes = value.as_bytes();
-    bytes.len() == 2
-        && bytes[1] == b':'
-        && bytes[0].is_ascii_alphabetic()
+    bytes.len() == 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic()
 }
 
 fn is_windows_path(value: &str) -> bool {
@@ -558,22 +522,13 @@ pub trait DraftStore {
     /// 读取某个键的文档原文。
     fn get_item(&self, key: &str) -> Result<Option<String>, StoreError>;
     /// 写入某个键的文档原文。
-    fn set_item(
-        &mut self,
-        key: &str,
-        value: String,
-    ) -> Result<(), StoreError>;
+    fn set_item(&mut self, key: &str, value: String) -> Result<(), StoreError>;
     /// 删除某个键的文档。
     fn remove_item(&mut self, key: &str) -> Result<(), StoreError>;
     /// 保存图片等二进制附件，返回引用。
-    fn put_blob(&mut self, bytes: &[u8])
-        -> Result<BlobReference, StoreError>;
+    fn put_blob(&mut self, bytes: &[u8]) -> Result<BlobReference, StoreError>;
     /// 保存已编码的文档，对应 TS `setDocument`。
-    fn set_document(
-        &mut self,
-        key: &str,
-        document: serde_json::Value,
-    ) -> Result<(), StoreError>;
+    fn set_document(&mut self, key: &str, document: serde_json::Value) -> Result<(), StoreError>;
 }
 
 /// 内存里的 [`DraftStore`]，用于占位、测试与尚未接线时的默认实现。
@@ -600,11 +555,7 @@ impl DraftStore for MemoryDraftStore {
         Ok(self.items.get(key).cloned())
     }
 
-    fn set_item(
-        &mut self,
-        key: &str,
-        value: String,
-    ) -> Result<(), StoreError> {
+    fn set_item(&mut self, key: &str, value: String) -> Result<(), StoreError> {
         self.items.insert(key.to_owned(), value);
         Ok(())
     }
@@ -614,21 +565,14 @@ impl DraftStore for MemoryDraftStore {
         Ok(())
     }
 
-    fn put_blob(
-        &mut self,
-        bytes: &[u8],
-    ) -> Result<BlobReference, StoreError> {
+    fn put_blob(&mut self, bytes: &[u8]) -> Result<BlobReference, StoreError> {
         let id = format!("blob-{}", blob_digest(bytes));
         self.blobs.insert(id.clone(), bytes.to_vec());
         let url = format!("memory://blob/{id}");
         Ok(BlobReference { id, url })
     }
 
-    fn set_document(
-        &mut self,
-        key: &str,
-        document: serde_json::Value,
-    ) -> Result<(), StoreError> {
+    fn set_document(&mut self, key: &str, document: serde_json::Value) -> Result<(), StoreError> {
         let encoded = serde_json::to_string(&document)
             .map_err(|error| StoreError::Unavailable(error.to_string()))?;
         self.items.insert(key.to_owned(), encoded);

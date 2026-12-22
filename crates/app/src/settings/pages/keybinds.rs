@@ -146,7 +146,8 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
             let binding = effective_keybind(screen, command)
                 .map(|value| format_keybind(&value))
                 .unwrap_or_else(|| "未设置".to_string());
-            let haystack = format!("{} {} {}", command.title, command.group, binding).to_lowercase();
+            let haystack =
+                format!("{} {} {}", command.title, command.group, binding).to_lowercase();
             haystack.contains(&query)
         })
         .collect();
@@ -184,12 +185,8 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
 
     if matching.is_empty() {
         children.push(
-            empty_state(
-                theme,
-                "没有匹配的快捷键",
-                "换一个关键词，或重置为默认值。",
-            )
-            .into_any_element(),
+            empty_state(theme, "没有匹配的快捷键", "换一个关键词，或重置为默认值。")
+                .into_any_element(),
         );
     }
 
@@ -277,9 +274,7 @@ fn format_keybind(binding: &str) -> String {
             other => {
                 let mut chars = other.chars();
                 match chars.next() {
-                    Some(first) => {
-                        first.to_uppercase().collect::<String>() + chars.as_str()
-                    }
+                    Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
                     None => String::new(),
                 }
             }

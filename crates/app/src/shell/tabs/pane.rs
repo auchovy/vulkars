@@ -86,11 +86,7 @@ pub fn place_session_tabs(
     target: Option<SessionPane>,
 ) -> SessionTabs {
     let kept: BTreeSet<&str> = previous.all.iter().map(String::as_str).collect();
-    let placement = if next.panes.is_some() {
-        next
-    } else {
-        previous
-    };
+    let placement = if next.panes.is_some() { next } else { previous };
 
     let placed = |tab: &str, index: usize| -> SessionPane {
         if kept.contains(tab) {

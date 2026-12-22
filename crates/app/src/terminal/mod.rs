@@ -9,15 +9,13 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ::terminal::{CursorShapeView, KeyInput, Palette, Rgb, Snapshot, Terminal, TerminalEvent};
 use gpui::{
-    App, BorderStyle, Bounds, ClipboardItem, Context, Font, FontFallbacks, FontStyle,
-    FontWeight, FocusHandle, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
+    App, BorderStyle, Bounds, ClickEvent, ClipboardItem, Context, FocusHandle, Font, FontFallbacks,
+    FontStyle, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, Rgba, ScrollDelta, ScrollEvent,
     SharedString, StrikethroughStyle, TextAlign, TextRun, UnderlineStyle, Window, canvas, fill,
     outline, point, prelude::*, px, size,
-};
-use ::terminal::{
-    CursorShapeView, KeyInput, Palette, Rgb, Snapshot, Terminal, TerminalEvent,
 };
 use tokio::sync::mpsc;
 use ui::theme::Theme;
@@ -36,6 +34,8 @@ pub struct Screen {
     generation: u64,
     palette: Option<Palette>,
     error: Option<String>,
+    /// 最近一次启动使用的工作目录，供错误覆盖层重新启动使用。
+    last_cwd: Option<PathBuf>,
     bounds: Option<Bounds<Pixels>>,
     cell_width: Pixels,
     cell_height: Pixels,
@@ -55,6 +55,7 @@ impl Screen {
             generation: 0,
             palette: None,
             error: None,
+            last_cwd: None,
             bounds: None,
             cell_width: px(8.),
             cell_height: px(LINE_HEIGHT),
@@ -68,12 +69,7 @@ impl Screen {
     }
 
     /// 尚未启动时按给定工作目录启动 shell。
-    pub fn ensure_started(
-        &mut self,
-        cwd: PathBuf,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn ensure_started(&mut self, cwd: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         if self.terminal.is_some() {
             return;
         }
@@ -104,9 +100,19 @@ impl Screen {
         }
     }
 
+    fn restart_last(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let cwd = self
+            .last_cwd
+            .clone()
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
+        self.restart(cwd, window, cx);
+        self.focus(window, cx);
+    }
+
     fn spawn(&mut self, cwd: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.generation = self.generation.wrapping_add(1);
         let generation = self.generation;
+        self.last_cwd = Some(cwd.clone());
         self.error = None;
         self.snapshot = None;
         self.dirty = true;
@@ -135,9 +141,7 @@ impl Screen {
                 cx.spawn(async move |this, cx| {
                     while let Some(event) = receiver.recv().await {
                         let alive = this
-                            .update(cx, |screen, cx| {
-                                screen.handle_event(generation, event, cx)
-                            })
+                            .update(cx, |screen, cx| screen.handle_event(generation, event, cx))
                             .is_ok();
                         if !alive {
                             break;
@@ -153,12 +157,7 @@ impl Screen {
         }
     }
 
-    fn handle_event(
-        &mut self,
-        generation: u64,
-        event: TerminalEvent,
-        cx: &mut Context<Self>,
-    ) {
+    fn handle_event(&mut self, generation: u64, event: TerminalEvent, cx: &mut Context<Self>) {
         if generation != self.generation {
             return;
         }
@@ -181,12 +180,7 @@ impl Screen {
         }
     }
 
-    fn on_key_down(
-        &mut self,
-        event: &KeyDownEvent,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn on_key_down(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
         let modifiers = event.keystroke.modifiers;
         let primary_shortcut = if cfg!(target_os = "macos") {
@@ -206,9 +200,7 @@ impl Screen {
             return;
         }
         if primary_shortcut && key == "v" {
-            let text = cx
-                .read_from_clipboard()
-                .and_then(|item| item.text());
+            let text = cx.read_from_clipboard().and_then(|item| item.text());
             if let (Some(text), Some(terminal)) = (text, &self.terminal) {
                 terminal.paste(&text);
                 self.dirty = true;
@@ -361,34 +353,38 @@ impl Screen {
         for row in 0..row_count {
             let cache = &mut self.lines[row];
             frame.lines.push(prepare_line(
-                cache, snapshot, &palette, px(FONT_SIZE), row, window,
+                cache,
+                snapshot,
+                &palette,
+                px(FONT_SIZE),
+                row,
+                window,
             ));
         }
 
         if let Some(cursor) = snapshot.cursor {
             let cell_index = cursor.row * snapshot.cols + cursor.col;
             if let Some(cell) = snapshot.cells.get(cell_index) {
-                let glyph = if frame.focused && cursor.shape == CursorShapeView::Block
-                    && cell.ch != ' '
-                {
-                    let color: Hsla = rgb_hsla(cell.bg);
-                    let text_run = TextRun {
-                        len: cell.ch.len_utf8(),
-                        font: mono_font(cell.attrs.bold, cell.attrs.italic),
-                        color,
-                        background_color: None,
-                        underline: None,
-                        strikethrough: None,
+                let glyph =
+                    if frame.focused && cursor.shape == CursorShapeView::Block && cell.ch != ' ' {
+                        let color: Hsla = rgb_hsla(cell.bg);
+                        let text_run = TextRun {
+                            len: cell.ch.len_utf8(),
+                            font: mono_font(cell.attrs.bold, cell.attrs.italic),
+                            color,
+                            background_color: None,
+                            underline: None,
+                            strikethrough: None,
+                        };
+                        Some(Arc::new(window.text_system().shape_line(
+                            SharedString::from(cell.ch.to_string()),
+                            px(FONT_SIZE),
+                            &[text_run],
+                            None,
+                        )))
+                    } else {
+                        None
                     };
-                    Some(Arc::new(window.text_system().shape_line(
-                        SharedString::from(cell.ch.to_string()),
-                        px(FONT_SIZE),
-                        &[text_run],
-                        None,
-                    )))
-                } else {
-                    None
-                };
                 frame.cursor = Some(PreparedCursor {
                     row: cursor.row,
                     col: cursor.col,
@@ -441,14 +437,15 @@ impl Render for Screen {
             .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
                 this.on_scroll(event, cx);
             }))
-            .on_key_down(cx.listener(
-                |this, event: &KeyDownEvent, window, cx| {
-                    this.on_key_down(event, window, cx);
-                },
-            ))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                this.on_key_down(event, window, cx);
+            }))
             .child(canvas);
         if let Some(error) = error {
-            root = root.child(ui::terminal::error_overlay(&theme, &error));
+            let on_restart = cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.restart_last(window, cx);
+            });
+            root = root.child(ui::terminal::error_overlay(&theme, &error, on_restart));
         }
         root
     }
@@ -631,11 +628,7 @@ fn finish_run(mut run: LineRun) -> Option<LineRun> {
     Some(run)
 }
 
-fn row_backgrounds(
-    snapshot: &Snapshot,
-    palette: &Palette,
-    row: usize,
-) -> Vec<(usize, usize, Rgb)> {
+fn row_backgrounds(snapshot: &Snapshot, palette: &Palette, row: usize) -> Vec<(usize, usize, Rgb)> {
     let cols = snapshot.cols;
     let base = row * cols;
     let mut segments = Vec::new();
@@ -676,12 +669,7 @@ fn row_selections(snapshot: &Snapshot, row: usize) -> Vec<(usize, usize)> {
     segments
 }
 
-fn paint_frame(
-    bounds: Bounds<Pixels>,
-    frame: &Frame,
-    window: &mut Window,
-    cx: &mut App,
-) {
+fn paint_frame(bounds: Bounds<Pixels>, frame: &Frame, window: &mut Window, cx: &mut App) {
     window.paint_quad(fill(bounds, frame.background));
     let cell_width = frame.cell_width.as_f32();
     let cell_height = frame.cell_height.as_f32();
@@ -800,7 +788,10 @@ fn mono_font(bold: bool, italic: bool) -> Font {
     Font {
         family: MONO_FONT_FAMILY.into(),
         fallbacks: Some(FontFallbacks::from_fonts(
-            CJK_FALLBACKS.iter().map(|font| (*font).to_owned()).collect(),
+            CJK_FALLBACKS
+                .iter()
+                .map(|font| (*font).to_owned())
+                .collect(),
         )),
         weight: if bold {
             FontWeight::BOLD
@@ -831,8 +822,12 @@ fn measure_cell(window: &Window) -> (Pixels, Pixels) {
 }
 
 fn grid_size(bounds: Bounds<Pixels>, cell_width: Pixels, cell_height: Pixels) -> (usize, usize) {
-    let cols = (bounds.size.width.as_f32() / cell_width.as_f32()).floor().max(1.) as usize;
-    let rows = (bounds.size.height.as_f32() / cell_height.as_f32()).floor().max(1.) as usize;
+    let cols = (bounds.size.width.as_f32() / cell_width.as_f32())
+        .floor()
+        .max(1.) as usize;
+    let rows = (bounds.size.height.as_f32() / cell_height.as_f32())
+        .floor()
+        .max(1.) as usize;
     (cols, rows)
 }
 

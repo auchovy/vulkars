@@ -15,18 +15,14 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
     let general = screen.settings().general.clone();
     let experimental = screen.settings().experimental.clone();
 
-    let new_question_ui = row(
-        theme,
-        "新版问题界面",
-        "预览以键盘为优先的问题停靠栏。",
-    )
-    .child(toggle(
-        theme,
-        ("settings-new-question-ui", 0),
-        general.new_question_ui,
-        |screen, value| screen.edit_settings(|s| s.general.new_question_ui = value),
-        cx,
-    ));
+    let new_question_ui =
+        row(theme, "新版问题界面", "预览以键盘为优先的问题停靠栏。").child(toggle(
+            theme,
+            ("settings-new-question-ui", 0),
+            general.new_question_ui,
+            |screen, value| screen.edit_settings(|s| s.general.new_question_ui = value),
+            cx,
+        ));
 
     let cross_device_share = row(
         theme,

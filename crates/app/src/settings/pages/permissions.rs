@@ -50,12 +50,14 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
             section(
                 theme,
                 Some("项目覆盖"),
-                vec![empty_state(
-                    theme,
-                    "尚未设置项目覆盖",
-                    "未列出的项目使用上方的默认自动接受权限设置。",
-                )
-                .into_any_element()],
+                vec![
+                    empty_state(
+                        theme,
+                        "尚未设置项目覆盖",
+                        "未列出的项目使用上方的默认自动接受权限设置。",
+                    )
+                    .into_any_element(),
+                ],
             )
             .into_any_element(),
         );
@@ -66,7 +68,11 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
             let controls = controls_row()
                 .child(chip(
                     theme,
-                    if *value { "自动接受" } else { "逐项询问" },
+                    if *value {
+                        "自动接受"
+                    } else {
+                        "逐项询问"
+                    },
                 ))
                 .child(action_button(
                     theme,
@@ -86,9 +92,7 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
                     .into_any_element(),
             );
         }
-        children.push(
-            section(theme, Some("项目覆盖"), rows).into_any_element(),
-        );
+        children.push(section(theme, Some("项目覆盖"), rows).into_any_element());
     }
 
     children.push(

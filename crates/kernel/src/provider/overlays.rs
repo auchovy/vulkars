@@ -69,9 +69,7 @@ pub(crate) fn merge_headers(
 const PROVIDER_ONLY_SETTINGS: [&str; 4] = ["timeout", "headerTimeout", "chunkTimeout", "transport"];
 
 /// 模型可从 provider 继承的设置（对应 TS `Provider.modelSettings`）。
-pub(crate) fn model_settings(
-    settings: &BTreeMap<String, Value>,
-) -> BTreeMap<String, Value> {
+pub(crate) fn model_settings(settings: &BTreeMap<String, Value>) -> BTreeMap<String, Value> {
     settings
         .iter()
         .filter(|(key, _)| !PROVIDER_ONLY_SETTINGS.contains(&key.as_str()))
@@ -93,9 +91,7 @@ pub(crate) fn merge_compatibility(
                 reasoning_field: overlay.reasoning_field.or(base.reasoning_field),
                 require_reasoning: overlay.require_reasoning.or(base.require_reasoning),
                 max_tokens_field: overlay.max_tokens_field.or(base.max_tokens_field),
-                require_finish_reason: overlay
-                    .require_finish_reason
-                    .or(base.require_finish_reason),
+                require_finish_reason: overlay.require_finish_reason.or(base.require_finish_reason),
                 require_assistant_after_tool: overlay
                     .require_assistant_after_tool
                     .or(base.require_assistant_after_tool),

@@ -86,11 +86,7 @@ pub(crate) trait SessionStore: Send + Sync {
     /// 只更新会话自身与元数据列，不触碰已存消息。
     fn save_meta(&self, session: &Session) -> Result<(), KernelError>;
     /// 追加一条消息到会话时间线末尾；只写新增行，不重写已有消息。
-    fn append_message(
-        &self,
-        session_id: &SessionId,
-        message: &Message,
-    ) -> Result<(), KernelError>;
+    fn append_message(&self, session_id: &SessionId, message: &Message) -> Result<(), KernelError>;
     /// 原子替换会话的全部消息并更新会话更新时间，不触碰其他会话元数据。
     fn replace_messages(
         &self,
@@ -122,11 +118,7 @@ pub(crate) trait SessionStore: Send + Sync {
     ) -> Result<InboxEntry, KernelError>;
     fn inbox_list(&self, session_id: &SessionId) -> Result<Vec<InboxEntry>, KernelError>;
     fn inbox_remove(&self, id: &MessageId) -> Result<bool, KernelError>;
-    fn inbox_update_delivery(
-        &self,
-        id: &MessageId,
-        delivery: &str,
-    ) -> Result<bool, KernelError>;
+    fn inbox_update_delivery(&self, id: &MessageId, delivery: &str) -> Result<bool, KernelError>;
 
     fn put_turn_diff(
         &self,
@@ -184,8 +176,7 @@ pub(crate) trait SessionStore: Send + Sync {
         active: bool,
         now: i64,
     ) -> Result<(), KernelError>;
-    fn deactivate_credentials(&self, integration_id: &str, now: i64)
-    -> Result<(), KernelError>;
+    fn deactivate_credentials(&self, integration_id: &str, now: i64) -> Result<(), KernelError>;
 
     fn accounts(&self) -> Result<Vec<AccountInfo>, KernelError>;
     fn account(&self, id: &str) -> Result<Option<AccountInfo>, KernelError>;
@@ -279,7 +270,8 @@ impl SessionStore for MemoryStore {
     }
 
     fn save(&self, session: &Session) -> Result<(), KernelError> {
-        self.sessions_guard().insert(session.info.id.clone(), session.clone());
+        self.sessions_guard()
+            .insert(session.info.id.clone(), session.clone());
         Ok(())
     }
 
@@ -299,11 +291,7 @@ impl SessionStore for MemoryStore {
         Ok(())
     }
 
-    fn append_message(
-        &self,
-        session_id: &SessionId,
-        message: &Message,
-    ) -> Result<(), KernelError> {
+    fn append_message(&self, session_id: &SessionId, message: &Message) -> Result<(), KernelError> {
         let mut sessions = self.sessions_guard();
         let session = sessions
             .get_mut(session_id)
@@ -414,11 +402,7 @@ impl SessionStore for MemoryStore {
         Ok(inbox.len() != before)
     }
 
-    fn inbox_update_delivery(
-        &self,
-        id: &MessageId,
-        delivery: &str,
-    ) -> Result<bool, KernelError> {
+    fn inbox_update_delivery(&self, id: &MessageId, delivery: &str) -> Result<bool, KernelError> {
         let mut inbox = self.inbox_guard();
         let Some(entry) = inbox.iter_mut().find(|entry| &entry.id == id) else {
             return Ok(false);
@@ -435,9 +419,10 @@ impl SessionStore for MemoryStore {
     ) -> Result<(), KernelError> {
         let now = crate::clock::now_millis();
         let mut diffs = self.turn_diffs_guard();
-        if let Some(existing) = diffs.iter_mut().find(|diff| {
-            &diff.session_id == session_id && &diff.from_message_id == from_message_id
-        }) {
+        if let Some(existing) = diffs
+            .iter_mut()
+            .find(|diff| &diff.session_id == session_id && &diff.from_message_id == from_message_id)
+        {
             existing.data = data.to_owned();
             existing.time_updated = now;
             return Ok(());
@@ -460,9 +445,11 @@ impl SessionStore for MemoryStore {
             .cloned()
             .collect();
         diffs.sort_by(|left, right| {
-            left.time_created
-                .cmp(&right.time_created)
-                .then_with(|| left.from_message_id.as_str().cmp(right.from_message_id.as_str()))
+            left.time_created.cmp(&right.time_created).then_with(|| {
+                left.from_message_id
+                    .as_str()
+                    .cmp(right.from_message_id.as_str())
+            })
         });
         Ok(diffs)
     }
@@ -475,9 +462,7 @@ impl SessionStore for MemoryStore {
         Ok(self
             .turn_diffs_guard()
             .iter()
-            .find(|diff| {
-                &diff.session_id == session_id && &diff.from_message_id == from_message_id
-            })
+            .find(|diff| &diff.session_id == session_id && &diff.from_message_id == from_message_id)
             .cloned())
     }
 
@@ -488,9 +473,7 @@ impl SessionStore for MemoryStore {
         let mut items: Vec<SavedPermission> = self
             .permissions_guard()
             .iter()
-            .filter(|item| {
-                project_id.map_or(true, |project| item.project_id == project)
-            })
+            .filter(|item| project_id.map_or(true, |project| item.project_id == project))
             .cloned()
             .collect();
         items.sort_by(|left, right| {
@@ -511,9 +494,7 @@ impl SessionStore for MemoryStore {
         let now = crate::clock::now_millis();
         for resource in resources {
             let exists = items.iter().any(|item| {
-                item.project_id == project_id
-                    && item.action == action
-                    && &item.resource == resource
+                item.project_id == project_id && item.action == action && &item.resource == resource
             });
             if exists {
                 continue;
@@ -622,7 +603,11 @@ impl SessionStore for MemoryStore {
         label: Option<&str>,
         value: Option<&CredentialValue>,
     ) -> Result<(), KernelError> {
-        if let Some(row) = self.credentials_guard().iter_mut().find(|row| &row.id == id) {
+        if let Some(row) = self
+            .credentials_guard()
+            .iter_mut()
+            .find(|row| &row.id == id)
+        {
             if let Some(label) = label {
                 row.label = label.to_owned();
             }
@@ -647,18 +632,18 @@ impl SessionStore for MemoryStore {
         active: bool,
         now: i64,
     ) -> Result<(), KernelError> {
-        if let Some(row) = self.credentials_guard().iter_mut().find(|row| &row.id == id) {
+        if let Some(row) = self
+            .credentials_guard()
+            .iter_mut()
+            .find(|row| &row.id == id)
+        {
             row.active = active;
             row.time_updated = now;
         }
         Ok(())
     }
 
-    fn deactivate_credentials(
-        &self,
-        integration_id: &str,
-        now: i64,
-    ) -> Result<(), KernelError> {
+    fn deactivate_credentials(&self, integration_id: &str, now: i64) -> Result<(), KernelError> {
         for row in self
             .credentials_guard()
             .iter_mut()

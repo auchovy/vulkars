@@ -15,7 +15,7 @@ use super::machine::{VoiceCallView, VoiceCaption};
 /// 浮层按钮的点击回调；主 agent 用它把事件派发到 [`super::machine::transition_voice_call`]。
 pub type VoiceAction = Arc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
-/// 浮层各按钮的操作入口；未设置的回调只渲染按钮等待接线。
+/// 浮层各按钮的操作入口；未设置的回调对应按钮禁用或隐藏，避免点击无响应。
 #[derive(Clone, Default)]
 pub struct VoiceOverlayActions {
     pub start: Option<VoiceAction>,
@@ -39,18 +39,16 @@ pub fn render_overlay_with(
     expanded: bool,
     actions: &VoiceOverlayActions,
 ) -> Div {
-    let captions: Vec<CaptionView<'_>> = view
-        .captions
-        .iter()
-        .map(caption_view)
-        .collect();
+    let captions: Vec<CaptionView<'_>> = view.captions.iter().map(caption_view).collect();
     let latest = view.latest_caption.as_ref().map(caption_view);
     let failure = view.failure.map(|failure| failure.message());
     let projected = CallView {
         panel_open: view.panel_open,
-        can_start: view.can_start,
-        can_rejoin: view.can_rejoin,
-        can_mute: view.can_mute,
+        can_start: view.can_start && actions.start.is_some(),
+        can_rejoin: view.can_rejoin && actions.rejoin.is_some(),
+        can_mute: view.can_mute && actions.toggle_mute.is_some(),
+        can_end: view.panel_open && actions.end.is_some(),
+        can_toggle_captions: view.panel_open && actions.toggle_captions.is_some(),
         muted: view.muted,
         connecting: view.connecting,
         failure,
@@ -62,21 +60,19 @@ pub fn render_overlay_with(
     };
 
     let actions = actions.clone();
-    let on_action = move |action: OverlayAction,
-                          event: &ClickEvent,
-                          window: &mut Window,
-                          cx: &mut App| {
-        let handler = match action {
-            OverlayAction::Start => actions.start.as_ref(),
-            OverlayAction::End => actions.end.as_ref(),
-            OverlayAction::ToggleMute => actions.toggle_mute.as_ref(),
-            OverlayAction::Rejoin => actions.rejoin.as_ref(),
-            OverlayAction::ToggleCaptions => actions.toggle_captions.as_ref(),
+    let on_action =
+        move |action: OverlayAction, event: &ClickEvent, window: &mut Window, cx: &mut App| {
+            let handler = match action {
+                OverlayAction::Start => actions.start.as_ref(),
+                OverlayAction::End => actions.end.as_ref(),
+                OverlayAction::ToggleMute => actions.toggle_mute.as_ref(),
+                OverlayAction::Rejoin => actions.rejoin.as_ref(),
+                OverlayAction::ToggleCaptions => actions.toggle_captions.as_ref(),
+            };
+            if let Some(handler) = handler {
+                handler(event, window, cx);
+            }
         };
-        if let Some(handler) = handler {
-            handler(event, window, cx);
-        }
-    };
 
     ui::voice::render(theme, &projected, on_action)
 }

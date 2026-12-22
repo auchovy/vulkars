@@ -412,10 +412,7 @@ pub fn unwrap_error_message(message: &str) -> String {
             return code;
         }
     }
-    if let Some(envelope_message) = envelope
-        .message
-        .filter(|value| !value.is_empty())
-    {
+    if let Some(envelope_message) = envelope.message.filter(|value| !value.is_empty()) {
         return envelope_message;
     }
     if let Some(Value::String(error_text)) = envelope.error.as_ref() {
@@ -451,15 +448,16 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let year_of_era = year - era * 400;
     let adjusted_month = if month > 2 { month - 3 } else { month + 9 };
     let day_of_year = (153 * adjusted_month + 2) / 5 + day - 1;
-    let day_of_era =
-        year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
     era * 146_097 + day_of_era - 719_468
 }
 
 fn parse_date_ms(input: &str) -> Option<i64> {
     let captures = ISO_DATE.captures(input.trim())?;
     let parse = |index: usize| -> Option<i64> {
-        captures.get(index).and_then(|value| value.as_str().parse::<i64>().ok())
+        captures
+            .get(index)
+            .and_then(|value| value.as_str().parse::<i64>().ok())
     };
     let year = parse(1)?;
     let month = parse(2)?;
@@ -489,7 +487,7 @@ fn parse_date_ms(input: &str) -> Option<i64> {
     let offset_minutes = if captures.get(8).is_some() {
         0
     } else {
-        let sign = if captures.get(9).and_then(|value| value.as_str()) == Some("-") {
+        let sign = if captures.get(9).map(|value| value.as_str()) == Some("-") {
             -1
         } else {
             1
@@ -502,15 +500,9 @@ fn parse_date_ms(input: &str) -> Option<i64> {
         sign * (offset_hour * 60 + offset_minute)
     };
     let days = days_from_civil(year, month, day);
-    let total_ms = days
-        .saturating_mul(86_400_000)
-        .saturating_add(
-            hour * 3_600_000
-                + minute * 60_000
-                + second * 1_000
-                + millis
-                - offset_minutes * 60_000,
-        );
+    let total_ms = days.saturating_mul(86_400_000).saturating_add(
+        hour * 3_600_000 + minute * 60_000 + second * 1_000 + millis - offset_minutes * 60_000,
+    );
     let total = total_ms as f64;
     if !total.is_finite() || total.abs() > MAX_DATE_MS {
         return None;

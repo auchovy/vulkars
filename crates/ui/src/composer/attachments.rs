@@ -3,9 +3,7 @@
 
 //! 输入区附件条视觉组件：文件 chip、图片与文档占位、移除按钮和上传进度。
 
-use gpui::{
-    App, ClickEvent, Div, Rgba, SharedString, Stateful, Window, div, prelude::*, px,
-};
+use gpui::{App, ClickEvent, Div, Rgba, SharedString, Stateful, Window, div, prelude::*, px};
 
 use crate::theme::Theme;
 
@@ -107,12 +105,8 @@ fn kind_badge(theme: &Theme, kind: &AttachmentType) -> Div {
 
 fn detail(theme: &Theme, status: &AttachmentStatus<'_>) -> Div {
     match status {
-        AttachmentStatus::Ready(label) => {
-            small_text(label.to_owned(), theme.colors.text_muted)
-        }
-        AttachmentStatus::Failed => {
-            small_text("上传失败".to_owned(), theme.colors.text_secondary)
-        }
+        AttachmentStatus::Ready(label) => small_text(label.to_owned(), theme.colors.text_muted),
+        AttachmentStatus::Failed => small_text("上传失败".to_owned(), theme.colors.text_secondary),
         AttachmentStatus::Uploading(percent) => div()
             .flex()
             .items_center()
@@ -131,10 +125,7 @@ fn detail(theme: &Theme, status: &AttachmentStatus<'_>) -> Div {
                             .bg(theme.colors.accent),
                     ),
             )
-            .child(small_text(
-                format!("{percent}%"),
-                theme.colors.accent,
-            )),
+            .child(small_text(format!("{percent}%"), theme.colors.accent)),
     }
 }
 

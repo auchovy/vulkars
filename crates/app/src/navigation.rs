@@ -31,16 +31,31 @@ pub enum SettingsPage {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Route {
     Home,
-    NewSession { draft_id: Option<String> },
-    Session { server: String, session_id: String },
-    Settings { page: Option<SettingsPage> },
-    Explore { section: Option<String>, id: Option<String> },
+    NewSession {
+        draft_id: Option<String>,
+    },
+    Session {
+        server: String,
+        session_id: String,
+    },
+    Settings {
+        page: Option<SettingsPage>,
+    },
+    Explore {
+        section: Option<String>,
+        id: Option<String>,
+    },
     Knowledge,
     Scheduled,
     Inbox,
-    Connect { url: Option<String> },
+    Connect {
+        url: Option<String>,
+    },
     Components,
-    Plugin { plugin: String, surface: String },
+    Plugin {
+        plugin: String,
+        surface: String,
+    },
 }
 
 /// 导航历史与当前路由。以 GPUI 实体形式挂在窗口根视图上，观察者随其刷新。

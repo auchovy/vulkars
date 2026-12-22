@@ -22,15 +22,14 @@ use ui::theme::Theme;
 use crate::navigation::{Navigation, Route};
 
 use super::model::{
-    HomeProjectSelection, LocalDraft, LocalProject, ProjectServer,
-    focused_server_key, get_filename, latest_local_draft, local_draft_title,
-    open_home_draft_route, path_key, selected_project_directories,
-    toggle_home_project_selection,
+    HomeProjectSelection, LocalDraft, LocalProject, ProjectServer, focused_server_key,
+    get_filename, latest_local_draft, local_draft_title, open_home_draft_route, path_key,
+    selected_project_directories, toggle_home_project_selection,
 };
 use super::projects::{
-    HomeProjectsState, ProjectDeleteConfirm, ProjectMenuAction,
-    ProjectMenuContext, ProjectRenameDraft, ProjectRenamePlan, project_delete_dialog,
-    project_groups, project_key, project_menu_items, plan_project_rename,
+    HomeProjectsState, ProjectDeleteConfirm, ProjectMenuAction, ProjectMenuContext,
+    ProjectRenameDraft, ProjectRenamePlan, plan_project_rename, project_delete_dialog,
+    project_groups, project_key, project_menu_items,
 };
 use super::sessions::{
     HOME_SESSION_LIMIT, HomeSession, HomeSessionEffect, HomeSessionRecord, HomeSessionsEvent,
@@ -38,8 +37,8 @@ use super::sessions::{
     filter_home_sessions, group_sessions, home_session_location, home_session_search_key,
     local_day, looks_like_session_id, merge_home_session_index, merge_pinned_records,
     next_search_key, parse_home_session_index, plan_archive_session, plan_delete_session,
-    plan_open_session, plan_session_rename,
-    retain_home_sessions, search_placeholder, session_tree_descendants,
+    plan_open_session, plan_session_rename, retain_home_sessions, search_placeholder,
+    session_tree_descendants,
 };
 
 /// 项目重命名请求：界面完成校验后交给驱动层写回服务端。
@@ -199,7 +198,8 @@ impl Screen {
         let message = message.into();
         self.loading = false;
         self.error_message = Some(message.clone());
-        self.sessions.dispatch(HomeSessionsEvent::Failed { message });
+        self.sessions
+            .dispatch(HomeSessionsEvent::Failed { message });
         cx.notify();
     }
 
@@ -266,12 +266,8 @@ impl Screen {
             .collect();
         let indexed = retain_home_sessions(&alive, HOME_SESSION_LIMIT, now);
         let directories = selected_project_directories(&self.projects, &self.selection);
-        let all = build_home_session_records(
-            &indexed,
-            directories.as_deref(),
-            &self.projects,
-            None,
-        );
+        let all =
+            build_home_session_records(&indexed, directories.as_deref(), &self.projects, None);
         merge_pinned_records(&all, self.pinned.ids(), HOME_SESSION_LIMIT)
     }
 
@@ -283,12 +279,7 @@ impl Screen {
             .filter(|session| !self.removed_ids.iter().any(|id| id == &session.id))
             .collect();
         let directories = selected_project_directories(&self.projects, &self.selection);
-        build_home_session_records(
-            &alive,
-            directories.as_deref(),
-            &self.projects,
-            None,
-        )
+        build_home_session_records(&alive, directories.as_deref(), &self.projects, None)
     }
 
     pub fn visible_groups(&self) -> Vec<super::sessions::HomeSessionGroup> {
@@ -310,12 +301,14 @@ impl Screen {
                     .is_some_and(|directory| path_key(directory) == path_key(&project.worktree))
             })
             .map(|project| project.display_name().to_string());
-        let server_label = (self.servers.len() > 1).then(|| {
-            self.servers
-                .iter()
-                .find(|server| self.selection.server.as_deref() == Some(server.key.as_str()))
-                .map(|server| server.name.clone())
-        }).flatten();
+        let server_label = (self.servers.len() > 1)
+            .then(|| {
+                self.servers
+                    .iter()
+                    .find(|server| self.selection.server.as_deref() == Some(server.key.as_str()))
+                    .map(|server| server.name.clone())
+            })
+            .flatten();
         search_placeholder(project_name.as_deref(), server_label.as_deref())
     }
 
@@ -337,8 +330,7 @@ impl Screen {
         {
             return;
         }
-        self.selection =
-            toggle_home_project_selection(self.selection.clone(), &server, project);
+        self.selection = toggle_home_project_selection(self.selection.clone(), &server, project);
         cx.notify();
     }
 
@@ -396,20 +388,20 @@ impl Screen {
     }
 
     /// 打开会话；`background` 为真时只登记副作用不跳转。
-    pub fn open_session(&mut self, record: &HomeSessionRecord, background: bool, cx: &mut Context<Self>) {
-        self.effects.push(plan_open_session(&record.session, background));
+    pub fn open_session(
+        &mut self,
+        record: &HomeSessionRecord,
+        background: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.effects
+            .push(plan_open_session(&record.session, background));
         if !background {
             let server = focused_server_key(&self.servers, &self.selection)
                 .unwrap_or_else(|| record.project.server_key.clone());
             let session_id = record.session.id.clone();
             self.navigation.update(cx, |navigation, cx| {
-                navigation.navigate(
-                    Route::Session {
-                        server,
-                        session_id,
-                    },
-                    cx,
-                )
+                navigation.navigate(Route::Session { server, session_id }, cx)
             });
         }
         cx.notify();
@@ -426,7 +418,8 @@ impl Screen {
             .search_records()
             .into_iter()
             .filter(|item| {
-                item.session.directory == record.session.directory && item.session.id != record.session.id
+                item.session.directory == record.session.directory
+                    && item.session.id != record.session.id
             })
             .map(|item| item.session.id)
             .collect();
@@ -473,10 +466,8 @@ impl Screen {
             .find(|record| record.session.id == session_id)
             .and_then(|record| record.session.title);
         if let Some(title) = plan_session_rename(&draft, current.as_deref()) {
-            self.effects.push(HomeSessionEffect::Rename {
-                session_id,
-                title,
-            });
+            self.effects
+                .push(HomeSessionEffect::Rename { session_id, title });
         }
         self.session_rename = None;
         cx.notify();
@@ -488,9 +479,16 @@ impl Screen {
     }
 
     pub fn confirm_delete_session(&mut self, record: &HomeSessionRecord, cx: &mut Context<Self>) {
-        let descendants =
-            session_tree_descendants(&self.search_records().into_iter().map(|item| item.session).collect::<Vec<_>>(), &record.session.id);
-        self.effects.extend(plan_delete_session(&record.session, &descendants));
+        let descendants = session_tree_descendants(
+            &self
+                .search_records()
+                .into_iter()
+                .map(|item| item.session)
+                .collect::<Vec<_>>(),
+            &record.session.id,
+        );
+        self.effects
+            .extend(plan_delete_session(&record.session, &descendants));
         self.mark_removed(&[record.session.id.clone()], cx);
         cx.notify();
     }
@@ -517,12 +515,7 @@ impl Screen {
     /// 驱动层按会话 ID 精确查询后的回填（已归档会话返回 `None`）。
     pub fn set_search_exact(&mut self, session: Option<HomeSession>, cx: &mut Context<Self>) {
         self.search_exact = session.and_then(|session| {
-            let record = build_home_session_records(
-                &[session],
-                None,
-                &self.projects,
-                None,
-            );
+            let record = build_home_session_records(&[session], None, &self.projects, None);
             record.into_iter().next()
         });
         cx.notify();
@@ -530,7 +523,10 @@ impl Screen {
 
     pub fn search_active_key(&self) -> Option<String> {
         let records = self.current_search_results();
-        if records.iter().any(|record| home_session_search_key(record) == self.search_highlighted) {
+        if records
+            .iter()
+            .any(|record| home_session_search_key(record) == self.search_highlighted)
+        {
             return Some(self.search_highlighted.clone());
         }
         records.first().map(home_session_search_key)
@@ -580,7 +576,8 @@ impl Screen {
             })
             .cloned();
         if let Some(project) = project {
-            if let Some(plan) = plan_project_rename(label, &project.worktree, project.display_name())
+            if let Some(plan) =
+                plan_project_rename(label, &project.worktree, project.display_name())
             {
                 self.project_rename_request = Some(ProjectRenameRequest {
                     server_key: draft.server_key.clone(),
@@ -631,7 +628,19 @@ impl Screen {
                 cx.notify();
             }
             ProjectMenuAction::Delete => self.request_delete_project(project, cx),
-            _ => cx.notify(),
+            ProjectMenuAction::ClearNotifications => {
+                let directory = path_key(&project.worktree);
+                if let Some(item) = self.projects.iter_mut().find(|item| {
+                    item.server_key == server_key && path_key(&item.worktree) == directory
+                }) {
+                    item.unread = false;
+                }
+                cx.notify();
+            }
+            ProjectMenuAction::ImportSession
+            | ProjectMenuAction::Edit
+            | ProjectMenuAction::Reveal
+            | ProjectMenuAction::Close => cx.notify(),
         }
     }
 
@@ -683,44 +692,47 @@ impl Screen {
             .into_iter()
             .map(|group| {
                 let collapsed = self.projects_state.is_collapsed(&group.server.key);
-                let projects = group
-                    .projects
-                    .iter()
-                    .map(|project| {
-                        let key = project_key(&group.server.key, &project.worktree);
-                        let menu_open = self.projects_state.is_menu_open(&key);
-                        let menu_items = if menu_open {
-                            project_menu_items(&ProjectMenuContext {
+                let projects =
+                    group
+                        .projects
+                        .iter()
+                        .map(|project| {
+                            let key = project_key(&group.server.key, &project.worktree);
+                            let menu_open = self.projects_state.is_menu_open(&key);
+                            let menu_items = if menu_open {
+                                project_menu_items(&ProjectMenuContext {
+                                    unread: project.unread,
+                                    can_import_session: false,
+                                    can_reveal: false,
+                                    is_global: project.is_global,
+                                })
+                                .into_iter()
+                                .map(|item| SidebarMenuItemView {
+                                    id: item.id,
+                                    label: item.label,
+                                    disabled: item.disabled,
+                                })
+                                .collect()
+                            } else {
+                                Vec::new()
+                            };
+                            let selected =
+                                self.selection.server.as_deref() == Some(group.server.key.as_str())
+                                    && self.selection.directory.as_deref().is_some_and(
+                                        |directory| {
+                                            path_key(directory) == path_key(&project.worktree)
+                                        },
+                                    );
+                            SidebarProject {
+                                key,
+                                label: project.display_name().to_string(),
+                                selected,
                                 unread: project.unread,
-                                can_import_session: false,
-                                can_reveal: true,
-                                is_global: project.is_global,
-                            })
-                            .into_iter()
-                            .map(|item| SidebarMenuItemView {
-                                id: item.id,
-                                label: item.label,
-                                disabled: item.disabled,
-                            })
-                            .collect()
-                        } else {
-                            Vec::new()
-                        };
-                        let selected = self.selection.server.as_deref()
-                            == Some(group.server.key.as_str())
-                            && self.selection.directory.as_deref().is_some_and(|directory| {
-                                path_key(directory) == path_key(&project.worktree)
-                            });
-                        SidebarProject {
-                            key,
-                            label: project.display_name().to_string(),
-                            selected,
-                            unread: project.unread,
-                            menu_open,
-                            menu_items,
-                        }
-                    })
-                    .collect();
+                                menu_open,
+                                menu_items,
+                            }
+                        })
+                        .collect();
                 SidebarGroup {
                     key: group.server.key,
                     name: group.server.name,
@@ -785,7 +797,7 @@ impl Screen {
                 let items = project_menu_items(&ProjectMenuContext {
                     unread: project_item.unread,
                     can_import_session: false,
-                    can_reveal: true,
+                    can_reveal: false,
                     is_global: project_item.is_global,
                 });
                 let Some(menu_item) = items.get(item) else {
@@ -796,7 +808,6 @@ impl Screen {
             }
         }
     }
-
 }
 
 fn now_millis() -> i64 {
@@ -855,9 +866,10 @@ impl Screen {
                             Route::Session { session_id: active, .. } if active == &id
                         );
                         let menu_key = format!("session:{id}");
-                        let rename_draft = self.session_rename.as_ref().and_then(
-                            |(rename_id, draft)| (rename_id == &id).then(|| draft.clone()),
-                        );
+                        let rename_draft =
+                            self.session_rename.as_ref().and_then(|(rename_id, draft)| {
+                                (rename_id == &id).then(|| draft.clone())
+                            });
                         SessionProjection {
                             title: super::model::session_label(record.session.title.as_deref()),
                             project_name: record.project_name,
@@ -932,8 +944,20 @@ impl Screen {
                 }
             }
             HomeAction::BeginRename(id) => self.begin_session_rename(&id, cx),
-            HomeAction::CommitRename => self.commit_session_rename(cx),
-            HomeAction::CancelRename => self.cancel_session_rename(cx),
+            HomeAction::CommitRename => {
+                if let Some(draft) = self.rename_draft.clone() {
+                    self.commit_project_rename(&draft.label, cx);
+                } else {
+                    self.commit_session_rename(cx);
+                }
+            }
+            HomeAction::CancelRename => {
+                if self.rename_draft.is_some() {
+                    self.cancel_project_rename(cx);
+                } else {
+                    self.cancel_session_rename(cx);
+                }
+            }
             HomeAction::CancelDelete => self.cancel_delete_project(cx),
             HomeAction::ConfirmDelete => {
                 self.project_delete_request = self.delete_confirm.take();
@@ -1009,9 +1033,9 @@ impl Render for Screen {
         } else {
             match &self.sessions.state {
                 HomeSessionsState::Loading => HomeBody::Loading,
-                HomeSessionsState::Error { message, .. } => {
-                    HomeBody::Error { message: message.as_str() }
-                }
+                HomeSessionsState::Error { message, .. } => HomeBody::Error {
+                    message: message.as_str(),
+                },
                 HomeSessionsState::Empty => HomeBody::Empty,
                 HomeSessionsState::Ready { .. } => HomeBody::Ready {
                     groups: &group_views,
@@ -1023,16 +1047,18 @@ impl Render for Screen {
         } else {
             "Esc 关闭"
         };
-        let rename = self
-            .rename_draft
-            .as_ref()
-            .map(|draft| RenameDialogView { label: &draft.label });
-        let delete = self.delete_confirm.as_ref().map(|confirm| DeleteDialogView {
-            title: &confirm.dialog.title,
-            description: &confirm.dialog.description,
-            cancel_label: &confirm.dialog.cancel_label,
-            confirm_label: &confirm.dialog.confirm_label,
+        let rename = self.rename_draft.as_ref().map(|draft| RenameDialogView {
+            label: &draft.label,
         });
+        let delete = self
+            .delete_confirm
+            .as_ref()
+            .map(|confirm| DeleteDialogView {
+                title: &confirm.dialog.title,
+                description: &confirm.dialog.description,
+                cancel_label: &confirm.dialog.cancel_label,
+                confirm_label: &confirm.dialog.confirm_label,
+            });
 
         let view = HomeView {
             search_placeholder: &placeholder,
@@ -1053,7 +1079,9 @@ impl Render for Screen {
 
 /// 侧栏项目行使用的外部驱动标记：需要选择目录时读取该字段。
 pub fn sidebar_has_projects(projects: &[LocalProject]) -> bool {
-    projects.iter().any(|project| !get_filename(&project.worktree).is_empty())
+    projects
+        .iter()
+        .any(|project| !get_filename(&project.worktree).is_empty())
 }
 
 /// 保留给外部导航辅助：当前是否处于首页路由。

@@ -72,11 +72,30 @@ impl Screen {
         cx.notify();
     }
 
-    fn selected_project(&self) -> Option<&ProjectOption> {
+    pub fn selected_project(&self) -> Option<&ProjectOption> {
         let directory = self.selected_project.as_deref()?;
         self.projects
             .iter()
             .find(|project| project.directory == directory)
+    }
+
+    /// 选择指定目录对应的项目；目录不在候选中时保持原选择。
+    pub fn set_selected_project(&mut self, directory: Option<&str>, cx: &mut Context<Self>) {
+        let Some(directory) = directory else {
+            return;
+        };
+        if !self
+            .projects
+            .iter()
+            .any(|project| project.directory == directory)
+        {
+            return;
+        }
+        if self.selected_project.as_deref() == Some(directory) {
+            return;
+        }
+        self.selected_project = Some(directory.to_string());
+        cx.notify();
     }
 
     fn handle_action(&mut self, action: ScreenAction, cx: &mut Context<Self>) {

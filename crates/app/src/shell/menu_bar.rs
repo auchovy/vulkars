@@ -11,9 +11,7 @@ use gpui::{Context, FocusHandle, KeyDownEvent, Render, Window, prelude::*};
 
 use platform::menu::{self, Entry, Platform};
 
-use ui::shell::menu_bar::{
-    MenuBarAction, MenuEntryView, MenuItemView, MenuView,
-};
+use ui::shell::menu_bar::{MenuBarAction, MenuEntryView, MenuItemView, MenuView};
 
 use crate::menu::MenuAction;
 use ui::theme::Theme;
@@ -53,7 +51,11 @@ impl MenuBar {
     fn apply_action(&mut self, action: MenuBarAction, window: &mut Window, cx: &mut Context<Self>) {
         match action {
             MenuBarAction::Toggle(id) => {
-                self.open = if self.open == Some(id) { None } else { Some(id) };
+                self.open = if self.open == Some(id) {
+                    None
+                } else {
+                    Some(id)
+                };
                 if self.open.is_some()
                     && let Some(focus) = &self.focus
                 {
@@ -76,6 +78,9 @@ impl MenuBar {
                 }
             }
             MenuBarAction::Select(key) => {
+                if menu::find(key).is_some_and(|item| !crate::menu::item_enabled(item)) {
+                    return;
+                }
                 self.close();
                 window.dispatch_action(Box::new(MenuAction { id: key }), cx);
                 cx.notify();
@@ -104,14 +109,10 @@ impl Render for MenuBar {
         });
         let menus = menu_views();
         let this = cx.weak_entity();
-        let bar = ui::shell::menu_bar::render(
-            &theme,
-            &menus,
-            self.open,
-            move |action, window, cx| {
+        let bar =
+            ui::shell::menu_bar::render(&theme, &menus, self.open, move |action, window, cx| {
                 let _ = this.update(cx, |this, cx| this.apply_action(action, window, cx));
-            },
-        );
+            });
         bar.track_focus(&focus).on_key_down(on_key_down)
     }
 }
@@ -127,14 +128,22 @@ fn menu_views() -> Vec<MenuView> {
                 .iter()
                 .map(|entry| match entry {
                     Entry::Separator => MenuEntryView::Separator,
-                    Entry::Item(item) => MenuEntryView::Item(MenuItemView {
-                        key: item.key,
-                        label: item.label,
-                        shortcut: item
-                            .accelerator(host)
-                            .map(menu::accelerator_label)
-                            .map(Into::into),
-                    }),
+                    Entry::Item(item) => {
+                        let enabled = crate::menu::item_enabled(item);
+                        MenuEntryView::Item(MenuItemView {
+                            key: item.key,
+                            label: item.label,
+                            // 禁用项不注册快捷键，也不显示会让人误以为可用的快捷键。
+                            shortcut: if enabled {
+                                item.accelerator(host)
+                                    .map(menu::accelerator_label)
+                                    .map(Into::into)
+                            } else {
+                                None
+                            },
+                            disabled: !enabled,
+                        })
+                    }
                 })
                 .collect(),
         })

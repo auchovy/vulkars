@@ -14,10 +14,8 @@ use ui::widgets::{self, ButtonVariant};
 use super::commands::{CommandContext, CommandId, is_enabled};
 use super::model::{ExecutionState, SessionModel};
 
-/// 顶部操作区的命令按钮顺序。
-pub const HEADER_COMMANDS: [CommandId; 5] = [
-    CommandId::Fork,
-    CommandId::Export,
+/// 顶部操作区的命令按钮顺序；尚未接入后端协议的命令不展示。
+pub const HEADER_COMMANDS: [CommandId; 3] = [
     CommandId::Pin,
     CommandId::CopySessionId,
     CommandId::ToggleAutoApprove,
@@ -39,10 +37,9 @@ pub fn session_title(model: &SessionModel) -> String {
 pub fn status_badge(model: &SessionModel) -> (String, widgets::BadgeVariant) {
     match &model.status {
         SessionStatus::Busy => ("运行中".to_owned(), widgets::BadgeVariant::Accent),
-        SessionStatus::Retry { attempt, .. } => (
-            format!("重试 {attempt}"),
-            widgets::BadgeVariant::Neutral,
-        ),
+        SessionStatus::Retry { attempt, .. } => {
+            (format!("重试 {attempt}"), widgets::BadgeVariant::Neutral)
+        }
         SessionStatus::Idle => match &model.execution {
             ExecutionState::Failed(_) => ("失败".to_owned(), widgets::BadgeVariant::Neutral),
             ExecutionState::Interrupted(_) => ("已中断".to_owned(), widgets::BadgeVariant::Neutral),
@@ -79,7 +76,9 @@ pub fn view<'a>(
 }
 
 /// 按 [`HEADER_COMMANDS`] 顺序投影顶部操作按钮。
-pub fn action_views(context: &CommandContext) -> [HeaderActionView<'static>; HEADER_COMMANDS.len()] {
+pub fn action_views(
+    context: &CommandContext,
+) -> [HeaderActionView<'static>; HEADER_COMMANDS.len()] {
     HEADER_COMMANDS.map(|id| {
         let enabled = is_enabled(id, context);
         let (label, variant) = match id {
@@ -110,8 +109,6 @@ pub fn action_views(context: &CommandContext) -> [HeaderActionView<'static>; HEA
 
 fn header_label(id: CommandId) -> &'static str {
     match id {
-        CommandId::Fork => "分叉",
-        CommandId::Export => "导出",
         CommandId::Pin => "置顶",
         CommandId::CopySessionId => "复制 ID",
         CommandId::ToggleAutoApprove => "自动批准",

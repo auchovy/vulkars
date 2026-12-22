@@ -52,33 +52,54 @@ impl ApiError {
 
 impl From<KernelError> for ApiError {
     fn from(error: KernelError) -> Self {
-        let status = match &error {
+        let (status, kind) = match &error {
             KernelError::SessionNotFound(_)
             | KernelError::PermissionNotFound(_)
             | KernelError::PermissionSavedNotFound(_)
             | KernelError::ProviderNotFound(_)
             | KernelError::AgentNotFound(_)
             | KernelError::CommandNotFound(_)
-            | KernelError::PluginNotFound { .. } => StatusCode::NOT_FOUND,
+            | KernelError::PluginNotFound { .. }
+            | KernelError::IntegrationNotFound { .. }
+            | KernelError::IntegrationMethodNotFound { .. }
+            | KernelError::IntegrationAttemptNotFound { .. } => (StatusCode::NOT_FOUND, None),
             KernelError::TurnInProgress(_)
             | KernelError::CredentialExists(_)
             | KernelError::PermissionSavedConflict { .. }
-            | KernelError::SessionArchived(_) => StatusCode::CONFLICT,
+            | KernelError::SessionArchived(_) => (StatusCode::CONFLICT, None),
             KernelError::ModelNotConfigured
             | KernelError::ProviderNotConfigured(_)
             | KernelError::ModelNotFound(_, _)
             | KernelError::VariantUnavailable { .. }
             | KernelError::ProviderModels { .. }
-            | KernelError::InvalidRequest(_) => StatusCode::BAD_REQUEST,
-            KernelError::Provider(_) => StatusCode::BAD_GATEWAY,
-            KernelError::ServiceUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
-            _ => StatusCode::INTERNAL_SERVER_ERROR,
+            | KernelError::InvalidRequest(_) => (StatusCode::BAD_REQUEST, None),
+            KernelError::IntegrationAuthorization { .. } => {
+                (StatusCode::BAD_REQUEST, Some("integration_authorization"))
+            }
+            KernelError::IntegrationCodeRequired => {
+                (StatusCode::BAD_REQUEST, Some("integration_code_required"))
+            }
+            KernelError::IntegrationPolicy { .. } => {
+                (StatusCode::BAD_REQUEST, Some("integration_policy"))
+            }
+            KernelError::IntegrationWellKnown { .. } => {
+                (StatusCode::BAD_REQUEST, Some("well_known_discovery"))
+            }
+            KernelError::Provider(_) => (StatusCode::BAD_GATEWAY, None),
+            KernelError::ServiceUnavailable(_) => (StatusCode::SERVICE_UNAVAILABLE, None),
+            _ => (StatusCode::INTERNAL_SERVER_ERROR, None),
         };
         let kind = match &error {
             KernelError::ProviderModels { kind, .. } => Some(kind.clone()),
-            _ => None,
+            _ => kind.map(str::to_owned),
         };
-        Self::new(status, error.to_string(), kind)
+        let message = match &error {
+            KernelError::IntegrationAuthorization { message } if message.trim().is_empty() => {
+                "Authentication failed".to_owned()
+            }
+            _ => error.to_string(),
+        };
+        Self::new(status, message, kind)
     }
 }
 

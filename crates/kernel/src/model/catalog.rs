@@ -7,9 +7,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use protocol::model::{ModelInfo, ModelRef, ModelStatus, ProviderId};
 
-use crate::provider::{merge_compatibility, merge_headers, merge_overlay, model_settings, ProviderCatalog};
+use crate::provider::{
+    ProviderCatalog, merge_compatibility, merge_headers, merge_overlay, model_settings,
+};
 
-const SMALL_FAMILIES: [&str; 4] = ["gpt-luna", "gemini-flash-lite", "gemini-flash", "claude-haiku"];
+const SMALL_FAMILIES: [&str; 4] = [
+    "gpt-luna",
+    "gemini-flash-lite",
+    "gemini-flash",
+    "claude-haiku",
+];
 
 /// 某个位置下可用的模型快照。
 #[derive(Clone, Debug, Default)]
@@ -48,8 +55,7 @@ impl ModelCatalog {
                 );
                 merged.overlays.headers =
                     merge_headers(&provider.overlays.headers, &model.overlays.headers);
-                merged.overlays.body =
-                    merge_overlay(&provider.overlays.body, &model.overlays.body);
+                merged.overlays.body = merge_overlay(&provider.overlays.body, &model.overlays.body);
 
                 // OpenCode Go 不提供免费档：零成本模型不可被选择器、默认值或解析器触达。
                 if provider.id.as_str() == "opencode-go"
@@ -79,11 +85,7 @@ impl ModelCatalog {
         for models in other.values_mut() {
             sort_by_release(models);
         }
-        let available = all
-            .iter()
-            .filter(|model| model.enabled)
-            .cloned()
-            .collect();
+        let available = all.iter().filter(|model| model.enabled).cloned().collect();
 
         Self {
             providers: chat,
@@ -146,7 +148,11 @@ impl ModelCatalog {
             .filter(|model| {
                 &model.provider_id == provider_id
                     && model.status == ModelStatus::Active
-                    && model.capabilities.input.iter().any(|item| item.starts_with("text"))
+                    && model
+                        .capabilities
+                        .input
+                        .iter()
+                        .any(|item| item.starts_with("text"))
                     && model
                         .capabilities
                         .output

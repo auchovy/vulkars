@@ -14,9 +14,7 @@ use platform::menu::{Item, Menu};
 use serde::{Deserialize, Serialize};
 
 /// 支持的语言；顺序与 TS `DESKTOP_NATIVE_LOCALES` 一致。
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Locale {
     /// 英文。
@@ -114,8 +112,7 @@ fn primary_locale(value: &str) -> Option<Locale> {
 
 /// 是否为合法的语言子标签（字母或数字，长度为 1 到 8）。
 fn valid_subtag(part: &str) -> bool {
-    (1..=8).contains(&part.len())
-        && part.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    (1..=8).contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_alphanumeric())
 }
 
 /// 规范化已保存的语言值（对应 TS `normalizeLocale`）：未知值回退英文。
@@ -137,20 +134,14 @@ pub fn read_stored_locale(raw: Option<&str>) -> Option<Locale> {
 }
 
 /// 启动语言：已保存的选择优先，否则取偏好检测结果。
-pub fn detect_startup_locale(
-    stored: Option<Locale>,
-    languages: &[String],
-) -> Locale {
+pub fn detect_startup_locale(stored: Option<Locale>, languages: &[String]) -> Locale {
     stored.unwrap_or_else(|| detect_locale(languages))
 }
 
 /// 替换模板里的 `{{name}}` 占位符（对应 `formatDesktopNativeMessage`）。
 ///
 /// 未提供值的占位符保持原样，便于界面直接暴露缺失的参数。
-pub fn format_native_message(
-    template: &str,
-    params: &[(&str, &str)],
-) -> String {
+pub fn format_native_message(template: &str, params: &[(&str, &str)]) -> String {
     let mut out = String::with_capacity(template.len());
     let mut rest = template;
     while let Some(start) = rest.find("{{") {
@@ -161,10 +152,7 @@ pub fn format_native_message(
             return out;
         };
         let key = &after[..end];
-        let value = if key.is_empty()
-            || key.contains('{')
-            || key.contains('}')
-        {
+        let value = if key.is_empty() || key.contains('{') || key.contains('}') {
             None
         } else {
             params
@@ -208,9 +196,7 @@ impl fmt::Display for DesktopNativeBundleError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidJson => f.write_str("桌面原生文案包不是合法的 JSON"),
-            Self::InvalidShape => {
-                f.write_str("桌面原生文案包缺少字段或字段类型错误")
-            }
+            Self::InvalidShape => f.write_str("桌面原生文案包缺少字段或字段类型错误"),
             Self::KeyMismatch => f.write_str("桌面原生文案包的键集合不完整"),
             Self::TooLarge => f.write_str("桌面原生文案包超过 64 KiB 上限"),
         }
@@ -224,10 +210,7 @@ pub const DESKTOP_NATIVE_MAX_PAYLOAD_BYTES: usize = 64 * 1024;
 
 /// 全部桌面原生文案键，对应 `DESKTOP_NATIVE_KEYS`。
 pub fn desktop_native_keys() -> Vec<&'static str> {
-    DESKTOP_NATIVE_ENGLISH
-        .iter()
-        .map(|(key, _)| *key)
-        .collect()
+    DESKTOP_NATIVE_ENGLISH.iter().map(|(key, _)| *key).collect()
 }
 
 /// 用内置翻译为某个语言组装完整的桌面原生文案包。
@@ -248,15 +231,11 @@ pub fn parse_desktop_native_bundle(
     raw: &str,
 ) -> Result<DesktopNativeBundle, DesktopNativeBundleError> {
     let value: serde_json::Value =
-        serde_json::from_str(raw).map_err(|_| {
-            DesktopNativeBundleError::InvalidJson
-        })?;
-    let object =
-        value.as_object().ok_or(DesktopNativeBundleError::InvalidShape)?;
-    if object.len() != 2
-        || !object.contains_key("locale")
-        || !object.contains_key("messages")
-    {
+        serde_json::from_str(raw).map_err(|_| DesktopNativeBundleError::InvalidJson)?;
+    let object = value
+        .as_object()
+        .ok_or(DesktopNativeBundleError::InvalidShape)?;
+    if object.len() != 2 || !object.contains_key("locale") || !object.contains_key("messages") {
         return Err(DesktopNativeBundleError::InvalidShape);
     }
     let locale_value = object
@@ -296,9 +275,7 @@ pub fn parse_desktop_native_bundle(
 }
 
 /// 某个语言的完整桌面原生文案表。
-pub fn desktop_native_messages(
-    locale: Locale,
-) -> &'static [(&'static str, &'static str)] {
+pub fn desktop_native_messages(locale: Locale) -> &'static [(&'static str, &'static str)] {
     match locale {
         Locale::En => DESKTOP_NATIVE_ENGLISH,
         Locale::Zh => DESKTOP_NATIVE_CHINESE,
@@ -306,18 +283,11 @@ pub fn desktop_native_messages(
 }
 
 /// 取某条桌面原生文案；先查目标语言，再回退英文，键不存在时返回 `None`。
-pub fn desktop_native_message(
-    locale: Locale,
-    key: &str,
-) -> Option<&'static str> {
-    lookup(desktop_native_messages(locale), key)
-        .or_else(|| lookup(DESKTOP_NATIVE_ENGLISH, key))
+pub fn desktop_native_message(locale: Locale, key: &str) -> Option<&'static str> {
+    lookup(desktop_native_messages(locale), key).or_else(|| lookup(DESKTOP_NATIVE_ENGLISH, key))
 }
 
-fn lookup(
-    table: &[(&'static str, &'static str)],
-    key: &str,
-) -> Option<&'static str> {
+fn lookup(table: &[(&'static str, &'static str)], key: &str) -> Option<&'static str> {
     table
         .iter()
         .find(|(name, _)| *name == key)
@@ -398,11 +368,7 @@ pub fn menu_label(locale: Locale, menu: &Menu) -> &'static str {
 ///
 /// `menu_id` 用于区分同一个条目键在不同菜单里的含义
 /// （例如 `view.reload` 在应用菜单里是“重新加载 Webview”）。
-pub fn menu_item_label(
-    locale: Locale,
-    menu_id: &str,
-    item: &Item,
-) -> &'static str {
+pub fn menu_item_label(locale: Locale, menu_id: &str, item: &Item) -> &'static str {
     match locale {
         Locale::Zh => item.label,
         Locale::En => english_menu_item_label(menu_id, item),
@@ -411,14 +377,12 @@ pub fn menu_item_label(
 
 fn english_menu_item_label(menu_id: &str, item: &Item) -> &'static str {
     if menu_id == "app" && item.key == "view.reload" {
-        if let Some(label) =
-            desktop_native_message(Locale::En, "desktop.menu.reloadWebview")
-        {
+        if let Some(label) = desktop_native_message(Locale::En, "desktop.menu.reloadWebview") {
             return label;
         }
     }
-    if let Some(label) = lookup(MENU_ITEM_KEYS, item.key)
-        .and_then(|key| desktop_native_message(Locale::En, key))
+    if let Some(label) =
+        lookup(MENU_ITEM_KEYS, item.key).and_then(|key| desktop_native_message(Locale::En, key))
     {
         return label;
     }
@@ -427,7 +391,10 @@ fn english_menu_item_label(menu_id: &str, item: &Item) -> &'static str {
 
 /// 英文桌面原生文案，键与 `packages/app/src/runtime/i18n/desktop-native.ts` 一致。
 static DESKTOP_NATIVE_ENGLISH: &[(&str, &str)] = &[
-    ("desktop.microphoneUsage", "Vulkara uses your microphone for voice calls."),
+    (
+        "desktop.microphoneUsage",
+        "Vulkara uses your microphone for voice calls.",
+    ),
     (
         "desktop.documentsFolderUsage",
         "Vulkara uses files in your Documents folder for projects you open and commands you run there.",
@@ -474,7 +441,10 @@ static DESKTOP_NATIVE_ENGLISH: &[(&str, &str)] = &[
     ("desktop.menu.toggleTerminal", "Toggle Terminal"),
     ("desktop.menu.toggleFileTree", "Toggle File Tree"),
     ("desktop.menu.reload", "Reload"),
-    ("desktop.menu.toggleDeveloperTools", "Toggle Developer Tools"),
+    (
+        "desktop.menu.toggleDeveloperTools",
+        "Toggle Developer Tools",
+    ),
     ("desktop.menu.perfMonitor", "Performance Monitor"),
     ("desktop.menu.actualSize", "Actual Size"),
     ("desktop.menu.zoomIn", "Zoom In"),
@@ -531,7 +501,10 @@ static DESKTOP_NATIVE_ENGLISH: &[(&str, &str)] = &[
         "Selected attachments exceed the {{limit}} MB limit",
     ),
     ("desktop.contextMenu.spellcheck", "Spellcheck"),
-    ("desktop.contextMenu.spellcheckLanguages", "Spellcheck Languages"),
+    (
+        "desktop.contextMenu.spellcheckLanguages",
+        "Spellcheck Languages",
+    ),
     ("desktop.tray.tooltip", "Vulkara"),
     ("desktop.tray.show", "Show Window"),
     ("desktop.tray.quit", "Quit"),
@@ -540,7 +513,10 @@ static DESKTOP_NATIVE_ENGLISH: &[(&str, &str)] = &[
 /// 中文桌面原生文案，优先取自 `packages/app/src/runtime/i18n/zh.ts`；
 /// 该文件尚未收录的权限说明与文件夹用途按英文原意补齐。
 static DESKTOP_NATIVE_CHINESE: &[(&str, &str)] = &[
-    ("desktop.microphoneUsage", "Vulkara 会将麦克风用于语音通话。"),
+    (
+        "desktop.microphoneUsage",
+        "Vulkara 会将麦克风用于语音通话。",
+    ),
     (
         "desktop.documentsFolderUsage",
         "Vulkara 会使用“文稿”文件夹中的文件，用于在其中打开的项目和运行的命令。",

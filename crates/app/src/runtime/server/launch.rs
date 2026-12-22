@@ -33,10 +33,7 @@ pub fn server_url() -> String {
     if let Some(url) = env_url() {
         return url;
     }
-    SERVER_URL
-        .get()
-        .cloned()
-        .unwrap_or_else(default_url)
+    SERVER_URL.get().cloned().unwrap_or_else(default_url)
 }
 
 /// 确保本地 `vulkars-server` 可用，返回后端应连接的地址；重复调用只托管一次。

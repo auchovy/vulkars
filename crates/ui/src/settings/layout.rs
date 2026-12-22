@@ -3,9 +3,7 @@
 
 //! 设置页布局组件：标题、纵向容器、分组卡片、行与说明文字。
 
-use gpui::{
-    AnyElement, Div, FontWeight, SharedString, div, prelude::*, px, relative,
-};
+use gpui::{AnyElement, Div, FontWeight, SharedString, div, prelude::*, px, relative};
 
 use crate::theme::Theme;
 
@@ -34,12 +32,7 @@ pub fn page_header(theme: &Theme, title: &str, description: &str) -> Div {
 
 /// 页面内容的纵向容器。
 pub fn page_body(children: Vec<AnyElement>) -> Div {
-    div()
-        .w_full()
-        .flex()
-        .flex_col()
-        .gap_6()
-        .children(children)
+    div().w_full().flex().flex_col().gap_6().children(children)
 }
 
 /// 带可选标题的一组卡片行。

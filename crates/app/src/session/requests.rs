@@ -18,6 +18,8 @@ use ui::session::requests::{
 
 pub const AUTO_APPROVE_RETRY_LIMIT: u32 = 2;
 pub const AUTO_APPROVE_RETRY_DELAY_MS: u64 = 1_000;
+/// 协议层尚无 `form.reply` 时，停靠表单只读展示的原因说明。
+pub const FORM_UNAVAILABLE: &str = "表单提交尚未接入后端（缺少 form.reply 命令），当前仅可查看。";
 
 /// 单个权限请求的自动审批生命周期（对应 `auto-approve-machine.ts`）。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -538,7 +540,11 @@ impl WebSearchState {
 
     pub fn resolved_selection(&self, form: &FormInfo) -> Option<String> {
         let field = Self::provider_field(form)?;
-        if field.options().iter().any(|option| option.value == self.selected) {
+        if field
+            .options()
+            .iter()
+            .any(|option| option.value == self.selected)
+        {
             return Some(self.selected.clone());
         }
         field.options().first().map(|option| option.value.clone())
@@ -664,17 +670,15 @@ impl RequestDock {
             let Some(state) = self.auto_states.get(&request_id) else {
                 continue;
             };
-            if matches!(
-                state,
-                AutoApproveState::Pending | AutoApproveState::Replied
-            ) {
+            if matches!(state, AutoApproveState::Pending | AutoApproveState::Replied) {
                 continue;
             }
             let transition = transition_auto_approve(state, &AutoApproveEvent::Cancel);
             if transition.state == AutoApproveState::Pending {
                 self.auto_states.remove(&request_id);
             } else {
-                self.auto_states.insert(request_id.clone(), transition.state);
+                self.auto_states
+                    .insert(request_id.clone(), transition.state);
             }
             for effect in transition.effects {
                 effects.push((request_id.clone(), effect));
@@ -938,7 +942,10 @@ pub fn project<'a>(dock: &'a RequestDock) -> Option<DockView<'a>> {
         return Some(DockView::Question(project_question(form, &dock.question)));
     }
     if let Some(form) = dock.active_websearch() {
-        return Some(DockView::WebSearch(project_websearch(form, &dock.websearch)));
+        return Some(DockView::WebSearch(project_websearch(
+            form,
+            &dock.websearch,
+        )));
     }
     let form = dock.active_elicitation()?;
     Some(DockView::Elicitation(project_elicitation(form)))
@@ -948,7 +955,9 @@ fn project_question<'a>(form: &'a FormInfo, state: &'a QuestionState) -> Questio
     let total = form.fields.len();
     let tab = state.tab.min(total.saturating_sub(1));
     let field_state = state.fields.get(tab);
-    let selected = field_state.map(|item| item.answers.as_slice()).unwrap_or(&[]);
+    let selected = field_state
+        .map(|item| item.answers.as_slice())
+        .unwrap_or(&[]);
     QuestionDockView {
         form_id: &form.id,
         session_id: form.session_id.as_str(),
@@ -972,6 +981,7 @@ fn project_question<'a>(form: &'a FormInfo, state: &'a QuestionState) -> Questio
             .map(|item| item.custom.as_str())
             .filter(|text| !text.trim().is_empty()),
         complete: state.complete(form),
+        unavailable: Some(FORM_UNAVAILABLE),
     }
 }
 
@@ -1001,6 +1011,7 @@ fn project_websearch<'a>(form: &'a FormInfo, state: &'a WebSearchState) -> WebSe
         sending: state.sending,
         connected: state.connected,
         error: state.error,
+        unavailable: Some(FORM_UNAVAILABLE),
     }
 }
 

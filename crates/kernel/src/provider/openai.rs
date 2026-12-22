@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
 
 use super::http;
-use super::overlays::{merge_json, DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_HEADER_TIMEOUT_MS};
+use super::overlays::{DEFAULT_CHUNK_TIMEOUT_MS, DEFAULT_HEADER_TIMEOUT_MS, merge_json};
 use super::sse::SseDecoder;
 use super::{ModelProvider, ProviderStream};
 use crate::error::{KernelError, ProviderFailure};
@@ -50,22 +50,18 @@ async fn pump(
         super::overlays::duration_ms(&request.settings, "chunkTimeout")
             .unwrap_or(DEFAULT_CHUNK_TIMEOUT_MS),
     );
-    let total_timeout = super::overlays::duration_ms(&request.settings, "timeout")
-        .map(Duration::from_millis);
+    let total_timeout =
+        super::overlays::duration_ms(&request.settings, "timeout").map(Duration::from_millis);
 
-    let client = reqwest::Client::builder()
-        .build()
-        .map_err(|error| {
-            KernelError::Provider(ProviderFailure::transport(
-                false,
-                true,
-                None,
-                error.to_string(),
-            ))
-        })?;
-    let mut builder = client
-        .post(&url)
-        .json(&request_body(&request));
+    let client = reqwest::Client::builder().build().map_err(|error| {
+        KernelError::Provider(ProviderFailure::transport(
+            false,
+            true,
+            None,
+            error.to_string(),
+        ))
+    })?;
+    let mut builder = client.post(&url).json(&request_body(&request));
     for (key, value) in &request.headers {
         builder = builder.header(key, value);
     }

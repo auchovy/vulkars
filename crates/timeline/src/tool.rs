@@ -7,15 +7,14 @@
 //! `packages/session-ui/src/message/current-tool-state.ts`，同时服务两套时间线投影。
 
 use regex::Regex;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::sync::LazyLock;
 
-use crate::message::{
-    ExecuteCallStatus, ExecuteToolCall, SessionError, ToolPart, ToolState,
-};
+use crate::message::{ExecuteCallStatus, ExecuteToolCall, SessionError, ToolPart, ToolState};
 use crate::types::ProcessActivity;
 
-const MEMORY_SAVE_CALL: &str = "memory.save";
+/// 代码模式脚本中独立成行的记忆保存调用名。
+pub const MEMORY_SAVE_CALL: &str = "memory.save";
 
 static IMAGE_PATH: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\.(png|jpe?g|gif|webp)$").unwrap());
@@ -282,10 +281,14 @@ pub fn tool_detail(tool: &ToolPart) -> String {
         }
     };
     let tail = tool_error(tool).or_else(|| tool_output(tool));
-    match tail.filter(|value| !value.is_empty()) {
-        Some(tail) => format!("{body}\n\n{tail}"),
-        None => body,
+    let mut parts: Vec<String> = Vec::new();
+    if !body.is_empty() {
+        parts.push(body);
     }
+    if let Some(tail) = tail.filter(|value| !value.is_empty()) {
+        parts.push(tail);
+    }
+    parts.join("\n\n")
 }
 
 /// 当前状态的工具元数据，缺省视为空对象。
@@ -358,9 +361,7 @@ pub fn current_tool_failed(tool: &ToolPart) -> bool {
     if tool.name == "execute" && execute_tool_failed(metadata) {
         return true;
     }
-    tool.name == "shell"
-        && tool.state.status() == "completed"
-        && shell_result_failed(metadata)
+    tool.name == "shell" && tool.state.status() == "completed" && shell_result_failed(metadata)
 }
 
 /// 把代码模式脚本中的 `memory.save` 调用投影成独立的记忆工具行。

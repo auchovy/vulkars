@@ -27,6 +27,9 @@ pub fn install(cx: &mut App) {
         .filter_map(|entry| match entry {
             Entry::Item(item) => item
                 .accelerator(host)
+                .filter(|_| item_enabled(item))
+                // macOS 的原生编辑角色由系统直接处理，绑到自定义动作会覆盖撤销/复制等行为。
+                .filter(|_| item.role.and_then(os_action).is_none())
                 // Windows 的编辑快捷键交给焦点编辑器处理，避免覆盖文本框行为。
                 .filter(|_| host != Platform::Windows || !item.key.starts_with("edit."))
                 .map(|keystroke| KeyBinding::new(keystroke, MenuAction { id: item.key }, None)),
@@ -96,6 +99,37 @@ pub fn install(cx: &mut App) {
     cx.on_action::<MenuAction>(perform);
 }
 
+/// 菜单项在当前平台是否有实际处理；未实现的条目灰显且不注册快捷键。
+pub(crate) fn item_enabled(item: &menu::Item) -> bool {
+    if item.href.is_some() {
+        return true;
+    }
+    if item.role.and_then(os_action).is_some() {
+        return Platform::host() == Platform::Macos;
+    }
+    matches!(
+        item.key,
+        "file.open"
+            | "file.save"
+            | "settings.open"
+            | "terminal.toggle"
+            | "terminal.new"
+            | "terminal.clear"
+            | "sidebar.toggle"
+            | "review.toggle"
+            | "app.relaunch"
+            | "hide"
+            | "hideOthers"
+            | "unhide"
+            | "quit"
+            | "window.new"
+            | "window.close"
+            | "window.minimize"
+            | "window.toggleMaximize"
+            | "view.toggleFullscreen"
+    )
+}
+
 fn build_menu(definition: &'static menu::Menu) -> Menu {
     Menu::new(definition.label).items(definition.items.iter().map(build_item))
 }
@@ -105,6 +139,9 @@ fn build_item(entry: &'static Entry) -> MenuItem {
         Entry::Separator => MenuItem::separator(),
         Entry::Item(item) => {
             let action = MenuAction { id: item.key };
+            if !item_enabled(item) {
+                return MenuItem::action(item.label, action).disabled(true);
+            }
             match item.role.and_then(os_action) {
                 Some(os_action) => MenuItem::os_action(item.label, action, os_action),
                 None => MenuItem::action(item.label, action),
@@ -126,6 +163,9 @@ fn os_action(role: Role) -> Option<OsAction> {
 }
 
 fn perform(action: &MenuAction, cx: &mut App) {
+    if menu::find(action.id).is_some_and(|item| !item_enabled(item)) {
+        return;
+    }
     // 终端快捷键动作不一定出现在菜单数据里，先于菜单项查找分发。
     match action.id {
         "file.open" => {
@@ -183,18 +223,14 @@ fn perform(action: &MenuAction, cx: &mut App) {
     }
     match action.id {
         "app.relaunch" => cx.restart(),
-        "app.hide" => cx.hide(),
-        "app.hideOthers" => cx.hide_other_apps(),
-        "app.unhide" => cx.unhide_other_apps(),
-        "app.quit" => cx.quit(),
+        "hide" => cx.hide(),
+        "hideOthers" => cx.hide_other_apps(),
+        "unhide" => cx.unhide_other_apps(),
+        "quit" => cx.quit(),
         "window.new" => crate::root::open_window(cx),
         "window.close" => with_active_window(cx, |window| window.remove_window()),
         "window.minimize" => with_active_window(cx, |window| window.minimize_window()),
-        "window.toggleMaximize" => with_active_window(cx, |window| {
-            if !window.is_maximized() {
-                window.zoom_window();
-            }
-        }),
+        "window.toggleMaximize" => with_active_window(cx, |window| window.zoom_window()),
         "view.toggleFullscreen" => with_active_window(cx, |window| window.toggle_fullscreen()),
         _ => {}
     }

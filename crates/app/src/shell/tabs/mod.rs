@@ -38,6 +38,6 @@ pub use tab::{
 };
 
 #[allow(unused_imports)]
-use std::collections::BTreeSet;
-#[allow(unused_imports)]
 use crate::navigation::Route;
+#[allow(unused_imports)]
+use std::collections::BTreeSet;

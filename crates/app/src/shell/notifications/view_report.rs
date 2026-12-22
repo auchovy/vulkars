@@ -30,8 +30,7 @@ pub enum ViewReportState {
     Disposed,
 }
 
-pub const INITIAL_VIEW_REPORT_STATE: ViewReportState =
-    ViewReportState::Unreported { attempt: 0 };
+pub const INITIAL_VIEW_REPORT_STATE: ViewReportState = ViewReportState::Unreported { attempt: 0 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ViewReportEvent {

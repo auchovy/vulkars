@@ -51,9 +51,7 @@ impl DirectoryState {
     pub(super) fn set_expanded(&self, expanded: bool) -> Self {
         match self {
             Self::Idle { .. } => Self::Idle { expanded },
-            Self::Loading {
-                attempt, dirty, ..
-            } => Self::Loading {
+            Self::Loading { attempt, dirty, .. } => Self::Loading {
                 expanded,
                 attempt: *attempt,
                 dirty: *dirty,
@@ -184,10 +182,7 @@ pub struct FileTreeTransition {
 /// 初始状态：根目录（`""`）默认展开但尚未列举。
 pub fn create_file_tree_state() -> FileTreeState {
     let mut dirs = BTreeMap::new();
-    dirs.insert(
-        String::new(),
-        DirectoryState::Idle { expanded: true },
-    );
+    dirs.insert(String::new(), DirectoryState::Idle { expanded: true });
     FileTreeState::Active {
         epoch: 0,
         issued: 0,

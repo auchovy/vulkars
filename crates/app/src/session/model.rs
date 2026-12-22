@@ -320,7 +320,10 @@ impl SessionModel {
     }
 
     pub fn is_busy(&self) -> bool {
-        matches!(self.status, SessionStatus::Busy | SessionStatus::Retry { .. })
+        matches!(
+            self.status,
+            SessionStatus::Busy | SessionStatus::Retry { .. }
+        )
     }
 
     pub fn is_pinned_source(&self) -> bool {
@@ -360,7 +363,10 @@ impl SessionModel {
                 }
                 self.apply_message(message);
             }
-            Event::TurnStarted { session_id, turn_id } => {
+            Event::TurnStarted {
+                session_id,
+                turn_id,
+            } => {
                 if !self.accept_session(session_id) {
                     return;
                 }
@@ -447,9 +453,7 @@ impl SessionModel {
                 self.mark_finished(ExecutionState::Succeeded);
             }
             Event::TurnFailed {
-                session_id,
-                error,
-                ..
+                session_id, error, ..
             } => {
                 if !self.accept_session(session_id) {
                     return;
@@ -537,7 +541,8 @@ impl SessionModel {
                     step.raw_finish = raw_finish.clone();
                     step.tokens = Some(*tokens);
                 }
-                self.usage.input_tokens = self.usage.input_tokens.saturating_add(tokens.input_tokens);
+                self.usage.input_tokens =
+                    self.usage.input_tokens.saturating_add(tokens.input_tokens);
                 self.usage.output_tokens = self
                     .usage
                     .output_tokens
@@ -834,6 +839,7 @@ impl SessionModel {
             | Event::ModelUpdated {}
             | Event::CredentialUpdated {}
             | Event::CredentialSwitched { .. }
+            | Event::IntegrationUpdated {}
             | Event::PluginUpdated {} => {}
         }
     }
@@ -1016,7 +1022,8 @@ impl SessionModel {
                 }
                 ContentPart::ToolResult(result) => {
                     if !self.update_tool_result(Some(index), result) {
-                        let tool = tool_part_mut(&mut self.messages[index], &result.call_id, &result.name);
+                        let tool =
+                            tool_part_mut(&mut self.messages[index], &result.call_id, &result.name);
                         tool.status = result_status(result, Value::Null);
                     }
                 }
@@ -1154,9 +1161,11 @@ fn append_text_delta(message: &mut TimelineMessage, delta: &str) {
 }
 
 fn text_part_mut(message: &mut TimelineMessage, ordinal: u32) -> &mut TextPart {
-    let index = match message.parts.iter().position(|part| {
-        matches!(part, MessagePart::Text(text) if text.ordinal == ordinal)
-    }) {
+    let index = match message
+        .parts
+        .iter()
+        .position(|part| matches!(part, MessagePart::Text(text) if text.ordinal == ordinal))
+    {
         Some(index) => index,
         None => {
             message.parts.push(MessagePart::Text(TextPart {
@@ -1175,9 +1184,9 @@ fn text_part_mut(message: &mut TimelineMessage, ordinal: u32) -> &mut TextPart {
 }
 
 fn reasoning_part_mut(message: &mut TimelineMessage, ordinal: u32) -> &mut ReasoningPart {
-    let index = match message.parts.iter().position(|part| {
-        matches!(part, MessagePart::Reasoning(reasoning) if reasoning.ordinal == ordinal)
-    }) {
+    let index = match message.parts.iter().position(
+        |part| matches!(part, MessagePart::Reasoning(reasoning) if reasoning.ordinal == ordinal),
+    ) {
         Some(index) => index,
         None => {
             message.parts.push(MessagePart::Reasoning(ReasoningPart {
@@ -1301,9 +1310,5 @@ fn string_field(input: &Value, key: &str) -> Option<String> {
 }
 
 fn non_empty(value: &str) -> Option<&str> {
-    if value.is_empty() {
-        None
-    } else {
-        Some(value)
-    }
+    if value.is_empty() { None } else { Some(value) }
 }

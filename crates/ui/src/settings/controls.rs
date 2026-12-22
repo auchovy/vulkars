@@ -3,9 +3,7 @@
 
 //! 设置页行内控件：开关、分段选择、文字按钮与循环按钮。
 
-use gpui::{
-    App, ClickEvent, Div, ElementId, SharedString, Stateful, Window, div, prelude::*, px,
-};
+use gpui::{App, ClickEvent, Div, ElementId, SharedString, Stateful, Window, div, prelude::*, px};
 
 use crate::theme::Theme;
 
@@ -33,16 +31,11 @@ pub fn toggle(
         })
         .when(checked, |el| el.justify_end())
         .on_click(on_click)
-        .child(
-            div()
-                .size(px(16.))
-                .rounded_full()
-                .bg(if checked {
-                    theme.colors.main_bg
-                } else {
-                    theme.colors.text_muted
-                }),
-        )
+        .child(div().size(px(16.)).rounded_full().bg(if checked {
+            theme.colors.main_bg
+        } else {
+            theme.colors.text_muted
+        }))
 }
 
 /// 分段选择控件；`on_select` 收到被点击选项对应的值。
@@ -73,8 +66,7 @@ where
                 .text_size(px(12.))
                 .cursor_pointer()
                 .when(selected_option, |el| {
-                    el.bg(theme.colors.accent)
-                        .text_color(theme.colors.main_bg)
+                    el.bg(theme.colors.accent).text_color(theme.colors.main_bg)
                 })
                 .when(!selected_option, |el| {
                     el.text_color(theme.colors.text_secondary)

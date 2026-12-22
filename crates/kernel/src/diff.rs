@@ -71,20 +71,12 @@ fn generate_bytes_with_limit(
         return None;
     }
     let ops = diff_lines(&old_lines, &new_lines);
-    let additions = ops
-        .iter()
-        .filter(|op| matches!(op, Op::Insert(_)))
-        .count() as u64;
-    let deletions = ops
-        .iter()
-        .filter(|op| matches!(op, Op::Delete(_)))
-        .count() as u64;
+    let additions = ops.iter().filter(|op| matches!(op, Op::Insert(_))).count() as u64;
+    let deletions = ops.iter().filter(|op| matches!(op, Op::Delete(_))).count() as u64;
     let header = patch_header(file, status);
     let body_limit = limit.saturating_sub(header.len());
     let (patch, more) = match render_hunks(&ops, CONTEXT_LINES, body_limit) {
-        Some(body) if header.len() + body.len() <= limit => {
-            (format!("{header}{body}"), None)
-        }
+        Some(body) if header.len() + body.len() <= limit => (format!("{header}{body}"), None),
         _ => (header, Some(true)),
     };
     Some(FileDiffInfo {
@@ -101,10 +93,7 @@ fn text_of(bytes: &[u8]) -> &str {
     std::str::from_utf8(bytes).expect("is_binary 已排除非法 UTF-8")
 }
 
-fn status_of(
-    before: Option<&[u8]>,
-    after: Option<&[u8]>,
-) -> Option<FileDiffStatus> {
+fn status_of(before: Option<&[u8]>, after: Option<&[u8]>) -> Option<FileDiffStatus> {
     match (before, after) {
         (None, None) => None,
         (None, Some(_)) => Some(FileDiffStatus::Added),
@@ -156,11 +145,7 @@ enum Op<'a> {
 }
 
 fn diff_lines<'a>(old: &[Line<'a>], new: &[Line<'a>]) -> Vec<Op<'a>> {
-    let prefix = old
-        .iter()
-        .zip(new)
-        .take_while(|(a, b)| a == b)
-        .count();
+    let prefix = old.iter().zip(new).take_while(|(a, b)| a == b).count();
     let max_suffix = old.len().min(new.len()) - prefix;
     let suffix = old[prefix..]
         .iter()
@@ -242,13 +227,12 @@ fn myers<'a>(old: &[Line<'a>], new: &[Line<'a>], out: &mut Vec<Op<'a>>) {
             let index = ((value + diagonal - 1) / 2) as usize;
             previous[index]
         };
-        let previous_k = if k == -diagonal
-            || (k != diagonal && at_previous(k - 1) < at_previous(k + 1))
-        {
-            k + 1
-        } else {
-            k - 1
-        };
+        let previous_k =
+            if k == -diagonal || (k != diagonal && at_previous(k - 1) < at_previous(k + 1)) {
+                k + 1
+            } else {
+                k - 1
+            };
         let previous_x = at_previous(previous_k);
         let previous_y = previous_x - previous_k;
         let insert = previous_k == k + 1;
@@ -332,11 +316,7 @@ fn hunk_end(changes: &[Change], start: usize, context: usize) -> usize {
     end
 }
 
-fn render_hunks(
-    ops: &[Op<'_>],
-    context: usize,
-    limit: usize,
-) -> Option<String> {
+fn render_hunks(ops: &[Op<'_>], context: usize, limit: usize) -> Option<String> {
     let changes = collect_changes(ops);
     let mut patch = String::new();
     let mut start = 0;
@@ -381,11 +361,7 @@ fn append_hunk(
 }
 
 fn line_start(start: usize, len: usize) -> usize {
-    if len == 0 {
-        start
-    } else {
-        start + 1
-    }
+    if len == 0 { start } else { start + 1 }
 }
 
 fn leading_context(ops: &[Op<'_>], op_start: usize, context: usize) -> usize {

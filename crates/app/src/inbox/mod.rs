@@ -8,5 +8,6 @@
 
 pub mod model;
 pub mod screen;
+mod view;
 
 pub use screen::Screen;

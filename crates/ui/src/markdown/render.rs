@@ -3,9 +3,7 @@
 
 //! 块级节点到 GPUI 元素的渲染，以及块之间的纵向间距规则。
 
-use gpui::{
-    AnyElement, Div, FontWeight, Rgba, SharedString, TextAlign, div, prelude::*, px,
-};
+use gpui::{AnyElement, Div, FontWeight, Rgba, SharedString, TextAlign, div, prelude::*, px};
 
 use super::MarkdownKind;
 use super::ast::{Alignment, Block, Inline};
@@ -42,9 +40,10 @@ pub(super) fn render_blocks<'a>(
                 Some(prev) => block_gap(prev, block, ctx.kind),
                 None => 0.,
             };
-            let path = ctx.selection.as_ref().map(|selection| {
-                SharedString::from(format!("{}/{}", selection.prefix, index))
-            });
+            let path = ctx
+                .selection
+                .as_ref()
+                .map(|selection| SharedString::from(format!("{}/{}", selection.prefix, index)));
             render_block(theme, block, ctx, mt, &path)
         })
         .collect()
@@ -59,10 +58,7 @@ fn select_target<'a>(
     Some((&selection.handle, path.clone()))
 }
 
-fn scoped_selection(
-    ctx: &RenderCtx<'_>,
-    path: &Option<SharedString>,
-) -> Option<SelectionBinding> {
+fn scoped_selection(ctx: &RenderCtx<'_>, path: &Option<SharedString>) -> Option<SelectionBinding> {
     let selection = ctx.selection.as_ref()?;
     let path = path.as_ref()?;
     Some(SelectionBinding {
@@ -94,12 +90,8 @@ fn render_block<'a>(
         )
         .mt(px(mt))
         .into_any_element(),
-        Block::Heading { level, inlines } => {
-            render_heading(theme, *level, inlines, ctx, mt, path)
-        }
-        Block::CodeBlock { code, .. } => {
-            render_code_block(theme, code.as_ref(), ctx, mt, path)
-        }
+        Block::Heading { level, inlines } => render_heading(theme, *level, inlines, ctx, mt, path),
+        Block::CodeBlock { code, .. } => render_code_block(theme, code.as_ref(), ctx, mt, path),
         Block::List {
             ordered,
             start,
@@ -251,9 +243,9 @@ fn render_list<'a>(
                 Some(prev) => item_block_gap(prev, block, item_ctx.kind),
                 None => 0.,
             };
-            let child_path = path.as_ref().map(|path| {
-                SharedString::from(format!("{path}/i{index}b{block_index}"))
-            });
+            let child_path = path
+                .as_ref()
+                .map(|path| SharedString::from(format!("{path}/i{index}b{block_index}")));
             content = content.child(render_block(theme, block, &item_ctx, gap, &child_path));
         }
         list = list.child(
@@ -325,14 +317,7 @@ fn render_table<'a>(
         .border_l_1()
         .border_color(border);
     table = table.child(table_row(
-        theme,
-        headers,
-        alignments,
-        columns,
-        ctx,
-        true,
-        0,
-        path,
+        theme, headers, alignments, columns, ctx, true, 0, path,
     ));
     let mut body = div().w_full().min_w(px(0.)).flex().flex_col();
     for (index, row) in rows.iter().enumerate() {

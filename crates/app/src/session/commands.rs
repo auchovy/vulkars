@@ -225,23 +225,29 @@ impl CommandId {
     }
 }
 
-/// 可用性规则，逐条对应 TS 的 `disabled` 条件。
+/// 可用性规则：只有已接入前端动作或后端协议的命令才可用。
+///
+/// 协议缺少对应能力的命令（回退、重发、恢复、转入后台、分叉与导出）
+/// 在接入前保持禁用；复制项目 ID、聚焦输入框与消息跳转尚无可执行的前端宿主
+/// 动作，同样禁用，避免产生无人消费的 [`Outgoing`](crate::session::Outgoing)。
 pub fn is_enabled(id: CommandId, context: &CommandContext) -> bool {
     match id {
-        CommandId::New | CommandId::FocusInput => true,
+        CommandId::New => true,
         CommandId::Clear
-        | CommandId::Export
+        | CommandId::Compact
         | CommandId::CopySessionId
         | CommandId::Pin
-        | CommandId::PreviousMessage
-        | CommandId::NextMessage
         | CommandId::ToggleAutoApprove => context.has_session(),
-        CommandId::Undo | CommandId::Resend | CommandId::Compact | CommandId::Fork => {
-            context.has_session() && context.visible_user_messages > 0
-        }
-        CommandId::Redo => context.has_session() && context.revert_message_id.is_some(),
-        CommandId::Background => context.blocking_background,
-        CommandId::CopyProjectId => context.project_id.is_some(),
+        CommandId::Undo
+        | CommandId::Resend
+        | CommandId::Redo
+        | CommandId::Background
+        | CommandId::Fork
+        | CommandId::Export
+        | CommandId::CopyProjectId
+        | CommandId::FocusInput
+        | CommandId::PreviousMessage
+        | CommandId::NextMessage => false,
     }
 }
 

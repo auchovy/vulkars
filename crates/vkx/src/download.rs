@@ -41,8 +41,8 @@ impl Drop for StagedBundle {
 
 /// 下载并校验一个已发布 bundle。
 pub async fn download(source: &BundleSource) -> Result<StagedBundle, VkxError> {
-    let url = reqwest::Url::parse(&source.url)
-        .map_err(|error| VkxError::Invalid(error.to_string()))?;
+    let url =
+        reqwest::Url::parse(&source.url).map_err(|error| VkxError::Invalid(error.to_string()))?;
     if !matches!(url.scheme(), "http" | "https") {
         return Err(VkxError::Invalid(format!(
             "A bundle must be downloaded over http or https: {}",
@@ -69,10 +69,7 @@ pub async fn download(source: &BundleSource) -> Result<StagedBundle, VkxError> {
         .header(reqwest::header::ACCEPT, "application/json")
         .header(reqwest::header::ACCEPT_ENCODING, "identity");
     if !token.is_empty() {
-        request = request.header(
-            reqwest::header::AUTHORIZATION,
-            format!("Bearer {token}"),
-        );
+        request = request.header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"));
     }
     let response = request
         .send()
@@ -161,8 +158,7 @@ fn unique_directory() -> Result<PathBuf, VkxError> {
             .map(|duration| duration.as_nanos())
             .unwrap_or_default();
         let sequence = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-        let directory =
-            base.join(format!("vulkara-bundle-{nanos:x}{sequence:x}"));
+        let directory = base.join(format!("vulkara-bundle-{nanos:x}{sequence:x}"));
         match std::fs::create_dir(&directory) {
             Ok(()) => return Ok(directory),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {

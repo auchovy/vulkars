@@ -542,7 +542,7 @@ impl InboxState {
         Self::default()
     }
 
-    /// 轮询结果到达：用 fresh 列表替换实时条目，同时更新插件记录的已读状态。
+    /// 轮询结果到达：用 fresh 列表替换实时条目。
     pub fn set_live(&mut self, live: Vec<InboxItem>) {
         self.live = live;
     }
@@ -595,9 +595,10 @@ impl InboxState {
         self.resolved.insert(record.key.clone(), record);
     }
 
-    /// 删除一条历史；插件消息由调用方通知服务端删除记录。
+    /// 删除一条历史并清理已读记录；插件消息由调用方通知服务端删除记录。
     pub fn remove(&mut self, item: &InboxItem) -> bool {
         self.seen.remove(&item.key);
+        self.plugin_seen.remove(&item.key);
         self.resolved.remove(&item.key).is_some()
     }
 

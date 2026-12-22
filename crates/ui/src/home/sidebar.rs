@@ -8,8 +8,8 @@
 //! 数据投影和动作到首页状态的映射由 app 层负责。
 
 use gpui::{
-    AnyElement, App, ClickEvent, Div, FontWeight, SharedString, Stateful, Window, div, prelude::*,
-    px,
+    AnyElement, App, ClickEvent, CursorStyle, Div, FontWeight, SharedString, Stateful, Window, div,
+    prelude::*, px,
 };
 
 use crate::theme::Theme;
@@ -20,8 +20,14 @@ use crate::widgets::{list_row, popover};
 pub enum SidebarAction {
     AddProject,
     ToggleServer(usize),
-    SelectProject { server: usize, project: usize },
-    ToggleProjectMenu { server: usize, project: usize },
+    SelectProject {
+        server: usize,
+        project: usize,
+    },
+    ToggleProjectMenu {
+        server: usize,
+        project: usize,
+    },
     ProjectMenuItem {
         server: usize,
         project: usize,
@@ -90,47 +96,44 @@ where
         })
         .border_r(px(1.))
         .border_color(theme.colors.hairline)
-        .child(header(theme, &on_action));
+        .child(header(theme));
 
-    let sidebar = view
-        .groups
-        .iter()
-        .enumerate()
-        .fold(sidebar, |sidebar, (server_index, group)| {
-            let sidebar = sidebar.child(group_header(
-                theme,
-                view.multiple_servers,
-                group,
-                server_index,
-                &on_action,
-            ));
-            if group.collapsed {
-                return sidebar;
-            }
-            if group.projects.is_empty() {
-                return sidebar.child(empty_projects(theme));
-            }
-            group.projects.iter().enumerate().fold(
-                sidebar,
-                |sidebar, (project_index, project)| {
-                    sidebar.child(project_row(
-                        theme,
-                        project,
-                        server_index,
-                        project_index,
-                        &on_action,
-                    ))
-                },
-            )
-        });
+    let sidebar =
+        view.groups
+            .iter()
+            .enumerate()
+            .fold(sidebar, |sidebar, (server_index, group)| {
+                let sidebar = sidebar.child(group_header(
+                    theme,
+                    view.multiple_servers,
+                    group,
+                    server_index,
+                    &on_action,
+                ));
+                if group.collapsed {
+                    return sidebar;
+                }
+                if group.projects.is_empty() {
+                    return sidebar.child(empty_projects(theme));
+                }
+                group.projects.iter().enumerate().fold(
+                    sidebar,
+                    |sidebar, (project_index, project)| {
+                        sidebar.child(project_row(
+                            theme,
+                            project,
+                            server_index,
+                            project_index,
+                            &on_action,
+                        ))
+                    },
+                )
+            });
 
     sidebar.child(drafts(theme, view.draft_title, &on_action))
 }
 
-fn header<F>(theme: &Theme, on_action: &F) -> Div
-where
-    F: Fn(SidebarAction, &mut Window, &mut App) + Clone + 'static,
-{
+fn header(theme: &Theme) -> Div {
     div()
         .flex()
         .items_center()
@@ -156,9 +159,8 @@ where
                 .text_size(px(12.))
                 .line_height(px(18.))
                 .text_color(theme.colors.text_secondary)
-                .cursor_pointer()
-                .hover(|style| style.bg(theme.colors.hover_bg))
-                .on_click(click(on_action, SidebarAction::AddProject))
+                .opacity(0.45)
+                .cursor(CursorStyle::OperationNotAllowed)
                 .child("添加项目"),
         )
 }
@@ -196,11 +198,7 @@ where
             .on_click(click(on_action, SidebarAction::ToggleServer(server_index)))
             .child(server_name)
             .when(group.sign_in_required, |el| {
-                el.child(
-                    div()
-                        .text_color(theme.colors.accent)
-                        .child("需要登录"),
-                )
+                el.child(div().text_color(theme.colors.accent).child("需要登录"))
             })
             .when(group.connecting, |el| {
                 el.child(div().text_color(theme.colors.accent).child("连接中"))
@@ -273,12 +271,7 @@ where
                         .child(SharedString::from(project.label)),
                 )
                 .when(project.unread, |el| {
-                    el.child(
-                        div()
-                            .size(px(6.))
-                            .rounded(px(999.))
-                            .bg(theme.colors.accent),
-                    )
+                    el.child(div().size(px(6.)).rounded(px(999.)).bg(theme.colors.accent))
                 }),
         )
         .child(
@@ -325,12 +318,7 @@ where
                         .flex()
                         .flex_col()
                         .gap(px(4.))
-                        .child(
-                            div()
-                                .w_full()
-                                .h(px(1.))
-                                .bg(theme.colors.menu_separator),
-                        )
+                        .child(div().w_full().h(px(1.)).bg(theme.colors.menu_separator))
                         .child(row)
                         .into_any_element()
                 })
@@ -341,12 +329,7 @@ where
                     .absolute()
                     .top(px(28.))
                     .left(px(0.))
-                    .child(
-                        popover(theme)
-                            .w(px(200.))
-                            .p(px(4.))
-                            .children(menu_rows),
-                    ),
+                    .child(popover(theme).w(px(200.)).p(px(4.)).children(menu_rows)),
             )
         })
 }

@@ -161,7 +161,8 @@ fn read_file(cwd: &Path, args: &ReadArgs) -> Result<String, KernelError> {
 fn write_file(cwd: &Path, args: &WriteArgs) -> Result<String, KernelError> {
     let path = resolve_path(cwd, &args.path)?;
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| path_error("create directory for", &path, error))?;
+        fs::create_dir_all(parent)
+            .map_err(|error| path_error("create directory for", &path, error))?;
     }
     fs::write(&path, args.content.as_bytes()).map_err(|error| path_error("write", &path, error))?;
     Ok(format!(

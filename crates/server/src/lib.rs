@@ -41,10 +41,7 @@ pub fn router(kernel: Kernel) -> axum::Router {
 }
 
 /// 构建带传输选项的 HTTP 路由器。
-pub fn router_with_options(
-    kernel: Kernel,
-    options: ServerOptions,
-) -> axum::Router {
+pub fn router_with_options(kernel: Kernel, options: ServerOptions) -> axum::Router {
     routes::router(kernel, options)
 }
 

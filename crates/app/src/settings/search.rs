@@ -101,7 +101,6 @@ impl SettingsSearchItem {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Availability {
     All,
-    Desktop,
     Mobile,
 }
 
@@ -131,24 +130,6 @@ const fn entry(
         target,
         section,
         availability: Availability::All,
-    }
-}
-
-const fn desktop(
-    page: SettingsPage,
-    label: &'static str,
-    keywords: &'static str,
-    description: &'static str,
-    target: Option<&'static str>,
-) -> CatalogEntry {
-    CatalogEntry {
-        page,
-        label,
-        keywords,
-        description,
-        target,
-        section: None,
-        availability: Availability::Desktop,
     }
 }
 
@@ -304,20 +285,6 @@ const CLIENT_SETTINGS: &[CatalogEntry] = &[
         Some("settings-follow-up-behavior"),
         Some("行为"),
     ),
-    desktop(
-        SettingsPage::General,
-        "双指缩放",
-        "pinch zoom gesture 手势",
-        "允许使用触控板双指捏合和 Ctrl+滚轮手势缩放",
-        Some("settings-pinch-zoom"),
-    ),
-    desktop(
-        SettingsPage::General,
-        "拼写检查",
-        "spelling spell check dictionary 拼写",
-        "输入时为拼错的单词加下划线",
-        Some("settings-spellcheck"),
-    ),
     mobile(
         SettingsPage::General,
         "底部导航",
@@ -383,14 +350,6 @@ const CLIENT_SETTINGS: &[CatalogEntry] = &[
     ),
     entry(
         SettingsPage::Appearance,
-        "配色方案",
-        "dark mode light mode system 深色 浅色 跟随系统 配色 主题",
-        "",
-        Some("settings-color-scheme"),
-        None,
-    ),
-    entry(
-        SettingsPage::Appearance,
         "界面字体",
         "interface typeface 界面 字体",
         "选择整个界面使用的字体",
@@ -412,13 +371,6 @@ const CLIENT_SETTINGS: &[CatalogEntry] = &[
         "选择终端使用的字体",
         Some("settings-terminal-font"),
         None,
-    ),
-    desktop(
-        SettingsPage::Appearance,
-        "缩放",
-        "scale size text font larger bigger accessibility 缩放",
-        "放大应用中的文字和控件",
-        Some("settings-zoom"),
     ),
     entry(
         SettingsPage::Appearance,
@@ -460,7 +412,7 @@ const SERVER_SETTINGS: &[CatalogEntry] = &[
         SettingsPage::Servers,
         "终端 Shell",
         "bash zsh powershell shell 终端",
-        "选择终端使用的 shell。兼容的 shell 也会用于智能体工具调用。",
+        "终端当前使用系统默认 shell，暂不支持自定义。",
         Some("settings-shell"),
         None,
     ),
@@ -582,6 +534,7 @@ const PROJECT_SETTINGS: &[CatalogEntry] = &[
 /// 设置与项目，以及所有服务器与项目的实体入口。
 pub fn settings_search_index(input: &SettingsSearchInput<'_>) -> Vec<SettingsSearchItem> {
     let mut items = Vec::new();
+    let no_servers = input.servers.is_empty();
     let multiple = input.servers.len() > 1;
 
     for page in [
@@ -612,8 +565,8 @@ pub fn settings_search_index(input: &SettingsSearchInput<'_>) -> Vec<SettingsSea
                 | SettingsPage::Servers
                 | SettingsPage::Trash
         );
-        if is_server_page {
-            // 服务器分页只在索引所选服务器时出现。
+        if is_server_page && !no_servers {
+            // 有服务器时，服务器分页随所选服务器一起索引。
             continue;
         }
         items.push(client_item(entry, input, ""));
@@ -625,6 +578,15 @@ pub fn settings_search_index(input: &SettingsSearchInput<'_>) -> Vec<SettingsSea
         .filter(|entry| available(entry, input))
     {
         items.push(client_item(entry, input, ""));
+    }
+
+    if no_servers {
+        for entry in SERVER_SETTINGS
+            .iter()
+            .filter(|entry| available(entry, input))
+        {
+            items.push(client_item(entry, input, ""));
+        }
     }
 
     for server in input.servers {
@@ -648,7 +610,10 @@ pub fn settings_search_index(input: &SettingsSearchInput<'_>) -> Vec<SettingsSea
             continue;
         }
 
-        for entry in SERVER_SETTINGS.iter().filter(|entry| available(entry, input)) {
+        for entry in SERVER_SETTINGS
+            .iter()
+            .filter(|entry| available(entry, input))
+        {
             items.push(server_item(entry, server, multiple));
         }
 
@@ -737,12 +702,15 @@ fn page_slug(page: SettingsPage) -> &'static str {
 fn available(entry: &CatalogEntry, input: &SettingsSearchInput<'_>) -> bool {
     match entry.availability {
         Availability::All => true,
-        Availability::Desktop => input.desktop,
         Availability::Mobile => input.mobile,
     }
 }
 
-fn client_item(entry: &CatalogEntry, input: &SettingsSearchInput<'_>, owner: &str) -> SettingsSearchItem {
+fn client_item(
+    entry: &CatalogEntry,
+    input: &SettingsSearchInput<'_>,
+    owner: &str,
+) -> SettingsSearchItem {
     let top_level = entry.target.is_none();
     let page_name = if entry.page == SettingsPage::General && entry.target.is_some() {
         match entry.section {
@@ -833,10 +801,7 @@ pub fn normalize(value: &str) -> String {
             normalized.push(lower);
         }
     }
-    normalized
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+    normalized.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// 子序列模糊匹配得分：查询字符按顺序出现在目标中时返回覆盖率。
@@ -910,11 +875,7 @@ fn score_item(query: &str, item: &SettingsSearchItem) -> Option<u8> {
     let context = normalize(&format!(
         "{} {}",
         item.owner,
-        if item.entity {
-            ""
-        } else {
-            &item.page_name
-        }
+        if item.entity { "" } else { &item.page_name }
     ));
     let fuzzy = fuzzy_score(query, &title).max(fuzzy_score(query, &keywords));
     let primary_with_description = format!("{primary} {description}");

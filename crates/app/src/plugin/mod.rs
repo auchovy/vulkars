@@ -11,9 +11,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use gpui::{
-    AnyElement, App, Context, Entity, IntoElement, Render, Subscription, Window,
-};
+use gpui::{AnyElement, App, Context, Entity, IntoElement, Render, Subscription, Window};
 use serde_json::Value;
 use ui::theme::Theme;
 
@@ -219,8 +217,7 @@ pub enum CommandResult {
 }
 
 /// 命令回调类型。
-pub type CommandRun =
-    Box<dyn Fn(Option<&str>) -> CommandResult>;
+pub type CommandRun = Box<dyn Fn(Option<&str>) -> CommandResult>;
 
 /// 命令面板与快捷键可以触发的一条命令，对应 TS `Command`。
 pub struct Command {
@@ -289,8 +286,7 @@ impl Command {
 }
 
 /// 插件视图渲染回调；宿主在渲染时传入窗口与应用上下文。
-pub type PluginRenderFn =
-    Box<dyn Fn(&mut Window, &mut App) -> AnyElement>;
+pub type PluginRenderFn = Box<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
 /// 当前挂载的会话的纯值引用。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -322,8 +318,7 @@ pub struct PanelLabelState {
 }
 
 /// 面板标签渲染回调。
-pub type PanelLabelFn =
-    Box<dyn Fn(&PanelLabelState) -> AnyElement>;
+pub type PanelLabelFn = Box<dyn Fn(&PanelLabelState) -> AnyElement>;
 
 /// 侧区域标签，对应 TS `PanelTab`。
 pub struct PanelTab {
@@ -357,10 +352,7 @@ pub struct PanelTab {
 
 impl PanelTab {
     /// 构造一个普通标签。
-    pub fn new(
-        id: impl Into<String>,
-        title: impl Into<String>,
-    ) -> Self {
+    pub fn new(id: impl Into<String>, title: impl Into<String>) -> Self {
         Self {
             id: id.into(),
             title: title.into(),
@@ -708,10 +700,7 @@ pub struct NotifyOptions {
 
 impl NotifyOptions {
     /// 构造一条普通通知。
-    pub fn new(
-        title: impl Into<String>,
-        description: Option<String>,
-    ) -> Self {
+    pub fn new(title: impl Into<String>, description: Option<String>) -> Self {
         Self {
             title: title.into(),
             description,
@@ -1002,27 +991,15 @@ pub trait Bridge {
     /// 应用是否以打包形式运行。
     fn packaged(&self) -> bool;
     /// 调用一个 Ipc 方法。
-    fn call(
-        &self,
-        input: &BridgeCallInput,
-    ) -> Result<Value, PluginHostError>;
+    fn call(&self, input: &BridgeCallInput) -> Result<Value, PluginHostError>;
     /// 订阅一个 Ipc 的状态。
-    fn subscribe(
-        &self,
-        ipc: &str,
-    ) -> Result<BridgeSubscription, PluginHostError>;
+    fn subscribe(&self, ipc: &str) -> Result<BridgeSubscription, PluginHostError>;
     /// 监听主进程推送，返回监听句柄。
-    fn on(
-        &self,
-        listener: Box<dyn Fn(&BridgeMessage)>,
-    ) -> Result<u64, PluginHostError>;
+    fn on(&self, listener: Box<dyn Fn(&BridgeMessage)>) -> Result<u64, PluginHostError>;
     /// 布局或隐藏嵌入框。
     fn embed(&self, id: &str, layout: Option<&BridgeLayout>);
     /// 截取嵌入框的一帧 JPEG。
-    fn capture(
-        &self,
-        id: &str,
-    ) -> Result<Option<Vec<u8>>, PluginHostError>;
+    fn capture(&self, id: &str) -> Result<Option<Vec<u8>>, PluginHostError>;
     /// 触发原生菜单里的插件项。
     fn run_menubar_item(&self, id: &str);
     /// 上报当前服务器端点。
@@ -1044,11 +1021,7 @@ pub trait PluginHost {
     /// 记录插件失败。
     fn record_failure(&mut self, id: &str, failure: PluginFailure);
     /// 启用或禁用插件。
-    fn set_enabled(
-        &mut self,
-        id: &str,
-        enabled: bool,
-    ) -> Result<(), PluginHostError>;
+    fn set_enabled(&mut self, id: &str, enabled: bool) -> Result<(), PluginHostError>;
     /// 读取插件是否启用。
     fn is_enabled(&self, id: &str) -> bool;
     /// 已安装插件快照。
@@ -1134,11 +1107,7 @@ impl PluginHost for PluginRegistry {
         }
     }
 
-    fn set_enabled(
-        &mut self,
-        id: &str,
-        enabled: bool,
-    ) -> Result<(), PluginHostError> {
+    fn set_enabled(&mut self, id: &str, enabled: bool) -> Result<(), PluginHostError> {
         let Some(entry) = self.entries.get_mut(id) else {
             return Err(PluginHostError::UnknownPlugin(id.to_owned()));
         };
@@ -1255,10 +1224,7 @@ pub struct Screen {
 
 impl Screen {
     /// 创建插件屏幕并观察导航变化。
-    pub fn new(
-        cx: &mut Context<Self>,
-        navigation: Entity<Navigation>,
-    ) -> Self {
+    pub fn new(cx: &mut Context<Self>, navigation: Entity<Navigation>) -> Self {
         let subscription = cx.observe(&navigation, |_, _, cx| cx.notify());
         Self {
             navigation,
@@ -1268,16 +1234,10 @@ impl Screen {
 }
 
 impl Render for Screen {
-    fn render(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::from_appearance(window.appearance());
         let target = match self.navigation.read(cx).route() {
-            Route::Plugin { plugin, surface } => {
-                Some((plugin.clone(), surface.clone()))
-            }
+            Route::Plugin { plugin, surface } => Some((plugin.clone(), surface.clone())),
             _ => None,
         };
         let (title, detail) = match target {
@@ -1285,10 +1245,7 @@ impl Render for Screen {
                 "插件视图".to_owned(),
                 format!("插件 {plugin} · 界面 {surface}"),
             ),
-            None => (
-                "插件视图".to_owned(),
-                "当前路由没有插件界面".to_owned(),
-            ),
+            None => ("插件视图".to_owned(), "当前路由没有插件界面".to_owned()),
         };
         ui::plugin::placeholder(&theme, &title, &detail)
     }

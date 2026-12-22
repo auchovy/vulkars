@@ -81,11 +81,7 @@ fn message_key(plugin: &str, id: &str) -> String {
 }
 
 fn external_key(plugin: &str, external_id: &str) -> String {
-    format!(
-        "{NAMESPACE}ext:{}:{}",
-        escape(plugin),
-        escape(external_id)
-    )
+    format!("{NAMESPACE}ext:{}:{}", escape(plugin), escape(external_id))
 }
 
 fn owner_key(id: &str) -> String {
@@ -100,8 +96,8 @@ fn read(kv: &dyn KvStore, key: &str) -> Result<Option<Stored>, VkxError> {
 }
 
 fn write(kv: &dyn KvStore, key: &str, record: &Stored) -> Result<(), VkxError> {
-    let raw = serde_json::to_string(record)
-        .map_err(|error| VkxError::Storage(error.to_string()))?;
+    let raw =
+        serde_json::to_string(record).map_err(|error| VkxError::Storage(error.to_string()))?;
     kv.set(key, &raw)
 }
 
@@ -179,16 +175,10 @@ fn remove_message(kv: &dyn KvStore, plugin: &str, id: &str) -> Result<(), VkxErr
 }
 
 /// 以指定插件身份发布或更新一条消息；同一 `externalID` 复用记录 id 并保留状态与已读标记。
-pub fn publish(
-    kv: &dyn KvStore,
-    plugin: &str,
-    message: &InboxMessage,
-) -> Result<String, VkxError> {
+pub fn publish(kv: &dyn KvStore, plugin: &str, message: &InboxMessage) -> Result<String, VkxError> {
     let now = now_millis();
     let known = kv.get(&external_key(plugin, &message.external_id))?;
-    let id = known
-        .clone()
-        .unwrap_or_else(|| Uuid::new_v4().to_string());
+    let id = known.clone().unwrap_or_else(|| Uuid::new_v4().to_string());
     let previous = match known {
         Some(_) => read(kv, &message_key(plugin, &id))?,
         None => None,
@@ -205,12 +195,13 @@ pub fn publish(
         .or(message.created_at)
         .unwrap_or(now);
     let seen = existing.as_ref().map(|record| record.seen).unwrap_or(false);
-    let expires_at = message.expires_at.or_else(|| {
-        existing.as_ref().and_then(|record| record.expires_at)
-    });
-    let payload = message.payload.clone().or_else(|| {
-        existing.as_ref().and_then(|record| record.payload.clone())
-    });
+    let expires_at = message
+        .expires_at
+        .or_else(|| existing.as_ref().and_then(|record| record.expires_at));
+    let payload = message
+        .payload
+        .clone()
+        .or_else(|| existing.as_ref().and_then(|record| record.payload.clone()));
     let record = Stored {
         id: id.clone(),
         plugin: plugin.to_owned(),

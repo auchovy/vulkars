@@ -22,8 +22,8 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use super::schema::{MIGRATION_IDS, MIGRATION_TABLE, SCHEMA_SQL};
 use super::{
-    BASELINE_PROJECT_ID, CredentialRecord, InboxEntry, SavedPermission, SessionStore,
-    StoredEvent, TurnDiff,
+    BASELINE_PROJECT_ID, CredentialRecord, InboxEntry, SavedPermission, SessionStore, StoredEvent,
+    TurnDiff,
 };
 use crate::clock::now_millis;
 use crate::error::KernelError;
@@ -404,11 +404,7 @@ impl SessionStore for SqliteStore {
         let mut connection = self.lock();
         let transaction = connection.transaction().map_err(storage)?;
         save_session(&transaction, session)?;
-        replace_message_rows(
-            &transaction,
-            &session.info.id,
-            &session.messages,
-        )?;
+        replace_message_rows(&transaction, &session.info.id, &session.messages)?;
         transaction.commit().map_err(storage)
     }
 
@@ -419,11 +415,7 @@ impl SessionStore for SqliteStore {
         transaction.commit().map_err(storage)
     }
 
-    fn append_message(
-        &self,
-        session_id: &SessionId,
-        message: &Message,
-    ) -> Result<(), KernelError> {
+    fn append_message(&self, session_id: &SessionId, message: &Message) -> Result<(), KernelError> {
         let mut connection = self.lock();
         let transaction = connection.transaction().map_err(storage)?;
         let next_seq: i64 = transaction
@@ -501,11 +493,7 @@ impl SessionStore for SqliteStore {
         SqliteStore::inbox_remove(self, id)
     }
 
-    fn inbox_update_delivery(
-        &self,
-        id: &MessageId,
-        delivery: &str,
-    ) -> Result<bool, KernelError> {
+    fn inbox_update_delivery(&self, id: &MessageId, delivery: &str) -> Result<bool, KernelError> {
         let updated = self
             .lock()
             .execute(
@@ -767,10 +755,7 @@ impl SessionStore for SqliteStore {
     fn delete_credential(&self, id: &CredentialId) -> Result<bool, KernelError> {
         let deleted = self
             .lock()
-            .execute(
-                "DELETE FROM credential WHERE id = ?1",
-                params![id.as_str()],
-            )
+            .execute("DELETE FROM credential WHERE id = ?1", params![id.as_str()])
             .map_err(storage)?;
         Ok(deleted > 0)
     }
@@ -790,11 +775,7 @@ impl SessionStore for SqliteStore {
         Ok(())
     }
 
-    fn deactivate_credentials(
-        &self,
-        integration_id: &str,
-        now: i64,
-    ) -> Result<(), KernelError> {
+    fn deactivate_credentials(&self, integration_id: &str, now: i64) -> Result<(), KernelError> {
         self.lock()
             .execute(
                 "UPDATE credential SET active = 0, time_updated = ?2
@@ -925,7 +906,15 @@ fn read_credential_row(
 }
 
 fn decode_credential(
-    row: (String, Option<String>, String, String, Option<i64>, i64, i64),
+    row: (
+        String,
+        Option<String>,
+        String,
+        String,
+        Option<i64>,
+        i64,
+        i64,
+    ),
 ) -> Result<Option<CredentialRecord>, KernelError> {
     let (id, integration_id, label, value, active, time_created, time_updated) = row;
     let Some(integration_id) = integration_id else {
@@ -976,7 +965,8 @@ fn migrate(connection: &mut Connection) -> Result<(), KernelError> {
         bootstrap(connection)?;
         return ensure_baseline_project(connection);
     }
-    if table_exists(connection, "session")? && !column_exists(connection, "session", "project_id")? {
+    if table_exists(connection, "session")? && !column_exists(connection, "session", "project_id")?
+    {
         upgrade_legacy(connection)?;
         return ensure_baseline_project(connection);
     }
@@ -1041,7 +1031,9 @@ fn bootstrap(connection: &mut Connection) -> Result<(), KernelError> {
     let now = now_millis();
     let transaction = connection.transaction().map_err(storage)?;
     transaction.execute_batch(SCHEMA_SQL).map_err(storage)?;
-    transaction.execute_batch(MIGRATION_TABLE).map_err(storage)?;
+    transaction
+        .execute_batch(MIGRATION_TABLE)
+        .map_err(storage)?;
     record_migrations(&transaction, now)?;
     insert_baseline_project(&transaction, now)?;
     transaction.commit().map_err(storage)
@@ -1217,12 +1209,16 @@ fn rebuild_legacy(
     for table in ["session", "session_message"] {
         if table_exists(&transaction, table)? {
             transaction
-                .execute_batch(&format!("ALTER TABLE \"{table}\" RENAME TO \"{table}_legacy\""))
+                .execute_batch(&format!(
+                    "ALTER TABLE \"{table}\" RENAME TO \"{table}_legacy\""
+                ))
                 .map_err(storage)?;
         }
     }
     transaction.execute_batch(SCHEMA_SQL).map_err(storage)?;
-    transaction.execute_batch(MIGRATION_TABLE).map_err(storage)?;
+    transaction
+        .execute_batch(MIGRATION_TABLE)
+        .map_err(storage)?;
     record_migrations(&transaction, now)?;
     insert_baseline_project(&transaction, now)?;
     {
@@ -1281,8 +1277,7 @@ fn rebuild_legacy(
                     data
                 ])
                 .map_err(storage)?;
-            let parts: Vec<ContentPart> =
-                serde_json::from_str(&message.parts).map_err(storage)?;
+            let parts: Vec<ContentPart> = serde_json::from_str(&message.parts).map_err(storage)?;
             for (ordinal, part) in parts.iter().enumerate() {
                 let (kind, call_id) = part_kind(part);
                 insert_part
@@ -1315,11 +1310,7 @@ fn insert_baseline_project(connection: &Connection, now: i64) -> Result<(), Kern
             "INSERT OR IGNORE INTO project
                 (id, worktree, time_created, time_updated, time_active, sandboxes)
              VALUES (?1, ?2, ?3, ?3, 0, '[]')",
-            params![
-                BASELINE_PROJECT_ID,
-                BASELINE_PROJECT_WORKTREE,
-                now
-            ],
+            params![BASELINE_PROJECT_ID, BASELINE_PROJECT_WORKTREE, now],
         )
         .map_err(storage)?;
     Ok(())
@@ -1333,9 +1324,7 @@ fn storage(error: impl std::fmt::Display) -> KernelError {
     KernelError::Storage(error.to_string())
 }
 
-fn read_saved_permission_row(
-    row: &rusqlite::Row<'_>,
-) -> rusqlite::Result<SavedPermission> {
+fn read_saved_permission_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SavedPermission> {
     Ok(SavedPermission {
         id: row.get(0)?,
         project_id: row.get(1)?,

@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use protocol::plugin::{
-    ArrayItems, ArrayItemType, ConfigurationProperty, PluginConfiguration, PropertyType,
+    ArrayItemType, ArrayItems, ConfigurationProperty, PluginConfiguration, PropertyType,
 };
 use serde_json::{Map, Value};
 
@@ -41,9 +41,8 @@ pub fn is_property(input: &Value) -> bool {
         return false;
     };
     let kind = property.get("type").and_then(Value::as_str);
-    let Some(kind) = kind.filter(|kind| {
-        matches!(*kind, "string" | "number" | "boolean" | "array")
-    }) else {
+    let Some(kind) = kind.filter(|kind| matches!(*kind, "string" | "number" | "boolean" | "array"))
+    else {
         return false;
     };
     if let Some(options) = property.get("enum") {
@@ -74,10 +73,7 @@ pub fn is_property(input: &Value) -> bool {
 }
 
 /// 用已解析的属性声明校验一个运行期值。
-pub(crate) fn validate_property_value(
-    property: &ConfigurationProperty,
-    value: &Value,
-) -> bool {
+pub(crate) fn validate_property_value(property: &ConfigurationProperty, value: &Value) -> bool {
     match property.kind {
         PropertyType::Array => value
             .as_array()
@@ -96,11 +92,7 @@ pub(crate) fn validate_property_value(
     }
 }
 
-fn matches_property(
-    property: &Map<String, Value>,
-    kind: &str,
-    value: &Value,
-) -> bool {
+fn matches_property(property: &Map<String, Value>, kind: &str, value: &Value) -> bool {
     match kind {
         "array" => value
             .as_array()
@@ -112,9 +104,7 @@ fn matches_property(
                 return false;
             };
             match property.get("enum").and_then(Value::as_array) {
-                Some(options) => options
-                    .iter()
-                    .any(|option| option.as_str() == Some(text)),
+                Some(options) => options.iter().any(|option| option.as_str() == Some(text)),
                 None => true,
             }
         }
@@ -205,8 +195,7 @@ fn read_values(path: &Path) -> ConfigurationValues {
 
 fn write_values(path: &Path, values: &ConfigurationValues) -> Result<(), VkxError> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|error| VkxError::Storage(error.to_string()))?;
+        std::fs::create_dir_all(parent).map_err(|error| VkxError::Storage(error.to_string()))?;
     }
     let temporary = {
         let mut name = path
@@ -218,10 +207,8 @@ fn write_values(path: &Path, values: &ConfigurationValues) -> Result<(), VkxErro
     };
     let text = serde_json::to_string_pretty(values)
         .map_err(|error| VkxError::Storage(error.to_string()))?;
-    std::fs::write(&temporary, text)
-        .map_err(|error| VkxError::Storage(error.to_string()))?;
-    std::fs::rename(&temporary, path)
-        .map_err(|error| VkxError::Storage(error.to_string()))?;
+    std::fs::write(&temporary, text).map_err(|error| VkxError::Storage(error.to_string()))?;
+    std::fs::rename(&temporary, path).map_err(|error| VkxError::Storage(error.to_string()))?;
     Ok(())
 }
 

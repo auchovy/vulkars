@@ -9,7 +9,10 @@
 
 use std::collections::BTreeMap;
 
-use protocol::config::{ConfigInfo, ModelCapabilitiesOverride, ModelConfig, ModelCostList, ProviderConfig as ConfiguredProvider};
+use protocol::config::{
+    ConfigInfo, ModelCapabilitiesOverride, ModelConfig, ModelCostList,
+    ProviderConfig as ConfiguredProvider,
+};
 use protocol::model::{
     ModelCapabilities, ModelCost, ModelCostCache, ModelInfo, ModelLimit, ModelStatus, ModelTime,
     ModelVariant, ProviderActivation, ProviderId, ProviderInfo, ProviderRequest,
@@ -47,10 +50,9 @@ impl ProviderCatalog {
             let id = legacy.id.clone();
             let mut info = empty_provider(id.clone());
             info.activation = ProviderActivation::Enabled;
-            info.overlays.settings.insert(
-                "baseURL".to_owned(),
-                Value::String(legacy.base_url.clone()),
-            );
+            info.overlays
+                .settings
+                .insert("baseURL".to_owned(), Value::String(legacy.base_url.clone()));
             let mut record = ProviderRecord {
                 info,
                 models: BTreeMap::new(),
@@ -158,8 +160,13 @@ fn apply_configured_provider(
     item: &ConfiguredProvider,
 ) {
     let current = records.get(&id).cloned();
-    let previous_canonical = current.as_ref().and_then(|record| record.info.canonical.clone());
-    let canonical_target = item.canonical.clone().or_else(|| previous_canonical.clone());
+    let previous_canonical = current
+        .as_ref()
+        .and_then(|record| record.info.canonical.clone());
+    let canonical_target = item
+        .canonical
+        .clone()
+        .or_else(|| previous_canonical.clone());
     let source_id = canonical_target.clone().unwrap_or_else(|| id.clone());
     let changed = item.canonical.is_some() && item.canonical != previous_canonical;
     let source = records.get(&source_id).cloned();
@@ -188,22 +195,21 @@ fn apply_configured_provider(
     if let Some(name) = &item.name {
         record.info.name = name.clone();
     }
+    if let Some(env) = &item.env {
+        record.info.env = env.clone();
+    }
     if let Some(package) = &item.package {
         record.info.package = Some(package.clone());
     }
     if let Some(compatibility) = &item.compatibility {
-        record.info.compatibility = merge_compatibility(
-            record.info.compatibility,
-            Some(compatibility.clone()),
-        );
+        record.info.compatibility =
+            merge_compatibility(record.info.compatibility, Some(compatibility.clone()));
     }
     if let Some(settings) = &item.settings {
-        record.info.overlays.settings =
-            merge_overlay(&record.info.overlays.settings, settings);
+        record.info.overlays.settings = merge_overlay(&record.info.overlays.settings, settings);
     }
     if let Some(headers) = &item.headers {
-        record.info.overlays.headers =
-            merge_headers(&record.info.overlays.headers, headers);
+        record.info.overlays.headers = merge_headers(&record.info.overlays.headers, headers);
     }
     if let Some(body) = &item.body {
         record.info.overlays.body = merge_overlay(&record.info.overlays.body, body);
@@ -238,9 +244,7 @@ fn apply_configured_provider(
                 .cloned()
                 .unwrap_or_else(|| empty_model(&id, model_id));
             let mut model = if inherit {
-                let mut model = base
-                    .clone()
-                    .unwrap_or_else(|| empty_model(&id, model_id));
+                let mut model = base.clone().unwrap_or_else(|| empty_model(&id, model_id));
                 if item.package.is_some() {
                     model.package = None;
                 }

@@ -41,16 +41,46 @@ pub const SOUND_SERIES: &[SoundSeries] = &[
 ];
 
 pub const SOUND_OPTIONS: &[SoundOption] = &[
-    SoundOption { id: "alert-01", label: "sound.option.alert01" },
-    SoundOption { id: "alert-02", label: "sound.option.alert02" },
-    SoundOption { id: "alert-03", label: "sound.option.alert03" },
-    SoundOption { id: "alert-04", label: "sound.option.alert04" },
-    SoundOption { id: "alert-05", label: "sound.option.alert05" },
-    SoundOption { id: "alert-06", label: "sound.option.alert06" },
-    SoundOption { id: "alert-07", label: "sound.option.alert07" },
-    SoundOption { id: "alert-08", label: "sound.option.alert08" },
-    SoundOption { id: "alert-09", label: "sound.option.alert09" },
-    SoundOption { id: "alert-10", label: "sound.option.alert10" },
+    SoundOption {
+        id: "alert-01",
+        label: "sound.option.alert01",
+    },
+    SoundOption {
+        id: "alert-02",
+        label: "sound.option.alert02",
+    },
+    SoundOption {
+        id: "alert-03",
+        label: "sound.option.alert03",
+    },
+    SoundOption {
+        id: "alert-04",
+        label: "sound.option.alert04",
+    },
+    SoundOption {
+        id: "alert-05",
+        label: "sound.option.alert05",
+    },
+    SoundOption {
+        id: "alert-06",
+        label: "sound.option.alert06",
+    },
+    SoundOption {
+        id: "alert-07",
+        label: "sound.option.alert07",
+    },
+    SoundOption {
+        id: "alert-08",
+        label: "sound.option.alert08",
+    },
+    SoundOption {
+        id: "alert-09",
+        label: "sound.option.alert09",
+    },
+    SoundOption {
+        id: "alert-10",
+        label: "sound.option.alert10",
+    },
     SoundOption {
         id: "bip-bop-01",
         label: "sound.option.bipbop01",

@@ -23,10 +23,10 @@ pub use link::{
 };
 pub use machine::transition_server_connect;
 pub use state::{
-    ConnectMethod, SERVER_CONNECT_TIMEOUT_MS, ServerConnectDraft, ServerConnectEffect,
-    ServerConnectError, ServerConnectEvent, ServerConnectField, ServerConnectForm,
-    ServerConnectState, ServerConnectStatus, ServerConnectTarget, ServerConnectTransition,
-    ServerOriginal, ServerSaveAction, create_server_connect_state,
+    ConnectMethod, SERVER_CONNECT_BACKEND_SUPPORTED, SERVER_CONNECT_TIMEOUT_MS, ServerConnectDraft,
+    ServerConnectEffect, ServerConnectError, ServerConnectEvent, ServerConnectField,
+    ServerConnectForm, ServerConnectState, ServerConnectStatus, ServerConnectTarget,
+    ServerConnectTransition, ServerOriginal, ServerSaveAction, create_server_connect_state,
 };
 pub use view::{ServerConnectView, select_server_connect_view};
 

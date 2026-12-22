@@ -6,16 +6,14 @@
 use std::collections::BTreeMap;
 
 use protocol::credential::CredentialValue;
-use protocol::model::{
-    Compatibility, ModelInfo, ModelRef, ProviderActivation,
-};
+use protocol::model::{Compatibility, ModelInfo, ModelRef, ProviderActivation};
 use serde_json::Value;
 
-use super::{supports_text, ModelCatalog};
+use super::{ModelCatalog, supports_text};
 use crate::credential::CredentialService;
 use crate::error::KernelError;
 use crate::provider::{
-    merge_headers, merge_overlay, model_settings, vendor_for, ProviderCatalog, Vendor,
+    ProviderCatalog, Vendor, merge_headers, merge_overlay, model_settings, vendor_for,
 };
 
 /// 解析后的运行时模型：请求构造所需的一切都已展开。
@@ -132,10 +130,11 @@ impl<'a> ModelResolver<'a> {
             &provider_settings,
             &model_settings(&selected_variant.overlays.settings),
         );
-        let package = selected_variant
-            .package
-            .clone()
-            .or_else(|| provider.as_ref().and_then(|provider| provider.package.clone()));
+        let package = selected_variant.package.clone().or_else(|| {
+            provider
+                .as_ref()
+                .and_then(|provider| provider.package.clone())
+        });
         let legacy_key = self
             .providers
             .legacy_keys
@@ -160,13 +159,15 @@ impl<'a> ModelResolver<'a> {
             .is_some_and(|provider| provider.activation == ProviderActivation::Enabled);
         // TS：启用的 provider 没有凭据、也没有配置任何认证时，API key 包去掉认证，
         // 交给本地/环境认证（例如本地 Ollama 或托管网关）。
-        let (api_key, auth_token) =
-            if provider_enabled && !had_credential && !has_configured_auth && uses_api_key_auth(package.as_deref())
-            {
-                (None, None)
-            } else {
-                (api_key, auth_token)
-            };
+        let (api_key, auth_token) = if provider_enabled
+            && !had_credential
+            && !has_configured_auth
+            && uses_api_key_auth(package.as_deref())
+        {
+            (None, None)
+        } else {
+            (api_key, auth_token)
+        };
 
         let mut runtime = selected_variant;
         runtime.package = package.clone();
@@ -195,13 +196,7 @@ pub(crate) fn with_variant(
     variant_id: Option<&str>,
 ) -> Result<ModelInfo, KernelError> {
     let id = variant_id.filter(|variant| *variant != "default");
-    let variant = id.and_then(|id| {
-        model
-            .variants
-            .iter()
-            .find(|item| item.id == id)
-            .cloned()
-    });
+    let variant = id.and_then(|id| model.variants.iter().find(|item| item.id == id).cloned());
     if let Some(id) = id.filter(|_| variant.is_none()) {
         return Err(KernelError::VariantUnavailable {
             provider: model.provider_id.clone(),
@@ -239,18 +234,17 @@ fn configured_auth(settings: &BTreeMap<String, Value>) -> (Option<String>, Optio
 }
 
 fn has_configured_auth(settings: &BTreeMap<String, Value>) -> bool {
-    ["apiKey", "authToken", "accessToken"].into_iter().any(|key| {
-        settings
-            .get(key)
-            .and_then(Value::as_str)
-            .is_some_and(|value| !value.is_empty())
-    })
+    ["apiKey", "authToken", "accessToken"]
+        .into_iter()
+        .any(|key| {
+            settings
+                .get(key)
+                .and_then(Value::as_str)
+                .is_some_and(|value| !value.is_empty())
+        })
 }
 
-fn token_settings(
-    package: Option<&str>,
-    token: String,
-) -> (Option<String>, Option<String>) {
+fn token_settings(package: Option<&str>, token: String) -> (Option<String>, Option<String>) {
     let name = package
         .map(|value| value.strip_prefix("aisdk:").unwrap_or(value))
         .unwrap_or_default();

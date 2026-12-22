@@ -3,9 +3,7 @@
 
 //! 输入区补全下拉视觉组件：斜杠命令、提及上下文与历史记录。
 
-use gpui::{
-    App, ClickEvent, Div, Stateful, Window, div, prelude::*, px,
-};
+use gpui::{App, ClickEvent, Div, Stateful, Window, div, prelude::*, px};
 
 use crate::theme::Theme;
 use crate::widgets;
@@ -118,9 +116,7 @@ fn kind_glyph(kind: SuggestionEntryKind) -> &'static str {
 fn kind_color(theme: &Theme, kind: SuggestionEntryKind) -> gpui::Rgba {
     match kind {
         SuggestionEntryKind::Command => theme.colors.accent,
-        SuggestionEntryKind::File | SuggestionEntryKind::Session => {
-            theme.colors.text_secondary
-        }
+        SuggestionEntryKind::File | SuggestionEntryKind::Session => theme.colors.text_secondary,
         SuggestionEntryKind::History => theme.colors.text_muted,
     }
 }

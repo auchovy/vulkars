@@ -20,23 +20,21 @@ mod rows;
 mod selectors;
 mod state;
 
-pub use cache::{
-    FileContentCache, MAX_FILE_CONTENT_BYTES, MAX_FILE_CONTENT_ENTRIES, approx_bytes,
-};
+pub use cache::{FileContentCache, MAX_FILE_CONTENT_BYTES, MAX_FILE_CONTENT_ENTRIES, approx_bytes};
 pub use listing::transition_file_tree;
 pub use node::{
     ChangeSide, FileContent, FileEncoding, FileKind, FileNode, FileSelection, FileState,
     SelectedLineRange, selection_from_lines,
 };
 pub use render::{FileTree, render_file_tree};
-pub use ui::side_panel::render_file_tree_header;
 pub use rows::{FileTreeRow, file_tree_rows, has_root_children};
 pub use selectors::{
     can_refresh_directory, directory_key, is_directory_busy, is_directory_expanded,
-    is_directory_loaded, is_directory_loading, select_directory_children,
-    select_directory_error, select_tree_node,
+    is_directory_loaded, is_directory_loading, select_directory_children, select_directory_error,
+    select_tree_node,
 };
 pub use state::{
     DIRECTORY_LIST_TIMEOUT_MS, DirectoryState, FileTreeEffect, FileTreeEvent, FileTreeState,
     FileTreeTransition, create_file_tree_state, tree_key,
 };
+pub use ui::side_panel::render_file_tree_header;

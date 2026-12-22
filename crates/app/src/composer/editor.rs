@@ -151,11 +151,11 @@ pub fn render(
 
 fn register_mouse_tracking(weak: WeakEntity<Screen>, window: &mut Window) {
     let drag_weak = weak.clone();
-    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
         if phase != DispatchPhase::Bubble {
             return;
         }
-        let _ = drag_weak.update_in(cx, |screen, window, cx| {
+        let _ = drag_weak.update(cx, |screen, cx| {
             screen.drag_selection(event, window, cx);
         });
     });

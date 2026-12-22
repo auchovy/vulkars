@@ -7,13 +7,16 @@ use protocol::credential::{CredentialCreateInput, CredentialEntry, CredentialUpd
 use protocol::diff::FileDiffInfo;
 use protocol::id::{CredentialId, MessageId, PermissionId, PluginId, SessionId};
 use protocol::inbox::{InboxDelivery, InboxInfo};
-use protocol::message::{
-    Message, SessionMessagesQuery, SessionMessagesResponse,
+use protocol::integration::{
+    CommandConnectInput, ExternalConnectInput, IntegrationAttempt, IntegrationAttemptStatus,
+    IntegrationCommandAttempt, IntegrationCommandAttemptStatus, IntegrationInfo, KeyConnectInput,
+    OAuthCompleteInput, OAuthConnectInput,
 };
+use protocol::message::{Message, SessionMessagesQuery, SessionMessagesResponse};
 use protocol::model::{ModelInfo, ProviderId, ProviderInfo};
 use protocol::permission::{
-    PermissionAskRequest, PermissionAskResponse, PermissionReply,
-    PermissionRequest, PermissionSavedInfo, PermissionSavedUpdate,
+    PermissionAskRequest, PermissionAskResponse, PermissionReply, PermissionRequest,
+    PermissionSavedInfo, PermissionSavedUpdate,
 };
 use protocol::plugin::{
     GuiBundle, InboxPublish, InboxPublishResponse, InboxRecord, PluginBundleRequest,
@@ -22,9 +25,9 @@ use protocol::plugin::{
 };
 use protocol::provider::{ProviderModelsEntry, ProviderModelsInput};
 use protocol::session::{
-    SessionAgentRequest, SessionCompactionRequest, SessionCreateRequest,
-    SessionInfo, SessionLogEntry, SessionModelRequest, SessionPromptRequest,
-    SessionSnapshot, SessionUpdateRequest,
+    SessionAgentRequest, SessionCompactionRequest, SessionCreateRequest, SessionInfo,
+    SessionLogEntry, SessionModelRequest, SessionPromptRequest, SessionSnapshot,
+    SessionUpdateRequest,
 };
 use tokio::sync::oneshot;
 
@@ -209,6 +212,63 @@ pub(crate) enum Command {
     },
     DeleteCredential {
         id: CredentialId,
+        reply: Reply<()>,
+    },
+    ListIntegrations {
+        reply: Reply<Vec<IntegrationInfo>>,
+    },
+    GetIntegration {
+        integration_id: String,
+        reply: Reply<IntegrationInfo>,
+    },
+    ConnectIntegrationKey {
+        integration_id: String,
+        input: KeyConnectInput,
+        reply: Reply<()>,
+    },
+    ConnectIntegrationExternal {
+        integration_id: String,
+        input: ExternalConnectInput,
+        reply: Reply<()>,
+    },
+    ConnectIntegrationOAuth {
+        integration_id: String,
+        input: OAuthConnectInput,
+        reply: Reply<IntegrationAttempt>,
+    },
+    OAuthAttemptStatus {
+        integration_id: String,
+        attempt_id: String,
+        reply: Reply<IntegrationAttemptStatus>,
+    },
+    CompleteOAuthAttempt {
+        integration_id: String,
+        attempt_id: String,
+        input: OAuthCompleteInput,
+        reply: Reply<()>,
+    },
+    CancelOAuthAttempt {
+        integration_id: String,
+        attempt_id: String,
+        reply: Reply<()>,
+    },
+    ConnectIntegrationCommand {
+        integration_id: String,
+        input: CommandConnectInput,
+        reply: Reply<IntegrationCommandAttempt>,
+    },
+    CommandAttemptStatus {
+        integration_id: String,
+        attempt_id: String,
+        reply: Reply<IntegrationCommandAttemptStatus>,
+    },
+    CancelCommandAttempt {
+        integration_id: String,
+        attempt_id: String,
+        reply: Reply<()>,
+    },
+    AddIntegrationWellKnown {
+        url: String,
         reply: Reply<()>,
     },
     ListPlugins {

@@ -47,7 +47,9 @@ impl Category {
 
     /// 解析分类标识；未知分类返回 `None`。
     pub fn from_id(value: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|category| category.id() == value)
+        Self::ALL
+            .into_iter()
+            .find(|category| category.id() == value)
     }
 }
 

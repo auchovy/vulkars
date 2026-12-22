@@ -8,9 +8,7 @@ use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use kernel::Kernel;
-use protocol::credential::{
-    CredentialCreateInput, CredentialEntry, CredentialUpdate,
-};
+use protocol::credential::{CredentialCreateInput, CredentialEntry, CredentialUpdate};
 use protocol::id::CredentialId;
 use serde::{Deserialize, Serialize};
 

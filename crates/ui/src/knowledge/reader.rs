@@ -67,12 +67,7 @@ where
     }
 }
 
-fn render_open<F>(
-    theme: &Theme,
-    pane: Div,
-    reader: &ChapterReaderView<'_>,
-    on_action: &F,
-) -> Div
+fn render_open<F>(theme: &Theme, pane: Div, reader: &ChapterReaderView<'_>, on_action: &F) -> Div
 where
     F: Fn(KnowledgeAction, &mut Window, &mut App) + Clone + 'static,
 {
@@ -94,12 +89,9 @@ where
             .line_height(px(22.))
             .text_color(theme.colors.text_base)
             .child(text.to_owned()),
-        ReaderContentView::Failed(message) => widgets::empty_state_with_icon(
-            theme,
-            "◫",
-            "无法读取这份文档",
-            message,
-        ),
+        ReaderContentView::Failed(message) => {
+            widgets::empty_state_with_icon(theme, "◫", "无法读取这份文档", message)
+        }
     };
 
     let header = div()
@@ -154,17 +146,12 @@ where
                     .gap_4()
                     .child(content)
                     .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(open_btn)
-                            .child(
-                                div()
-                                    .text_size(px(11.))
-                                    .text_color(theme.colors.text_muted)
-                                    .child(reader.footer.to_owned()),
-                            ),
+                        div().flex().items_center().gap_2().child(open_btn).child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(theme.colors.text_muted)
+                                .child(reader.footer.to_owned()),
+                        ),
                     ),
             ),
     )
@@ -176,7 +163,5 @@ fn centered_empty(theme: &Theme, title: &str, hint: &str) -> Div {
         .flex()
         .items_center()
         .justify_center()
-        .child(widgets::empty_state_with_icon(
-            theme, "◫", title, hint,
-        ))
+        .child(widgets::empty_state_with_icon(theme, "◫", title, hint))
 }

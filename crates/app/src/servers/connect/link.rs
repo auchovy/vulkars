@@ -47,10 +47,7 @@ impl<'a> JsonParser<'a> {
     }
 
     fn skip_ws(&mut self) {
-        while matches!(
-            self.bytes.get(self.pos),
-            Some(b' ' | b'\t' | b'\n' | b'\r')
-        ) {
+        while matches!(self.bytes.get(self.pos), Some(b' ' | b'\t' | b'\n' | b'\r')) {
             self.pos += 1;
         }
     }
@@ -210,9 +207,7 @@ impl<'a> JsonParser<'a> {
                                     out.push('\u{FFFD}');
                                 }
                             } else {
-                                out.push(
-                                    char::from_u32(u32::from(code)).unwrap_or('\u{FFFD}'),
-                                );
+                                out.push(char::from_u32(u32::from(code)).unwrap_or('\u{FFFD}'));
                             }
                         }
                         _ => return None,
@@ -430,8 +425,7 @@ pub fn legacy_pairing_link(value: &str) -> bool {
     }
 
     url.path == "/connect"
-        && (url.fragment.as_ref().is_some_and(|hash| hash.len() > 1)
-            || url.query_is("data"))
+        && (url.fragment.as_ref().is_some_and(|hash| hash.len() > 1) || url.query_is("data"))
 }
 
 fn is_ipv4_loopback(host: &str) -> bool {

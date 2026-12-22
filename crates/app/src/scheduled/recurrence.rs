@@ -9,12 +9,24 @@ use std::collections::BTreeSet;
 /// 新建表单编辑的重复规则。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Recurrence {
-    Hourly { hours: u32 },
-    Daily { time: String },
+    Hourly {
+        hours: u32,
+    },
+    Daily {
+        time: String,
+    },
     /// `days` 使用 ISO 星期编号：1 是周一，7 是周日。
-    Weekly { days: Vec<u32>, time: String },
-    Monthly { day: u32, time: String },
-    Cron { cron: String },
+    Weekly {
+        days: Vec<u32>,
+        time: String,
+    },
+    Monthly {
+        day: u32,
+        time: String,
+    },
+    Cron {
+        cron: String,
+    },
 }
 
 /// 频率选择项（与 `FREQUENCY_OPTIONS` 对齐）。

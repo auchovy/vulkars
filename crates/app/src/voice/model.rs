@@ -302,24 +302,22 @@ pub enum VoiceClientEvent {
     Mute,
     Unmute,
     ResponseCreate,
-    SessionUpdate {
-        instructions: String,
-    },
-    FunctionCallOutput {
-        call_id: String,
-        output: String,
-    },
-    CommentaryAppend {
-        content: String,
-    },
+    SessionUpdate { instructions: String },
+    FunctionCallOutput { call_id: String, output: String },
+    CommentaryAppend { content: String },
 }
 
-/// 语音传输的占位接口：真实 WebRTC 与媒体设备接线由主 agent 实现。
+/// 语音传输接口：真实 WebRTC 与媒体设备尚未接入，由传输层实现后交给
+/// [`super::screen::VoiceScreen`] 的执行方使用。
 pub trait VoiceTransport {
     /// 打开传输并完成加入；驱动层负责超时并派发 `connect.succeeded` / `connect.failed` / `connect.timeout`。
     fn join(&mut self, request: &VoiceConnectRequest) -> Result<(), VoiceFailureReason>;
     /// 向数据通道发送客户端事件。
     fn send(&mut self, event: VoiceClientEvent) -> Result<(), VoiceFailureReason>;
+    /// 静音或取消静音：同步切换音轨并发送对应客户端事件。
+    fn mute(&mut self, muted: bool) -> Result<(), VoiceFailureReason>;
+    /// 发送委派者指令（`session.update`）。
+    fn instructions(&mut self, instructions: &str) -> Result<(), VoiceFailureReason>;
     /// 关闭传输；应可重复调用。
     fn close(&mut self);
 }
@@ -401,8 +399,11 @@ impl VoiceGates {
         if user > 0.0 {
             return user as i64;
         }
-        let answer = (if self.answer_started { 15_000.0 } else { 1200.0 })
-            - (now - self.answer_at);
+        let answer = (if self.answer_started {
+            15_000.0
+        } else {
+            1200.0
+        }) - (now - self.answer_at);
         if answer > 0.0 && (!self.answer_started || self.assistant_speaking) {
             return answer as i64;
         }
@@ -500,7 +501,11 @@ impl TranscriptTail {
         pending
             .iter()
             .map(|entry| {
-                let suffix = if entry.sent > 0 { " (updated utterance)" } else { "" };
+                let suffix = if entry.sent > 0 {
+                    " (updated utterance)"
+                } else {
+                    ""
+                };
                 format!("{}{suffix}: {}", entry.role.role(), entry.text.trim())
             })
             .collect()
@@ -555,8 +560,29 @@ impl TranscriptTail {
 // ---------------------------------------------------------------------------
 
 const FILLER: [&str; 23] = [
-    "a", "an", "the", "my", "our", "that", "this", "one", "ones", "session", "sessions", "about",
-    "for", "on", "in", "of", "to", "and", "with", "chat", "conversation", "called", "named",
+    "a",
+    "an",
+    "the",
+    "my",
+    "our",
+    "that",
+    "this",
+    "one",
+    "ones",
+    "session",
+    "sessions",
+    "about",
+    "for",
+    "on",
+    "in",
+    "of",
+    "to",
+    "and",
+    "with",
+    "chat",
+    "conversation",
+    "called",
+    "named",
 ];
 
 /// 口述标题的会话搜索：名称可能带口头填充词、顺序任意，甚至听错了一两个字母。
@@ -624,8 +650,7 @@ impl SessionSearch {
             .filter(|term| {
                 let length = term.chars().count();
                 words.iter().any(|word| {
-                    word.starts_with(term.as_str())
-                        || (length >= 5 && within_one_edit(word, term))
+                    word.starts_with(term.as_str()) || (length >= 5 && within_one_edit(word, term))
                 }) || (length >= 4 && joined.contains(term.as_str()))
             })
             .count();
@@ -656,7 +681,10 @@ pub fn match_models(models: &[VoiceModel], query: Option<&str>) -> Vec<VoiceMode
         .iter()
         .enumerate()
         .filter_map(|(index, model)| {
-            let haystack = model_words(&format!("{} {}/{}", model.name, model.provider_id, model.id));
+            let haystack = model_words(&format!(
+                "{} {}/{}",
+                model.name, model.provider_id, model.id
+            ));
             let hits = terms
                 .iter()
                 .filter(|term| haystack.iter().any(|word| word.starts_with(term.as_str())))
@@ -669,7 +697,10 @@ pub fn match_models(models: &[VoiceModel], query: Option<&str>) -> Vec<VoiceMode
         })
         .collect();
     ranked.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    ranked.into_iter().map(|(_, _, model)| model.clone()).collect()
+    ranked
+        .into_iter()
+        .map(|(_, _, model)| model.clone())
+        .collect()
 }
 
 pub fn folder(directory: &str) -> &str {
@@ -852,7 +883,9 @@ impl ReplyWatch {
                     state_prompt = self
                         .prompts
                         .iter()
-                        .find(|prompt| prompt.prompt_id == message.id && prompt.session_id == session_id)
+                        .find(|prompt| {
+                            prompt.prompt_id == message.id && prompt.session_id == session_id
+                        })
                         .cloned();
                     state_reply = None;
                 }
@@ -963,14 +996,18 @@ pub fn message_excerpts(messages: &[WatchMessage]) -> Vec<MessageExcerpt> {
 
 pub const HANDOFF_HEADER: &str = "Voice delegation. The user is on a voice call with a voice agent, which hands their requests to you. Instruction is the user's own spoken words since the previous delegation, transcribed from speech, so it may contain recognition errors and disfluencies: resolve meaning from the complete utterance, not a disfluent prefix. Voice, when present, is how the voice agent framed the request. Transcript delta is the surrounding voice conversation, both sides, for context, not additional commands. Lead your reply with one or two plain sentences suitable for reading aloud, then any detail; answer only what was asked, with no unrequested tips. If this arrives while you are already working (a follow-up, nudge, or status check), answer it promptly: a clear status update, the finished result if you have enough, or the precise blocker or input you need; then continue on the fastest safe path.";
 
-pub const HANDOFF_CONTINUED_HEADER: &str =
-    "Voice delegation (continued). Same fields as before.";
+pub const HANDOFF_CONTINUED_HEADER: &str = "Voice delegation (continued). Same fields as before.";
 
 /// 会话超过这段时间没有委派时，再次附上完整头部。
 pub const HANDOFF_HEADER_LAPSE: i64 = 30 * 60 * 1000;
 
 /// 把委派交接文档格式化为 iOS 应用相同字段顺序的 JSON。
-pub fn format_handoff(instruction: &str, transcript: &[String], context: Option<&str>, full: bool) -> String {
+pub fn format_handoff(
+    instruction: &str,
+    transcript: &[String],
+    context: Option<&str>,
+    full: bool,
+) -> String {
     let header = if full {
         HANDOFF_HEADER
     } else {
@@ -992,7 +1029,11 @@ pub fn format_handoff(instruction: &str, transcript: &[String], context: Option<
     } else {
         lines.push("  \"transcript_delta\": [".to_string());
         for (index, line) in transcript.iter().enumerate() {
-            let comma = if index + 1 < transcript.len() { "," } else { "" };
+            let comma = if index + 1 < transcript.len() {
+                ","
+            } else {
+                ""
+            };
             lines.push(format!(
                 "    {}{comma}",
                 serde_json::to_string(line).unwrap_or_else(|_| "\"\"".to_string())
@@ -1002,22 +1043,4 @@ pub fn format_handoff(instruction: &str, transcript: &[String], context: Option<
     }
     lines.push("}".to_string());
     format!("{header}\n{}", lines.join("\n"))
-}
-
-// ---------------------------------------------------------------------------
-// 语音工具占位接口（tools.ts）
-// ---------------------------------------------------------------------------
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ToolRequest {
-    pub id: String,
-    pub session_id: String,
-    pub transcript: Vec<String>,
-}
-
-/// 语音工具执行的占位接口；具体的会话与模型 API 由主 agent 接线。
-pub trait VoiceTools {
-    fn run(&mut self, call: &ToolCall, request: &ToolRequest) -> String;
-    fn answered(&mut self, id: &str) -> Vec<HeardReply>;
-    fn discard(&mut self, id: &str);
 }

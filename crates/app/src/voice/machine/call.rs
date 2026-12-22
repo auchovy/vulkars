@@ -263,8 +263,12 @@ pub fn transition_voice_call<TCtx: Clone>(
                 }
             }
         },
-        VoiceCallEvent::EndSettled { attempt: event_attempt }
-        | VoiceCallEvent::EndTimeout { attempt: event_attempt } => match state {
+        VoiceCallEvent::EndSettled {
+            attempt: event_attempt,
+        }
+        | VoiceCallEvent::EndTimeout {
+            attempt: event_attempt,
+        } => match state {
             VoiceCallState::Ending { attempt } if attempt == event_attempt => VoiceCallTransition {
                 state: VoiceCallState::Idle { attempt },
                 effects: Vec::new(),
@@ -689,10 +693,7 @@ pub fn is_connected<TCtx>(state: &VoiceCallState<TCtx>) -> bool {
 }
 
 fn title_of(viewing: &VoiceViewedSession) -> String {
-    viewing
-        .title
-        .clone()
-        .unwrap_or_else(|| viewing.id.clone())
+    viewing.title.clone().unwrap_or_else(|| viewing.id.clone())
 }
 
 fn same_session(a: &VoiceViewedSession, b: &VoiceViewedSession) -> bool {

@@ -23,30 +23,26 @@ mod registry;
 pub(crate) use std::collections::BTreeMap;
 
 pub use connection::{
-    builtin, can_remove_server, local, loopback_origin, normalize_server_url,
-    resolve_server_list, resolve_visible_servers, server_label, server_name,
-    PluginServerStatus, PluginStage, ServerConnection, ServerHttpBase,
-    ServerLabelCurrent,
-};
-pub use health::{
-    can_use_server, check_server_health, create_server_health_state,
-    endpoint_credentials, is_server_failed, is_server_healthy,
-    is_server_incompatible, is_server_unauthorized,
-    select_server_health, select_server_health_rank,
-    select_server_health_record, select_server_hostname,
-    select_server_indicator, select_server_version, transition_server_health,
-    RetryWaiter, ServerEndpoint, ServerHealth, ServerHealthEffect,
-    ServerHealthEvent, ServerHealthInput, ServerHealthSlot, ServerHealthState,
-    ServerHealthTransition, ServerIndicator, ServerProbe, ServerProbeResult,
-    SERVER_HEALTH_POLL_MS,
+    PluginServerStatus, PluginStage, ServerConnection, ServerHttpBase, ServerLabelCurrent, builtin,
+    can_remove_server, local, loopback_origin, normalize_server_url, resolve_server_list,
+    resolve_visible_servers, server_label, server_name,
 };
 #[allow(unused_imports)]
 pub(crate) use health::unchanged;
+pub use health::{
+    RetryWaiter, SERVER_HEALTH_POLL_MS, ServerEndpoint, ServerHealth, ServerHealthEffect,
+    ServerHealthEvent, ServerHealthInput, ServerHealthSlot, ServerHealthState,
+    ServerHealthTransition, ServerIndicator, ServerProbe, ServerProbeResult, can_use_server,
+    check_server_health, create_server_health_state, endpoint_credentials, is_server_failed,
+    is_server_healthy, is_server_incompatible, is_server_unauthorized, select_server_health,
+    select_server_health_rank, select_server_health_record, select_server_hostname,
+    select_server_indicator, select_server_version, transition_server_health,
+};
 pub use key::ServerKey;
 pub use plugin::{
-    can_authenticate_plugin_server, create_plugin_server_state,
-    select_plugin_status, transition_plugin_server, PluginEntrySnapshot,
-    PluginEntryState, PluginServerEffect, PluginServerEvent, PluginServerState,
-    PluginServerTransition, ReportedStage, PLUGIN_CONNECT_TIMEOUT_MS,
+    PLUGIN_CONNECT_TIMEOUT_MS, PluginEntrySnapshot, PluginEntryState, PluginServerEffect,
+    PluginServerEvent, PluginServerState, PluginServerTransition, ReportedStage,
+    can_authenticate_plugin_server, create_plugin_server_state, select_plugin_status,
+    transition_plugin_server,
 };
 pub use registry::{ServerRegistry, ServerState, StoredProject};

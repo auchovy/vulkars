@@ -7,10 +7,10 @@ use gpui::{AnyElement, Context, IntoElement, prelude::*};
 
 use ui::theme::Theme;
 
+use crate::settings::Screen;
 use crate::settings::model::{
     CollapseTiming, FollowUpBehavior, TimelineWidth, TranscriptView, WorkspaceDefaultDestination,
 };
-use crate::settings::Screen;
 
 use super::{chip, page_body, page_header, row, section, segmented, toggle};
 
@@ -76,24 +76,20 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
         cx,
     ));
 
-    let transcript_view = row(
-        theme,
-        "工作详情",
-        "选择每轮工作在展开前显示多少内容。",
-    )
-    .child(segmented(
-        theme,
-        "settings-transcript-view",
-        general.transcript_view,
-        &[
-            (TranscriptView::Compact, "精简"),
-            (TranscriptView::Standard, "标准"),
-            (TranscriptView::Detailed, "详细"),
-            (TranscriptView::Verbose, "完整"),
-        ],
-        |screen, value| screen.edit_settings(|s| s.general.transcript_view = value),
-        cx,
-    ));
+    let transcript_view =
+        row(theme, "工作详情", "选择每轮工作在展开前显示多少内容。").child(segmented(
+            theme,
+            "settings-transcript-view",
+            general.transcript_view,
+            &[
+                (TranscriptView::Compact, "精简"),
+                (TranscriptView::Standard, "标准"),
+                (TranscriptView::Detailed, "详细"),
+                (TranscriptView::Verbose, "完整"),
+            ],
+            |screen, value| screen.edit_settings(|s| s.general.transcript_view = value),
+            cx,
+        ));
 
     let timeline_width = row(theme, "时间轴宽度", "控制对话时间轴的列宽。").child(segmented(
         theme,
@@ -125,24 +121,6 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
         cx,
     ));
 
-    let pinch_zoom = row(theme, "双指缩放", "允许使用触控板双指捏合和 Ctrl+滚轮手势缩放").child(
-        toggle(
-            theme,
-            ("settings-pinch-zoom", 0),
-            screen.pinch_zoom,
-            |screen, value| screen.pinch_zoom = value,
-            cx,
-        ),
-    );
-
-    let spellcheck = row(theme, "拼写检查", "输入时为拼错的单词加下划线").child(toggle(
-        theme,
-        ("settings-spellcheck", 0),
-        screen.spellcheck,
-        |screen, value| screen.spellcheck = value,
-        cx,
-    ));
-
     page_body(vec![
         page_header(
             theme,
@@ -170,12 +148,6 @@ pub(crate) fn render(screen: &Screen, theme: &Theme, cx: &mut Context<Screen>) -
                 timeline_width.into_any_element(),
                 collapse_timing.into_any_element(),
             ],
-        )
-        .into_any_element(),
-        section(
-            theme,
-            Some("输入"),
-            vec![pinch_zoom.into_any_element(), spellcheck.into_any_element()],
         )
         .into_any_element(),
     ])

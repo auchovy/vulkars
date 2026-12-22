@@ -4,13 +4,13 @@
 use crate::servers::registry::server_address;
 
 use super::link::{bare_server_address, legacy_pairing_link, pairing_link};
-use super::{ServerHttp, ServerHttpBase};
 use super::state::{
     ConnectMethod, SERVER_CONNECT_TIMEOUT_MS, ServerConnectDraft, ServerConnectEffect,
     ServerConnectError, ServerConnectEvent, ServerConnectField, ServerConnectForm,
     ServerConnectState, ServerConnectTarget, ServerConnectTransition, ServerOriginal,
     ServerSaveAction,
 };
+use super::{ServerHttp, ServerHttpBase};
 
 fn editing(form: &ServerConnectForm, draft: ServerConnectDraft) -> ServerConnectState {
     ServerConnectState::Editing {
@@ -46,15 +46,10 @@ fn map_target(state: ServerConnectState, target: ServerConnectTarget) -> ServerC
     };
 
     match state {
-        ServerConnectState::Editing { error, .. } => {
-            ServerConnectState::Editing { form, error }
-        }
+        ServerConnectState::Editing { error, .. } => ServerConnectState::Editing { form, error },
         ServerConnectState::Scanning { .. } => ServerConnectState::Scanning { form },
         ServerConnectState::Submitting { fallback_url, .. } => {
-            ServerConnectState::Submitting {
-                form,
-                fallback_url,
-            }
+            ServerConnectState::Submitting { form, fallback_url }
         }
         ServerConnectState::Closed { .. } => ServerConnectState::Closed { form },
     }
@@ -74,11 +69,12 @@ pub fn transition_server_connect(
     }
 
     if matches!(event, ServerConnectEvent::Disposed) {
-        let effects = if matches!(state, ServerConnectState::Submitting { .. }) {
-            vec![ServerConnectEffect::TimerStop]
-        } else {
-            Vec::new()
-        };
+        let mut effects = Vec::new();
+        if matches!(state, ServerConnectState::Submitting { .. }) {
+            effects.push(ServerConnectEffect::TimerStop);
+        }
+        // 取消或销毁必须通知宿主关闭入口，否则对话框会停在空白关闭态。
+        effects.push(ServerConnectEffect::Close { saved: None });
         let form = state.form().clone();
 
         return ServerConnectTransition {
@@ -110,11 +106,7 @@ pub fn transition_server_connect(
         };
     }
 
-    if let ServerConnectState::Submitting {
-        form,
-        fallback_url,
-    } = state
-    {
+    if let ServerConnectState::Submitting { form, fallback_url } = state {
         let attempt = match &event {
             ServerConnectEvent::SubmitSucceeded { attempt, .. }
             | ServerConnectEvent::SubmitFailed { attempt, .. }
@@ -226,12 +218,13 @@ fn submit(form: &ServerConnectForm, draft: ServerConnectDraft) -> ServerConnectT
     };
 
     if let Some(link) = pairing_link(&value) {
-        let preferred_url = original
-            .map(|original| original.url.clone())
-            .or_else(|| match &form.target {
-                ServerConnectTarget::Connect { url } => url.clone(),
-                _ => None,
-            });
+        let preferred_url =
+            original
+                .map(|original| original.url.clone())
+                .or_else(|| match &form.target {
+                    ServerConnectTarget::Connect { url } => url.clone(),
+                    _ => None,
+                });
         let fallback_url = preferred_url
             .clone()
             .or_else(|| link.urls.first().cloned())
@@ -304,15 +297,16 @@ fn submit(form: &ServerConnectForm, draft: ServerConnectDraft) -> ServerConnectT
             && password == original.password
         {
             return ServerConnectTransition {
-                state: ServerConnectState::Closed {
-                    form: form.clone(),
-                },
+                state: ServerConnectState::Closed { form: form.clone() },
                 effects: vec![ServerConnectEffect::Close { saved: None }],
             };
         }
     }
 
-    let http = ServerHttpBase { url: url.clone(), password };
+    let http = ServerHttpBase {
+        url: url.clone(),
+        password,
+    };
     let next_form = ServerConnectForm {
         attempt,
         target: form.target.clone(),
@@ -324,10 +318,7 @@ fn submit(form: &ServerConnectForm, draft: ServerConnectDraft) -> ServerConnectT
             form: next_form,
             fallback_url: url,
         },
-        effects: vec![
-            ServerConnectEffect::ConnectHttp { attempt, http },
-            timer,
-        ],
+        effects: vec![ServerConnectEffect::ConnectHttp { attempt, http }, timer],
     }
 }
 
@@ -355,21 +346,17 @@ fn saved(form: &ServerConnectForm, http: ServerHttpBase) -> ServerConnectTransit
         _ => None,
     };
     let action = match original {
-        Some(original) if original.url != connection.http.url => {
-            ServerSaveAction::Replace {
-                original_url: original.url.clone(),
-                connection: connection.clone(),
-            }
-        }
+        Some(original) if original.url != connection.http.url => ServerSaveAction::Replace {
+            original_url: original.url.clone(),
+            connection: connection.clone(),
+        },
         _ => ServerSaveAction::Add {
             connection: connection.clone(),
         },
     };
 
     ServerConnectTransition {
-        state: ServerConnectState::Closed {
-            form: form.clone(),
-        },
+        state: ServerConnectState::Closed { form: form.clone() },
         effects: vec![
             ServerConnectEffect::TimerStop,
             ServerConnectEffect::Save { action },
@@ -380,10 +367,7 @@ fn saved(form: &ServerConnectForm, http: ServerHttpBase) -> ServerConnectTransit
     }
 }
 
-fn synced(
-    state: &ServerConnectState,
-    original: Option<ServerOriginal>,
-) -> ServerConnectTransition {
+fn synced(state: &ServerConnectState, original: Option<ServerOriginal>) -> ServerConnectTransition {
     let ServerConnectTarget::Edit { original: current } = state.target() else {
         return ServerConnectTransition {
             state: state.clone(),
@@ -419,10 +403,7 @@ fn synced(
     }
 
     ServerConnectTransition {
-        state: map_target(
-            state.clone(),
-            ServerConnectTarget::Edit { original },
-        ),
+        state: map_target(state.clone(), ServerConnectTarget::Edit { original }),
         effects: Vec::new(),
     }
 }

@@ -504,11 +504,7 @@ fn section<'a>(root: &'a Map<String, Value>, key: &str) -> Option<&'a Map<String
 }
 
 /// 字段存在且能解码时覆盖默认值；缺失或类型/枚举值非法时保留默认值。
-fn apply_field<T: DeserializeOwned>(
-    target: &mut T,
-    section: &Map<String, Value>,
-    key: &str,
-) {
+fn apply_field<T: DeserializeOwned>(target: &mut T, section: &Map<String, Value>, key: &str) {
     let Some(value) = section.get(key) else {
         return;
     };
@@ -561,7 +557,13 @@ pub fn project_settings_key(scope: &str, project_id: Option<&str>) -> Option<Str
 /// 项目是否会在不询问的情况下自动批准请求。
 pub fn auto_approves(settings: &Settings, scope: &str, project_id: Option<&str>) -> bool {
     project_settings_key(scope, project_id)
-        .and_then(|key| settings.permissions.auto_approve_projects.get(&key).copied())
+        .and_then(|key| {
+            settings
+                .permissions
+                .auto_approve_projects
+                .get(&key)
+                .copied()
+        })
         .unwrap_or(settings.permissions.auto_approve)
 }
 

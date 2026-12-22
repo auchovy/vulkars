@@ -79,9 +79,7 @@ where
             match state.source.next().await {
                 Some(Ok(chunk)) => {
                     let frames = state.parser.push(chunk.as_ref());
-                    let decoded = frames
-                        .into_iter()
-                        .map(|frame| decode_frame(frame, label));
+                    let decoded = frames.into_iter().map(|frame| decode_frame(frame, label));
                     state.queue.extend(decoded);
                 }
                 Some(Err(error)) => {
@@ -100,9 +98,8 @@ fn decode_frame<T: DeserializeOwned>(
     label: &'static str,
 ) -> Result<T, ClientError> {
     let payload = frame?;
-    serde_json::from_str(&payload).map_err(|error| {
-        ClientError::Decode(format!("invalid {label} JSON: {error}"))
-    })
+    serde_json::from_str(&payload)
+        .map_err(|error| ClientError::Decode(format!("invalid {label} JSON: {error}")))
 }
 
 impl Stream for EventStream {

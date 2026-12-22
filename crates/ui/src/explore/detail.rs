@@ -168,8 +168,7 @@ pub fn render(theme: &Theme, view: Option<&DetailView<'_>>) -> AnyElement {
             }
 
             if !plugin.skills.is_empty() {
-                children
-                    .push(detail_list(theme, "附带技能", &plugin.skills).into_any_element());
+                children.push(detail_list(theme, "附带技能", &plugin.skills).into_any_element());
             }
         }
         DetailContentView::Skill(skill) => {
@@ -194,9 +193,8 @@ pub fn render(theme: &Theme, view: Option<&DetailView<'_>>) -> AnyElement {
                 children.push(detail_list(theme, "工具", &entry.tools).into_any_element());
             }
             if !entry.mcp_servers.is_empty() {
-                children.push(
-                    detail_list(theme, "MCP 服务器", &entry.mcp_servers).into_any_element(),
-                );
+                children
+                    .push(detail_list(theme, "MCP 服务器", &entry.mcp_servers).into_any_element());
             }
             if !entry.skills.is_empty() {
                 children.push(detail_list(theme, "附带技能", &entry.skills).into_any_element());
@@ -214,9 +212,7 @@ pub fn render(theme: &Theme, view: Option<&DetailView<'_>>) -> AnyElement {
             } else {
                 entry.instructions.to_owned()
             };
-            children.push(
-                detail_note(theme, "指令预览", &instructions).into_any_element(),
-            );
+            children.push(detail_note(theme, "指令预览", &instructions).into_any_element());
         }
     }
 

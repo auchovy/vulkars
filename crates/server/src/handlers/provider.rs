@@ -35,9 +35,7 @@ pub async fn get_provider(
     raw_query: axum::extract::RawQuery,
 ) -> Result<Json<LocationResponse<ProviderInfo>>, ApiError> {
     let directory = location::request_directory(&headers, raw_query.0.as_deref());
-    let data = kernel
-        .get_provider(ProviderId::new(provider_id))
-        .await?;
+    let data = kernel.get_provider(ProviderId::new(provider_id)).await?;
     Ok(Json(location::response(directory, data)))
 }
 

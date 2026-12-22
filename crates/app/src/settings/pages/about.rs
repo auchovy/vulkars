@@ -12,21 +12,13 @@ use crate::settings::Screen;
 use super::{chip, note, page_body, page_header, row, section};
 
 pub(crate) fn render(_screen: &Screen, theme: &Theme, _cx: &mut Context<Screen>) -> AnyElement {
-    let version = row(
-        theme,
-        "版本信息",
-        "当前安装的 Vulkara 版本。",
-    )
-    .child(chip(theme, concat!("Vulkara ", env!("CARGO_PKG_VERSION"))));
+    let version = row(theme, "版本信息", "当前安装的 Vulkara 版本。")
+        .child(chip(theme, concat!("Vulkara ", env!("CARGO_PKG_VERSION"))));
 
     let license = row(theme, "许可证", "采用 MIT 许可证发布。").child(chip(theme, "MIT"));
 
-    let feedback = row(
-        theme,
-        "问题反馈",
-        "遇到问题时，请前往项目仓库提交反馈。",
-    )
-    .child(chip(theme, "GitHub"));
+    let feedback =
+        row(theme, "问题反馈", "遇到问题时，请前往项目仓库提交反馈。").child(chip(theme, "GitHub"));
 
     let intro = ui::settings::about_intro(
         theme,

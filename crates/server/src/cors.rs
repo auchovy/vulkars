@@ -5,9 +5,8 @@
 
 use axum::extract::{Request, State};
 use axum::http::header::{
-    ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS,
-    ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_MAX_AGE,
-    ACCESS_CONTROL_REQUEST_HEADERS, ORIGIN, VARY,
+    ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN,
+    ACCESS_CONTROL_MAX_AGE, ACCESS_CONTROL_REQUEST_HEADERS, ORIGIN, VARY,
 };
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
@@ -33,10 +32,7 @@ impl CorsOptions {
 }
 
 /// 是否允许跨域来源；缺省来源视为允许（同源或非浏览器请求）。
-pub(crate) fn is_allowed_cors_origin(
-    input: Option<&str>,
-    extra: &[String],
-) -> bool {
+pub(crate) fn is_allowed_cors_origin(input: Option<&str>, extra: &[String]) -> bool {
     let Some(input) = input.filter(|value| !value.is_empty()) else {
         return true;
     };
@@ -51,9 +47,7 @@ pub(crate) fn is_allowed_cors_origin(
     }
     if matches!(
         input,
-        "tauri://localhost"
-            | "http://tauri.localhost"
-            | "https://tauri.localhost"
+        "tauri://localhost" | "http://tauri.localhost" | "https://tauri.localhost"
     ) {
         return true;
     }
@@ -79,11 +73,9 @@ fn is_vulkara_origin(input: &str) -> bool {
     !prefix.is_empty()
         && prefix.split('.').all(|label| {
             !label.is_empty()
-                && label.bytes().all(|byte| {
-                    byte.is_ascii_lowercase()
-                        || byte.is_ascii_digit()
-                        || byte == b'-'
-                })
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
         })
 }
 
@@ -114,10 +106,7 @@ pub(crate) async fn apply(
             ACCESS_CONTROL_ALLOW_METHODS,
             HeaderValue::from_static(ALLOWED_METHODS),
         );
-        headers.insert(
-            ACCESS_CONTROL_MAX_AGE,
-            HeaderValue::from_static(MAX_AGE),
-        );
+        headers.insert(ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static(MAX_AGE));
         if let Some(origin) = origin.as_deref() {
             headers.append(VARY, HeaderValue::from_static("Origin"));
             if cors.allows_origin(origin) {
@@ -142,12 +131,8 @@ pub(crate) async fn apply(
     response
 }
 
-fn insert_request_headers(
-    headers: &mut axum::http::HeaderMap,
-    request_headers: &HeaderMap,
-) {
-    let Some(requested) = request_headers.get(ACCESS_CONTROL_REQUEST_HEADERS)
-    else {
+fn insert_request_headers(headers: &mut axum::http::HeaderMap, request_headers: &HeaderMap) {
+    let Some(requested) = request_headers.get(ACCESS_CONTROL_REQUEST_HEADERS) else {
         return;
     };
     headers.insert(ACCESS_CONTROL_ALLOW_HEADERS, requested.clone());

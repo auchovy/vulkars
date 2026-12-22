@@ -37,10 +37,7 @@ pub fn transition_file_tree(state: FileTreeState, event: FileTreeEvent) -> FileT
             });
         }
         let mut fresh_dirs = BTreeMap::new();
-        fresh_dirs.insert(
-            String::new(),
-            DirectoryState::Idle { expanded: true },
-        );
+        fresh_dirs.insert(String::new(), DirectoryState::Idle { expanded: true });
         return changed(
             FileTreeState::Active {
                 epoch: epoch + 1,
@@ -79,9 +76,7 @@ pub fn transition_file_tree(state: FileTreeState, event: FileTreeEvent) -> FileT
             let current_expanded = dirs.get(&dir).is_some_and(|e| e.expanded());
             let entry = dirs.get(&dir).cloned();
             match entry {
-                None
-                | Some(DirectoryState::Idle { .. })
-                | Some(DirectoryState::Failed { .. }) => {
+                None | Some(DirectoryState::Idle { .. }) | Some(DirectoryState::Failed { .. }) => {
                     start_listing(epoch, issued, nodes, dirs, dir, |attempt| {
                         DirectoryState::Loading {
                             expanded: current_expanded,
@@ -238,9 +233,15 @@ pub fn transition_file_tree(state: FileTreeState, event: FileTreeEvent) -> FileT
             attempt,
             error,
         } => finish_listing(epoch, issued, nodes, dirs, &dir, attempt, Some(error)),
-        FileTreeEvent::ListTimedOut { dir, attempt } => {
-            finish_listing(epoch, issued, nodes, dirs, &dir, attempt, None)
-        }
+        FileTreeEvent::ListTimedOut { dir, attempt } => finish_listing(
+            epoch,
+            issued,
+            nodes,
+            dirs,
+            &dir,
+            attempt,
+            Some("加载目录超时".to_owned()),
+        ),
     }
 }
 
@@ -310,10 +311,7 @@ fn is_pristine(
 ) -> bool {
     nodes.is_empty()
         && dirs.len() == 1
-        && matches!(
-            dirs.get(""),
-            Some(DirectoryState::Idle { expanded: true })
-        )
+        && matches!(dirs.get(""), Some(DirectoryState::Idle { expanded: true }))
 }
 
 fn apply_listing(
@@ -340,9 +338,7 @@ fn apply_listing(
         .iter()
         .filter(|path| {
             nodes.get(*path).is_some_and(FileNode::is_directory)
-                && !by_path
-                    .get(*path)
-                    .is_some_and(FileNode::is_directory)
+                && !by_path.get(*path).is_some_and(FileNode::is_directory)
         })
         .map(|path| tree_key(path))
         .collect();
@@ -365,10 +361,7 @@ fn apply_listing(
     if !dirty {
         dirs.insert(
             dir.to_string(),
-            DirectoryState::Ready {
-                expanded,
-                children,
-            },
+            DirectoryState::Ready { expanded, children },
         );
         return changed(
             FileTreeState::Active {
@@ -447,9 +440,7 @@ fn finish_listing(
                 dirty: false,
             },
             DirectoryState::Refreshing {
-                expanded,
-                children,
-                ..
+                expanded, children, ..
             } => DirectoryState::Refreshing {
                 expanded,
                 children,
@@ -495,10 +486,7 @@ fn finish_listing(
 
     let expanded = entry.expanded();
     let message = error.clone().unwrap_or_default();
-    dirs.insert(
-        dir.to_string(),
-        DirectoryState::Failed { expanded, error },
-    );
+    dirs.insert(dir.to_string(), DirectoryState::Failed { expanded, error });
     FileTreeTransition {
         state: FileTreeState::Active {
             epoch,

@@ -164,11 +164,7 @@ pub(crate) fn note(theme: &Theme, text: impl Into<SharedString>) -> Div {
 }
 
 /// 空状态卡片。
-pub(crate) fn empty_state(
-    theme: &Theme,
-    title: &'static str,
-    description: &'static str,
-) -> Div {
+pub(crate) fn empty_state(theme: &Theme, title: &'static str, description: &'static str) -> Div {
     ui::settings::empty_state(theme, title, description)
 }
 

@@ -73,13 +73,7 @@ fn status_row(theme: &Theme) -> Div {
 }
 
 /// 工具栏布局：左侧附件按钮与 agent 按钮，右侧模型选择与提交。
-pub fn toolbar<A, G, M, S>(
-    theme: &Theme,
-    attach: A,
-    agent: G,
-    model: M,
-    submit: S,
-) -> Div
+pub fn toolbar<A, G, M, S>(theme: &Theme, attach: A, agent: G, model: M, submit: S) -> Div
 where
     A: IntoElement,
     G: IntoElement,
@@ -253,13 +247,9 @@ pub fn model_button(
         )
 }
 
-/// 模型按钮外层的相对定位容器，用于悬挂下拉面板。
-pub fn model_wrapper(button: impl IntoElement, picker: Option<Stateful<Div>>) -> Div {
-    div()
-        .relative()
-        .flex_shrink_0()
-        .child(button)
-        .when_some(picker, |el, picker| el.child(picker))
+/// 模型按钮外层的布局容器。
+pub fn model_wrapper(button: impl IntoElement) -> Div {
+    div().flex_shrink_0().child(button)
 }
 
 /// 模型下拉中的一行。
@@ -284,7 +274,9 @@ pub fn model_row(
         .line_height(px(20.))
         .cursor_pointer()
         .when(selected, |el| el.bg(theme.colors.raised_bg))
-        .when(active && !selected, |el| el.bg(theme.colors.menu_item_hover))
+        .when(active && !selected, |el| {
+            el.bg(theme.colors.menu_item_hover)
+        })
         .when(!selected && !active, |el| {
             el.hover(|style| style.bg(theme.colors.menu_item_hover))
         })

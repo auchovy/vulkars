@@ -12,9 +12,7 @@ use protocol::command::CommandInfo;
 use crate::error::ApiError;
 
 /// `GET /api/agent`：列出全部可用代理。
-pub async fn list_agents(
-    State(kernel): State<Kernel>,
-) -> Result<Json<Vec<AgentInfo>>, ApiError> {
+pub async fn list_agents(State(kernel): State<Kernel>) -> Result<Json<Vec<AgentInfo>>, ApiError> {
     Ok(Json(kernel.list_agents().await?))
 }
 

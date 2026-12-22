@@ -11,7 +11,7 @@ mod colors;
 mod input;
 
 pub use colors::{Palette, Rgb};
-pub use input::{encode_paste, key_to_bytes, KeyInput};
+pub use input::{KeyInput, encode_paste, key_to_bytes};
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -309,7 +309,9 @@ impl Terminal {
         env.insert("TERM".to_string(), "xterm-256color".to_string());
         env.insert("COLORTERM".to_string(), "truecolor".to_string());
         let tty_options = tty::Options {
-            shell: options.shell.map(|shell| tty::Shell::new(shell.program, shell.args)),
+            shell: options
+                .shell
+                .map(|shell| tty::Shell::new(shell.program, shell.args)),
             working_directory: options.working_directory,
             drain_on_exit: true,
             env,
@@ -499,8 +501,8 @@ fn snapshot_term(term: &Term<EventProxy>, palette: &Palette) -> Snapshot {
     for indexed in display_iter {
         let cell = indexed.cell;
         let flags = cell.flags;
-        let wide_spacer = flags
-            .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER);
+        let wide_spacer =
+            flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER);
         let hidden = flags.contains(Flags::HIDDEN);
         let ch = if wide_spacer || hidden { ' ' } else { cell.c };
 
@@ -549,9 +551,7 @@ fn snapshot_term(term: &Term<EventProxy>, palette: &Palette) -> Snapshot {
         },
     );
 
-    let cursor = if mode.contains(TermMode::SHOW_CURSOR)
-        && cursor.shape != CursorShape::Hidden
-    {
+    let cursor = if mode.contains(TermMode::SHOW_CURSOR) && cursor.shape != CursorShape::Hidden {
         alacritty_terminal::term::point_to_viewport(display_offset, cursor.point)
             .filter(|point| point.line < rows && point.column.0 < cols)
             .map(|point| CursorView {

@@ -49,8 +49,7 @@ pub enum LegacyMigrationState {
     Disposed,
 }
 
-pub const INITIAL_LEGACY_MIGRATION_STATE: LegacyMigrationState =
-    LegacyMigrationState::Loading;
+pub const INITIAL_LEGACY_MIGRATION_STATE: LegacyMigrationState = LegacyMigrationState::Loading;
 
 impl LegacyMigrationState {
     pub fn reported(&self) -> Option<&BTreeMap<String, i64>> {
@@ -110,8 +109,7 @@ pub struct LegacyMigrationTransition {
 /// 第 `failures` 次失败后的重试退避：5s 起倍增，封顶 30s。
 pub fn legacy_retry_delay(failures: u32) -> u64 {
     let exponent = failures.saturating_sub(1).min(16);
-    (LEGACY_MIGRATION_DELAY * (1u64 << exponent))
-        .min(LEGACY_MIGRATION_RETRY_MAX_DELAY)
+    (LEGACY_MIGRATION_DELAY * (1u64 << exponent)).min(LEGACY_MIGRATION_RETRY_MAX_DELAY)
 }
 
 fn legacy_unchanged(state: LegacyMigrationState) -> LegacyMigrationTransition {
@@ -128,7 +126,9 @@ fn migrate_legacy(
     delay_ms: u64,
 ) -> LegacyMigrationTransition {
     let (carry, reported) = match state {
-        LegacyMigrationState::Idle { carry, reported, .. }
+        LegacyMigrationState::Idle {
+            carry, reported, ..
+        }
         | LegacyMigrationState::Migrating {
             carry, reported, ..
         } => (carry.clone(), reported.clone()),
@@ -141,10 +141,7 @@ fn migrate_legacy(
             attempt,
             failures,
         },
-        effects: vec![LegacyMigrationEffect::Run {
-            attempt,
-            delay_ms,
-        }],
+        effects: vec![LegacyMigrationEffect::Run { attempt, delay_ms }],
     }
 }
 
@@ -245,19 +242,20 @@ pub fn transition_legacy_migration(
         }
         let mut reported = existing.clone();
         for report in updates {
-            let next = report
-                .idle
-                .max(reported.get(&report.session_id).copied().unwrap_or(i64::MIN));
+            let next = report.idle.max(
+                reported
+                    .get(&report.session_id)
+                    .copied()
+                    .unwrap_or(i64::MIN),
+            );
             reported.insert(report.session_id.clone(), next);
         }
         let next_state = match &state {
-            LegacyMigrationState::Idle { carry, attempt, .. } => {
-                LegacyMigrationState::Idle {
-                    carry: carry.clone(),
-                    reported,
-                    attempt: *attempt,
-                }
-            }
+            LegacyMigrationState::Idle { carry, attempt, .. } => LegacyMigrationState::Idle {
+                carry: carry.clone(),
+                reported,
+                attempt: *attempt,
+            },
             LegacyMigrationState::Migrating {
                 carry,
                 attempt,
@@ -269,9 +267,7 @@ pub fn transition_legacy_migration(
                 attempt: *attempt,
                 failures: *failures,
             },
-            LegacyMigrationState::Done { .. } => {
-                LegacyMigrationState::Done { reported }
-            }
+            LegacyMigrationState::Done { .. } => LegacyMigrationState::Done { reported },
             _ => state.clone(),
         };
         return LegacyMigrationTransition {
@@ -287,12 +283,7 @@ pub fn transition_legacy_migration(
     if let LegacyMigrationEvent::ConnectionChanged { connected } = &event {
         return match (&state, *connected) {
             (LegacyMigrationState::Idle { attempt, .. }, true) => {
-                migrate_legacy(
-                    &state,
-                    *attempt + 1,
-                    0,
-                    LEGACY_MIGRATION_DELAY,
-                )
+                migrate_legacy(&state, *attempt + 1, 0, LEGACY_MIGRATION_DELAY)
             }
             (
                 LegacyMigrationState::Migrating {

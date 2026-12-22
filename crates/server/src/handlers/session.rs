@@ -15,9 +15,7 @@ use protocol::command::CommandRequest;
 use protocol::diff::FileDiffInfo;
 use protocol::id::{MessageId, SessionId};
 use protocol::inbox::{InboxInfo, InboxUpdateRequest};
-use protocol::message::{
-    Message, SessionMessagesQuery, SessionMessagesResponse,
-};
+use protocol::message::{Message, SessionMessagesQuery, SessionMessagesResponse};
 use protocol::session::{
     SessionAgentRequest, SessionCompactionRequest, SessionCreateRequest, SessionInfo,
     SessionModelRequest, SessionPromptRequest, SessionSnapshot, SessionUpdateRequest,
@@ -233,19 +231,14 @@ pub async fn session_log(
         .map(|entry| entry.seq)
         .max()
         .unwrap_or(query.after);
-    let replay = stream::iter(
-        entries
-            .into_iter()
-            .map(|entry| sse::log_frame(&entry)),
-    );
+    let replay = stream::iter(entries.into_iter().map(|entry| sse::log_frame(&entry)));
     let live = stream::unfold(
         (receiver, session_id, max_seq),
         |(mut receiver, session_id, max_seq)| async move {
             loop {
                 match receiver.recv().await {
                     Ok(event) => {
-                        let matches = event.session_id == session_id
-                            && event.entry.seq > max_seq;
+                        let matches = event.session_id == session_id && event.entry.seq > max_seq;
                         if matches {
                             let next_seq = event.entry.seq;
                             let frame = sse::log_frame(&event.entry);
