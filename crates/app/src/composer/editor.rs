@@ -8,7 +8,7 @@
 
 use gpui::{
     DispatchPhase, Div, ElementInputHandler, Entity, FocusHandle, KeyDownEvent, MouseMoveEvent,
-    MouseUpEvent, Stateful, WeakEntity, Window, canvas,
+    MouseUpEvent, Stateful, WeakEntity, Window, canvas, prelude::*,
 };
 
 use crate::composer::view::editor::{EditorGeometry, EditorView};
@@ -132,7 +132,8 @@ pub fn render(
             );
             register_mouse_tracking(weak.clone(), window);
         },
-    );
+    )
+    .size_full();
     let editor = EditorView {
         text: draft.text(),
         cursor: focused.then(|| draft.cursor()),
