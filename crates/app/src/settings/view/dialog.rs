@@ -58,11 +58,12 @@ pub fn render(
                 .child(Icon::XmarkSmall.view(14., theme.colors.text_secondary)),
         );
 
+    // 相对原 800x780 等比放大 1.2 倍；窗口高度不足时由可用空间收敛。
     let panel = widgets::dialog(theme, "settings-dialog")
         .w_full()
-        .max_w(px(800.))
+        .max_w(px(960.))
         .h_full()
-        .max_h(px(780.))
+        .max_h(px(936.))
         .flex_row()
         .rounded(theme.layout.radius_dialog)
         .bg(theme.colors.main_bg)
@@ -112,7 +113,7 @@ pub fn render(
         );
 
     widgets::overlay(theme, "settings-dialog-backdrop")
-        .p(px(16.))
+        .p(px(8.))
         .on_click(on_close)
         .child(panel)
         .into_any_element()

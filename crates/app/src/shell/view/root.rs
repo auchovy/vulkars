@@ -161,40 +161,19 @@ pub fn render(
         .child(row)
         .when_some(overlay, |el, overlay| {
             let layer = div()
-                // Windows 全窗层从标题栏下方开始，标题栏由遮罩条单独压暗；
-                // 右上角系统按钮在遮罩之上重绘，保持可见可点。
+                // 全窗遮罩铺满整个窗口；Windows 的系统窗口按钮在遮罩之上重绘，
+                // 保持可见可点。
                 .absolute()
-                .top(if windows {
-                    theme.layout.titlebar_base_height
-                } else {
-                    px(0.)
-                })
-                .left(px(0.))
-                .right(px(0.))
-                .bottom(px(0.))
+                .inset_0()
                 .child(overlay);
             if windows {
-                el.child(titlebar_scrim(theme))
-                    .child(layer)
-                    .child(super::titlebar::window_controls(
-                        theme,
-                        view.maximized,
-                        theme.layout.titlebar_base_height,
-                    ))
+                el.child(layer).child(super::titlebar::window_controls(
+                    theme,
+                    view.maximized,
+                    theme.layout.titlebar_base_height,
+                ))
             } else {
                 el.child(layer)
             }
         })
-}
-
-/// Windows 下弹窗打开时压暗标题栏的遮罩条：与下方全窗遮罩连成一片。
-fn titlebar_scrim(theme: &Theme) -> Div {
-    div()
-        .absolute()
-        .top(px(0.))
-        .left(px(0.))
-        .right(px(0.))
-        .h(theme.layout.titlebar_base_height)
-        .bg(theme.colors.scrim)
-        .occlude()
 }
