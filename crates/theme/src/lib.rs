@@ -104,6 +104,20 @@ impl Theme {
         }
     }
 
+    /// 滑块手柄的描边与投影；对应 variant-slider.css 的
+    /// `--composer-variant-thumb-shadow`。
+    pub fn slider_thumb_shadow(&self) -> Vec<BoxShadow> {
+        let (ring, drop) = if self.is_dark {
+            (0x16161673, 0x1616168c)
+        } else {
+            (0x16161614, 0x16161647)
+        };
+        vec![
+            BoxShadow::new(px(0.), px(0.), rgba(ring).into()).spread_radius(px(1.)),
+            BoxShadow::new(px(0.), px(1.), rgba(drop).into()).blur_radius(px(3.)),
+        ]
+    }
+
     /// --v2-elevation-input：输入框的 3 层阴影，逐层对应 theme.css。
     pub fn input_shadow(&self) -> Vec<BoxShadow> {
         if self.is_dark {

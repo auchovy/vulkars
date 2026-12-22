@@ -6,4 +6,5 @@
 pub mod attachments;
 pub mod control;
 pub mod editor;
+pub mod model_card;
 pub mod suggestions;

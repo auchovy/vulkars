@@ -4,13 +4,12 @@
 //! 输入区外壳与工具栏：整体布局、附件槽、模型选择器与提交按钮。
 
 use gpui::{
-    App, ClickEvent, CursorStyle, Div, IntoElement, MouseDownEvent, Stateful, Window, div,
-    prelude::*, px,
+    Anchor, AnchoredPositionMode, AnyElement, App, ClickEvent, CursorStyle, Div, IntoElement,
+    MouseDownEvent, Stateful, Window, anchored, deferred, div, point, prelude::*, px,
 };
 
-use ui::icons::Icon;
 use theme::Theme;
-use ui::widgets;
+use ui::icons::Icon;
 
 /// 输入区整体外壳：底部居中限宽，包含 popover、卡片（附件/编辑器/工具栏）与状态行。
 pub fn screen<P, A, E, T>(
@@ -164,7 +163,7 @@ pub fn agent_button(
 
 /// 模型按钮中展示的模型标识。
 pub struct ModelLabel<'a> {
-    pub provider_id: &'a str,
+    pub provider_name: &'a str,
     pub name: &'a str,
 }
 
@@ -190,7 +189,7 @@ pub fn model_button(
                     .text_size(px(12.))
                     .line_height(px(16.))
                     .text_color(theme.colors.text_muted)
-                    .child(model.provider_id.to_owned()),
+                    .child(model.provider_name.to_owned()),
             )
             .child(
                 div()
@@ -247,116 +246,29 @@ pub fn model_button(
         )
 }
 
-/// 模型按钮外层的布局容器。
-pub fn model_wrapper(button: impl IntoElement) -> Div {
-    div().flex_shrink_0().child(button)
-}
-
-/// 模型下拉中的一行。
-pub fn model_row(
-    theme: &Theme,
-    key: gpui::SharedString,
-    display_name: &str,
-    provider_id: &str,
-    selected: bool,
-    active: bool,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
+/// 模型按钮外层的布局容器；`panel` 存在时以按钮左下角为锚点向上弹出卡片。
+pub fn model_wrapper(button: impl IntoElement, panel: Option<AnyElement>) -> Div {
     div()
-        .id(key)
-        .h(theme.layout.menu_item_height)
-        .px(theme.layout.menu_item_padding)
+        .relative()
         .flex()
-        .items_center()
-        .gap(px(8.))
-        .rounded(theme.layout.menu_item_radius)
-        .text_size(px(13.))
-        .line_height(px(20.))
-        .when(selected, |el| el.bg(theme.colors.raised_bg))
-        .when(active && !selected, |el| {
-            el.bg(theme.colors.menu_item_hover)
-        })
-        .when(!selected && !active, |el| {
-            el.hover(|style| style.bg(theme.colors.menu_item_hover))
-        })
-        .on_click(on_click)
-        .child(
-            div()
-                .min_w(px(0.))
-                .flex_1()
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .text_ellipsis()
-                .text_color(theme.colors.text_base)
-                .child(display_name.to_owned()),
-        )
-        .child(
-            div()
-                .min_w(px(0.))
-                .max_w(px(110.))
-                .flex_shrink_0()
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .text_ellipsis()
-                .text_size(px(11.))
-                .line_height(px(16.))
-                .text_color(theme.colors.text_muted)
-                .child(provider_id.to_owned()),
-        )
-        .when(selected, |el| {
+        .flex_shrink_0()
+        // 绝对定位的 anchored 在 flex 容器里按交叉轴居中计算静态位置，
+        // 起点对齐才能让面板锚在按钮的左上角。
+        .items_start()
+        .child(button)
+        .when_some(panel, |el, panel| {
             el.child(
-                div()
-                    .flex_shrink_0()
-                    .child(Icon::NewCheck.view(14., theme.colors.text_secondary)),
+                deferred(
+                    anchored()
+                        .anchor(Anchor::BottomLeft)
+                        .offset(point(px(0.), px(-9.)))
+                        .position_mode(AnchoredPositionMode::Local)
+                        .snap_to_window_with_margin(px(8.))
+                        .child(panel),
+                )
+                .with_priority(1),
             )
         })
-}
-
-/// 模型下拉面板；没有可用模型时显示 `empty_label`。
-pub fn model_picker(
-    theme: &Theme,
-    rows: Vec<Stateful<Div>>,
-    count: usize,
-    empty_label: &str,
-    on_out: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
-    let body = div()
-        .id("composer-model-body")
-        .when(rows.is_empty(), |el| {
-            el.px(px(8.))
-                .py(px(10.))
-                .text_size(px(13.))
-                .line_height(px(20.))
-                .text_color(theme.colors.text_muted)
-                .child(empty_label.to_owned())
-        })
-        .when(!rows.is_empty(), |el| {
-            el.flex()
-                .flex_col()
-                .gap(px(2.))
-                .max_h(px(280.))
-                .overflow_y_scroll()
-                .children(rows)
-        });
-
-    widgets::popover(theme)
-        .id("composer-model-panel")
-        .w(px(300.))
-        .on_mouse_down_out(on_out)
-        .child(
-            div()
-                .h(px(24.))
-                .px(px(8.))
-                .flex()
-                .items_center()
-                .justify_between()
-                .text_size(px(11.))
-                .line_height(px(16.))
-                .text_color(theme.colors.text_muted)
-                .child("选择模型")
-                .when(count > 0, |el| el.child(format!("{count} 项"))),
-        )
-        .child(body)
 }
 
 /// 提交/停止按钮：圆形图标按钮。

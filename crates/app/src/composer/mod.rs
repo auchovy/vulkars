@@ -24,22 +24,71 @@ pub use suggestions::{
 };
 
 use std::ops::Range;
+use std::rc::Rc;
 
 use gpui::{
-    App, Bounds, ClickEvent, Context, Div, Entity, FocusHandle, IntoElement, KeyDownEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render, Stateful,
-    Subscription, Window, prelude::*,
+    AnyElement, App, Bounds, ClickEvent, Context, Div, Entity, FocusHandle, IntoElement,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render,
+    ScrollHandle, Stateful, Subscription, Window, point, prelude::*, px,
 };
 
 use protocol::agent::AgentInfo;
-use protocol::model::{ModelInfo, ModelRef};
+use protocol::model::{ModelInfo, ModelRef, ProviderInfo};
+use theme::Theme;
+use ui::widgets::{SliderDrag, SliderEvent};
+
 use crate::composer::view::control::ModelLabel;
 use crate::composer::view::editor::EditorGeometry;
-use theme::Theme;
-
+use crate::composer::view::model_card::{
+    CurrentModelView, ModelCardContent, ModelCardHandlers, ModelGroupView, ModelListView,
+    ModelMainView, ModelRowView, VariantView,
+};
 use crate::navigation::Navigation;
+use crate::providers::catalog::provider_rank;
+use crate::providers::models::matches_model_search;
 
 use self::editor::EditorAction;
+
+/// 模型卡片当前显示的页：推理强度主页与模型列表页。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ModelPickerPage {
+    Main,
+    Models,
+}
+
+/// 模型列表一次过滤、分组与排序后的快照。
+struct ModelListSnapshot {
+    groups: Vec<ModelGroupSnapshot>,
+    entries: Vec<ModelEntrySnapshot>,
+}
+
+impl ModelListSnapshot {
+    fn selected_index(
+        &self,
+        models: &[ModelOption],
+        selected: Option<&ModelOption>,
+    ) -> Option<usize> {
+        let selected = selected?;
+        self.entries.iter().position(|entry| {
+            models
+                .get(entry.option_index)
+                .is_some_and(|option| option.matches(&selected.provider_id, &selected.id))
+        })
+    }
+}
+
+struct ModelGroupSnapshot {
+    provider_name: String,
+    /// 指向 `ModelListSnapshot::entries` 的索引，保持显示顺序。
+    entry_indices: Vec<usize>,
+}
+
+struct ModelEntrySnapshot {
+    /// `Controls::models` 中的下标。
+    option_index: usize,
+    /// 滚动列表直接子元素中的显示项下标（组头也占一项）。
+    display_index: usize,
+}
 
 /// 输入区屏幕实体。主 agent 在会话路由中创建并渲染它。
 pub struct Screen {
@@ -65,7 +114,16 @@ pub struct Screen {
     /// 鼠标左键是否正在拖选文本。
     selecting: bool,
     model_picker_open: bool,
+    model_picker_page: ModelPickerPage,
+    /// 模型列表页当前高亮的可见模型下标（过滤、分组后的扁平顺序）。
     model_picker_active: Option<usize>,
+    /// 每次打开递增，给弹出动画提供独立且稳定的元素 ID。
+    model_picker_serial: usize,
+    model_search_focus: FocusHandle,
+    model_search_query: String,
+    model_scroll: ScrollHandle,
+    model_variant_drag: Option<SliderDrag>,
+    providers: Vec<ProviderInfo>,
     models_loaded: bool,
     model_request: Option<ModelRef>,
     /// 与 `controls.agents` 平行的后端代理 ID。
@@ -95,7 +153,14 @@ impl Screen {
             editor_geometry: EditorGeometry::new(),
             selecting: false,
             model_picker_open: false,
+            model_picker_page: ModelPickerPage::Main,
             model_picker_active: None,
+            model_picker_serial: 0,
+            model_search_focus: cx.focus_handle(),
+            model_search_query: String::new(),
+            model_scroll: ScrollHandle::default(),
+            model_variant_drag: None,
+            providers: Vec::new(),
             models_loaded: false,
             model_request: None,
             agent_ids: Vec::new(),
@@ -119,11 +184,27 @@ impl Screen {
         let default = default.map(ModelOption::from);
         self.controls.set_models(models, default);
         self.models_loaded = true;
-        self.model_picker_active = self.selected_model_index();
+        if self.model_picker_open
+            && self.model_picker_page == ModelPickerPage::Main
+            && !self.has_model_variants()
+        {
+            self.model_picker_page = ModelPickerPage::Models;
+            self.model_search_query.clear();
+            self.model_variant_drag = None;
+            self.scroll_model_list_top();
+        }
+        self.sync_model_active_to_selection();
         cx.notify();
     }
 
-    /// 把已确认生效的模型同步到控件显示。
+    /// 用服务端供应商目录替换显示名称来源。
+    pub fn set_providers(&mut self, providers: Vec<ProviderInfo>, cx: &mut Context<Self>) {
+        self.providers = providers;
+        self.sync_model_active_to_selection();
+        cx.notify();
+    }
+
+    /// 把已确认生效的模型同步到控件显示，并从引用恢复变体。
     pub fn apply_model(&mut self, model: &ModelRef, cx: &mut Context<Self>) {
         let selected = self
             .controls
@@ -131,20 +212,51 @@ impl Screen {
             .iter()
             .find(|candidate| candidate.matches(model.provider.as_str(), &model.model))
             .cloned();
-        if let Some(model) = selected {
-            self.controls.select_model(model);
-            self.model_picker_active = self.selected_model_index();
+        if let Some(mut selected) = selected {
+            let variant = model.variant.as_deref().unwrap_or("default");
+            // 引用里带了候选列表没有的变体时回退到默认档位，保持显示与生效模型一致。
+            if !selected.set_variant(variant) {
+                selected.variant = "default".to_owned();
+            }
+            self.controls.select_model(selected);
+            self.sync_model_active_to_selection();
             cx.notify();
         }
     }
 
-    fn selected_model_index(&self) -> Option<usize> {
-        self.controls.model.as_ref().and_then(|selected| {
-            self.controls
-                .models
-                .iter()
-                .position(|model| model.matches(&selected.provider_id, &selected.id))
-        })
+    /// 供应商显示名；目录尚未加载或名称为空时回退到供应商标识。
+    fn provider_name<'a>(&'a self, provider_id: &'a str) -> &'a str {
+        self.providers
+            .iter()
+            .find(|provider| provider.id.as_str() == provider_id)
+            .map(|provider| provider.name.as_str())
+            .filter(|name| !name.is_empty())
+            .unwrap_or(provider_id)
+    }
+
+    /// 当前模型是否声明了默认档位之外的推理强度变体。
+    fn has_model_variants(&self) -> bool {
+        self.controls
+            .model
+            .as_ref()
+            .is_some_and(ModelOption::has_variants)
+    }
+
+    /// 卡片当前是否展示模型列表页：页面切到列表，或当前模型没有可选变体。
+    fn shows_model_list(&self) -> bool {
+        self.model_picker_page == ModelPickerPage::Models || !self.has_model_variants()
+    }
+
+    /// 让模型列表页的高亮项跟随当前选中模型；没有可见模型时清除高亮。
+    fn sync_model_active_to_selection(&mut self) {
+        if !self.model_picker_open || !self.shows_model_list() {
+            self.model_picker_active = None;
+            return;
+        }
+        let snapshot = self.model_list_snapshot();
+        self.model_picker_active = snapshot
+            .selected_index(&self.controls.models, self.controls.model.as_ref())
+            .or_else(|| (!snapshot.entries.is_empty()).then_some(0));
     }
 
     /// 取走用户选择、等待主视图转发的模型切换请求。
@@ -236,8 +348,7 @@ impl Screen {
         self.selecting = false;
         self.attachments.clear();
         self.suggestions.close();
-        self.model_picker_open = false;
-        self.model_picker_active = None;
+        self.reset_model_picker();
         self.model_request = None;
         self.agent_request = None;
         self.shell_mode = false;
@@ -282,7 +393,7 @@ impl Screen {
         self.selecting = false;
         self.attachments.clear();
         self.suggestions.close();
-        self.model_picker_open = false;
+        self.reset_model_picker();
         self.shell_mode = false;
         self.submission = self.submission.on_submit();
         window.notify_text_input_changed(&self.focus_handle);
@@ -296,32 +407,44 @@ impl Screen {
         let popover_visible = self.suggestions.is_open() && !self.suggestions.items().is_empty();
 
         if self.model_picker_open {
+            if self.shows_model_list() {
+                self.handle_model_search_key(event, window, cx);
+                return;
+            }
             match key {
-                "up" => {
-                    self.move_model_active(-1);
+                "left" | "down" => {
+                    self.step_variant(-1, cx);
                     cx.stop_propagation();
-                    cx.notify();
                     return;
                 }
-                "down" => {
-                    self.move_model_active(1);
+                "right" | "up" => {
+                    self.step_variant(1, cx);
                     cx.stop_propagation();
-                    cx.notify();
+                    return;
+                }
+                "home" => {
+                    self.select_variant_index(0, cx);
+                    cx.stop_propagation();
+                    return;
+                }
+                "end" => {
+                    self.select_variant_index(usize::MAX, cx);
+                    cx.stop_propagation();
                     return;
                 }
                 "enter" | "return" if !modifiers.shift => {
-                    self.confirm_model_active(cx);
+                    self.open_models_page(window, cx);
                     cx.stop_propagation();
                     return;
                 }
                 "escape" => {
-                    self.model_picker_open = false;
+                    self.close_model_picker(window, cx);
                     cx.stop_propagation();
-                    cx.notify();
                     return;
                 }
                 _ => {
-                    self.model_picker_open = false;
+                    // 其他按键关闭卡片后继续按编辑器语义处理该键。
+                    self.reset_model_picker();
                     cx.notify();
                 }
             }
@@ -558,52 +681,285 @@ impl Screen {
         self.suggestions.open_commands(&query, &self.commands);
     }
 
-    fn toggle_model_picker(&mut self) {
-        self.model_picker_open = !self.model_picker_open;
+    /// 把模型卡片重置为关闭状态，并清掉临时搜索与拖动状态。
+    fn reset_model_picker(&mut self) {
+        self.model_picker_open = false;
+        self.model_picker_page = ModelPickerPage::Main;
+        self.model_picker_active = None;
+        self.model_search_query.clear();
+        self.model_variant_drag = None;
+    }
+
+    fn toggle_model_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.model_picker_open {
-            self.suggestions.close();
-            self.model_picker_active = self
-                .selected_model_index()
-                .or_else(|| (!self.controls.models.is_empty()).then_some(0));
+            self.close_model_picker(window, cx);
+            return;
+        }
+        self.suggestions.close();
+        self.model_picker_open = true;
+        self.model_picker_page = ModelPickerPage::Main;
+        self.model_picker_active = None;
+        self.model_picker_serial = self.model_picker_serial.wrapping_add(1);
+        self.model_search_query.clear();
+        self.model_variant_drag = None;
+        if self.has_model_variants() {
+            window.focus(&self.focus_handle, cx);
+            cx.notify();
+        } else {
+            // 没有推理强度档位的模型没有主页可看，直接打开模型列表。
+            self.open_models_page(window, cx);
         }
     }
 
-    fn request_model(&mut self, model: ModelOption, cx: &mut Context<Self>) {
-        self.model_picker_open = false;
-        if self
-            .controls
-            .model
-            .as_ref()
-            .is_some_and(|current| current.matches(&model.provider_id, &model.id))
-        {
-            cx.notify();
-            return;
-        }
-        self.model_request = Some(model.model_ref());
+    fn close_model_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.reset_model_picker();
+        window.focus(&self.focus_handle, cx);
         cx.notify();
     }
 
-    fn move_model_active(&mut self, delta: isize) {
-        let len = self.controls.models.len();
-        if len == 0 {
-            self.model_picker_active = None;
+    fn open_models_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.model_picker_page = ModelPickerPage::Models;
+        self.model_search_query.clear();
+        self.model_variant_drag = None;
+        self.sync_model_active_to_selection();
+        self.scroll_model_list_top();
+        window.focus(&self.model_search_focus, cx);
+        cx.notify();
+    }
+
+    fn back_to_main(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.model_picker_page = ModelPickerPage::Main;
+        self.model_picker_active = None;
+        self.model_search_query.clear();
+        self.model_variant_drag = None;
+        window.focus(&self.focus_handle, cx);
+        cx.notify();
+    }
+
+    /// 按搜索词过滤模型，再按流行度排序供应商、按名称排序组内模型。
+    fn model_list_snapshot(&self) -> ModelListSnapshot {
+        struct GroupBuilder {
+            provider_id: String,
+            provider_name: String,
+            sort_key: String,
+            option_indices: Vec<usize>,
+        }
+
+        let query = self.model_search_query.as_str();
+        let mut builders: Vec<GroupBuilder> = Vec::new();
+        for (option_index, option) in self.controls.models.iter().enumerate() {
+            let provider_name = self.provider_name(&option.provider_id);
+            let values = [option.display_name(), option.id.as_str(), provider_name];
+            if !matches_model_search(query, &values) {
+                continue;
+            }
+            if let Some(group) = builders
+                .iter_mut()
+                .find(|group| group.provider_id == option.provider_id)
+            {
+                group.option_indices.push(option_index);
+            } else {
+                builders.push(GroupBuilder {
+                    provider_id: option.provider_id.clone(),
+                    provider_name: provider_name.to_owned(),
+                    sort_key: provider_name.to_lowercase(),
+                    option_indices: vec![option_index],
+                });
+            }
+        }
+        builders.sort_by(|a, b| {
+            provider_rank(&a.provider_id)
+                .cmp(&provider_rank(&b.provider_id))
+                .then_with(|| a.sort_key.cmp(&b.sort_key))
+        });
+
+        let mut entries = Vec::new();
+        let mut groups = Vec::with_capacity(builders.len());
+        let mut display_index = 0;
+        for mut builder in builders {
+            builder.option_indices.sort_by_cached_key(|&option_index| {
+                self.controls.models[option_index]
+                    .display_name()
+                    .to_lowercase()
+            });
+            // 每个分组头在滚动容器里占一个直接子元素。
+            display_index += 1;
+            let mut entry_indices = Vec::with_capacity(builder.option_indices.len());
+            for option_index in builder.option_indices {
+                entry_indices.push(entries.len());
+                entries.push(ModelEntrySnapshot {
+                    option_index,
+                    display_index,
+                });
+                display_index += 1;
+            }
+            groups.push(ModelGroupSnapshot {
+                provider_name: builder.provider_name,
+                entry_indices,
+            });
+        }
+        ModelListSnapshot { groups, entries }
+    }
+
+    /// 过滤结果变化后把高亮重置为第一条可见模型。
+    fn reset_model_active(&mut self) {
+        let snapshot = self.model_list_snapshot();
+        self.model_picker_active = (!snapshot.entries.is_empty()).then_some(0);
+    }
+
+    fn scroll_model_list_top(&self) {
+        self.model_scroll.set_offset(point(px(0.), px(0.)));
+    }
+
+    fn handle_model_search_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.stop_propagation();
+        let key = event.keystroke.key.as_str();
+        let modifiers = event.keystroke.modifiers;
+        match key {
+            "escape" => {
+                if !self.model_search_query.is_empty() {
+                    self.clear_model_search(window, cx);
+                } else if self.has_model_variants() {
+                    self.back_to_main(window, cx);
+                } else {
+                    self.close_model_picker(window, cx);
+                }
+            }
+            "up" => self.move_model_active(-1, cx),
+            "down" => self.move_model_active(1, cx),
+            "enter" | "return" if !modifiers.shift => {
+                self.confirm_model_active(window, cx);
+            }
+            _ => {
+                if modifiers.control || modifiers.alt || modifiers.platform {
+                    return;
+                }
+                if crate::module::edit_query(&mut self.model_search_query, event) {
+                    self.reset_model_active();
+                    self.scroll_model_list_top();
+                    cx.notify();
+                }
+            }
+        }
+    }
+
+    fn clear_model_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.model_search_query.clear();
+        self.reset_model_active();
+        self.scroll_model_list_top();
+        window.focus(&self.model_search_focus, cx);
+        cx.notify();
+    }
+
+    fn select_model_row(
+        &mut self,
+        option_index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(model) = self.controls.models.get(option_index).cloned() else {
+            return;
+        };
+        self.request_model(model, window, cx);
+    }
+
+    fn request_model(&mut self, model: ModelOption, window: &mut Window, cx: &mut Context<Self>) {
+        self.reset_model_picker();
+        let unchanged = self.controls.model.as_ref().is_some_and(|current| {
+            current.matches(&model.provider_id, &model.id) && current.variant == model.variant
+        });
+        if !unchanged {
+            self.model_request = Some(model.model_ref());
+        }
+        window.focus(&self.focus_handle, cx);
+        cx.notify();
+    }
+
+    fn set_variant(&mut self, variant: &str, cx: &mut Context<Self>) {
+        if !self.controls.set_model_variant(variant) {
             return;
         }
-        self.model_picker_active = Some(match self.model_picker_active {
+        self.model_request = self.controls.model.as_ref().map(ModelOption::model_ref);
+        cx.notify();
+    }
+
+    /// 按方向键在变体档位间移动，边界处停住不循环。
+    fn step_variant(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let Some(current) = self.controls.model.as_ref() else {
+            return;
+        };
+        let last = current.variant_options().len() as isize - 1;
+        let next = (current.variant_index() as isize + delta).clamp(0, last);
+        self.select_variant_index(next as usize, cx);
+    }
+
+    fn select_variant_index(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(current) = self.controls.model.as_ref() else {
+            return;
+        };
+        let options = current.variant_options();
+        if options.is_empty() {
+            return;
+        }
+        let index = index.min(options.len() - 1);
+        let variant = options[index].to_owned();
+        self.set_variant(&variant, cx);
+    }
+
+    fn handle_variant_event(&mut self, event: SliderEvent, cx: &mut Context<Self>) {
+        match event {
+            SliderEvent::Drag { drag, .. } => {
+                self.model_variant_drag = Some(drag);
+                cx.notify();
+            }
+            SliderEvent::Commit(index) => {
+                self.model_variant_drag = None;
+                self.select_variant_index(index, cx);
+                cx.notify();
+            }
+            SliderEvent::Cancel => {
+                self.model_variant_drag = None;
+                cx.notify();
+            }
+        }
+    }
+
+    fn move_model_active(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let snapshot = self.model_list_snapshot();
+        let len = snapshot.entries.len();
+        if len == 0 {
+            self.model_picker_active = None;
+            cx.notify();
+            return;
+        }
+        let next = match self.model_picker_active {
             Some(index) => (index as isize + delta).rem_euclid(len as isize) as usize,
             None if delta < 0 => len - 1,
             None => 0,
-        });
+        };
+        self.model_picker_active = Some(next);
+        self.model_scroll
+            .scroll_to_item(snapshot.entries[next].display_index);
+        cx.notify();
     }
 
-    fn confirm_model_active(&mut self, cx: &mut Context<Self>) {
-        if let Some(model) = self
-            .model_picker_active
-            .and_then(|index| self.controls.models.get(index))
-            .cloned()
-        {
-            self.request_model(model, cx);
-        }
+    fn confirm_model_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(active) = self.model_picker_active else {
+            return;
+        };
+        let snapshot = self.model_list_snapshot();
+        let Some(entry) = snapshot.entries.get(active) else {
+            return;
+        };
+        let Some(model) = self.controls.models.get(entry.option_index).cloned() else {
+            return;
+        };
+        self.request_model(model, window, cx);
     }
 
     fn confirm_suggestion(&mut self, cx: &mut Context<Self>) {
@@ -681,7 +1037,7 @@ impl Screen {
         )
     }
 
-    fn render_toolbar(&self, theme: &Theme, cx: &mut Context<Self>) -> Div {
+    fn render_toolbar(&self, theme: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
         let weak = cx.weak_entity();
         let on_agent = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
             let _ = weak.update(cx, |this, cx| {
@@ -700,9 +1056,7 @@ impl Screen {
             }
             cx.stop_propagation();
             let _ = weak.update(cx, |this, cx| {
-                this.toggle_model_picker();
-                window.focus(&this.focus_handle, cx);
-                cx.notify();
+                this.toggle_model_picker(window, cx);
             });
         };
         let weak = cx.weak_entity();
@@ -715,67 +1069,176 @@ impl Screen {
         let submit = self.submit_button(theme, cx);
 
         let attach = crate::composer::view::control::attach_button(theme, on_attach);
-        let agent = crate::composer::view::control::agent_button(theme, &self.controls.agent, on_agent);
-        let model = crate::composer::view::control::model_wrapper(crate::composer::view::control::model_button(
-            theme,
-            self.controls.model.as_ref().map(|model| ModelLabel {
-                provider_id: &model.provider_id,
-                name: model.display_name(),
-            }),
-            self.model_picker_open,
-            on_model,
-        ));
+        let agent =
+            crate::composer::view::control::agent_button(theme, &self.controls.agent, on_agent);
+        let panel = if self.model_picker_open {
+            Some(self.render_model_card(theme, window, cx))
+        } else {
+            None
+        };
+        let model = crate::composer::view::control::model_wrapper(
+            crate::composer::view::control::model_button(
+                theme,
+                self.controls.model.as_ref().map(|model| ModelLabel {
+                    provider_name: self.provider_name(&model.provider_id),
+                    name: model.display_name(),
+                }),
+                self.model_picker_open,
+                on_model,
+            ),
+            panel,
+        );
 
         crate::composer::view::control::toolbar(theme, attach, agent, model, submit)
     }
 
-    fn render_model_picker(&self, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
-        let rows: Vec<Stateful<Div>> =
-            self.controls
-                .models
+    fn render_model_card(
+        &self,
+        theme: &Theme,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let content = if !self.shows_model_list() {
+            let current = self.controls.model.as_ref();
+            let provider = current
+                .map(|model| self.provider_name(&model.provider_id))
+                .filter(|name| !name.is_empty());
+            ModelCardContent::Main(ModelMainView {
+                current: CurrentModelView {
+                    provider,
+                    name: current.map(ModelOption::display_name).unwrap_or_default(),
+                },
+                variant: VariantView {
+                    label: current
+                        .map(|model| variant_label(&model.variant))
+                        .unwrap_or_default(),
+                    options: current
+                        .map(|model| model.variant_options().len())
+                        .unwrap_or(1)
+                        .max(1),
+                    selected: current.map(ModelOption::variant_index).unwrap_or_default(),
+                    drag: self.model_variant_drag,
+                },
+            })
+        } else {
+            let snapshot = self.model_list_snapshot();
+            let groups = snapshot
+                .groups
                 .iter()
-                .enumerate()
-                .map(|(index, option)| {
-                    let model = option.clone();
-                    let weak = cx.weak_entity();
-                    let on_click = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                        let _ = weak.update(cx, |this, cx| {
-                            this.request_model(model.clone(), cx);
-                        });
-                    };
-                    let selected =
-                        self.controls.model.as_ref().is_some_and(|current| {
-                            current.matches(&option.provider_id, &option.id)
-                        });
-                    let active = self.model_picker_active == Some(index);
-                    crate::composer::view::control::model_row(
-                        theme,
-                        format!("composer-model-{}-{}", option.provider_id, option.id).into(),
-                        option.display_name(),
-                        &option.provider_id,
-                        selected,
-                        active,
-                        on_click,
-                    )
+                .map(|group| {
+                    let rows = group
+                        .entry_indices
+                        .iter()
+                        .map(|&entry_index| {
+                            let entry = &snapshot.entries[entry_index];
+                            let option = &self.controls.models[entry.option_index];
+                            let selected = self.controls.model.as_ref().is_some_and(|current| {
+                                current.matches(&option.provider_id, &option.id)
+                            });
+                            ModelRowView {
+                                option_index: entry.option_index,
+                                name: option.display_name(),
+                                selected,
+                                active: self.model_picker_active == Some(entry_index),
+                            }
+                        })
+                        .collect();
+                    ModelGroupView {
+                        provider_name: group.provider_name.clone(),
+                        rows,
+                    }
                 })
                 .collect();
-        let weak = cx.weak_entity();
-        let on_out = move |_: &MouseDownEvent, _: &mut Window, cx: &mut App| {
-            let _ = weak.update(cx, |this, cx| {
-                if this.model_picker_open {
-                    this.model_picker_open = false;
-                    cx.notify();
-                }
-            });
+            let empty_label = if !self.model_search_query.trim().is_empty() {
+                "未找到模型"
+            } else if self.models_loaded {
+                "暂无可用模型"
+            } else {
+                "正在加载模型…"
+            };
+            ModelCardContent::Models(ModelListView {
+                has_variants: self.has_model_variants(),
+                query: self.model_search_query.as_str(),
+                groups,
+                empty_label,
+            })
         };
-        let empty_label = if self.models_loaded {
-            "暂无可用模型"
-        } else {
-            "正在加载模型…"
-        };
-        let count = self.controls.models.len();
 
-        crate::composer::view::control::model_picker(theme, rows, count, empty_label, on_out)
+        let handlers = ModelCardHandlers {
+            on_variant: {
+                let weak = cx.weak_entity();
+                Rc::new(move |event, _window, cx| {
+                    let _ = weak.update(cx, |this, cx| {
+                        this.handle_variant_event(event, cx);
+                    });
+                })
+            },
+            on_open_models: {
+                let weak = cx.weak_entity();
+                Rc::new(move |_event, window, cx| {
+                    let _ = weak.update(cx, |this, cx| {
+                        this.open_models_page(window, cx);
+                    });
+                })
+            },
+            on_back: {
+                let weak = cx.weak_entity();
+                Rc::new(move |_event, window, cx| {
+                    let _ = weak.update(cx, |this, cx| {
+                        this.back_to_main(window, cx);
+                    });
+                })
+            },
+            on_search_key: {
+                let weak = cx.weak_entity();
+                Rc::new(move |event, window, cx| {
+                    let _ = weak.update(cx, |this, cx| {
+                        this.handle_model_search_key(event, window, cx);
+                    });
+                })
+            },
+            on_clear_search: {
+                let weak = cx.weak_entity();
+                Rc::new(move |_event, window, cx| {
+                    let _ = weak.update(cx, |this, cx| {
+                        this.clear_model_search(window, cx);
+                    });
+                })
+            },
+            on_select: {
+                let weak = cx.weak_entity();
+                Rc::new(move |option_index, _event, window, cx| {
+                    let _ = weak.update(cx, |this, cx| {
+                        this.select_model_row(option_index, window, cx);
+                    });
+                })
+            },
+            on_out: {
+                let weak = cx.weak_entity();
+                Rc::new(move |_event, window, cx| {
+                    let _ = weak.update(cx, |this, cx| {
+                        if this.model_picker_open {
+                            // 搜索框随卡片移除，不能让焦点停在已卸载的输入句柄上。
+                            if this.model_search_focus.is_focused(window) {
+                                window.blur(cx);
+                            }
+                            this.reset_model_picker();
+                            cx.notify();
+                        }
+                    });
+                })
+            },
+        };
+
+        crate::composer::view::model_card::render(
+            theme,
+            window,
+            content,
+            self.model_picker_serial,
+            &self.model_scroll,
+            &self.model_search_focus,
+            handlers,
+        )
     }
 
     fn submit_button(&self, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -801,19 +1264,15 @@ impl Screen {
 impl Render for Screen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::from_appearance(window.appearance());
-        let popover = if self.model_picker_open {
-            Some(self.render_model_picker(&theme, cx))
-        } else {
-            let this = cx.weak_entity();
-            let on_pick = move |id: &str, _: &ClickEvent, window: &mut Window, cx: &mut App| {
-                let _ = this.update(cx, |this, cx| {
-                    this.pick_suggestion(id);
-                    this.notify_text_changed(window);
-                    cx.notify();
-                });
-            };
-            suggestions::render(&theme, &self.suggestions, on_pick)
+        let this = cx.weak_entity();
+        let on_pick = move |id: &str, _: &ClickEvent, window: &mut Window, cx: &mut App| {
+            let _ = this.update(cx, |this, cx| {
+                this.pick_suggestion(id);
+                this.notify_text_changed(window);
+                cx.notify();
+            });
         };
+        let popover = suggestions::render(&theme, &self.suggestions, on_pick);
         let attachment_strip = if self.attachments.is_empty() {
             None
         } else {
@@ -831,8 +1290,17 @@ impl Render for Screen {
             ))
         };
         let editor = self.render_editor(&theme, window, cx);
-        let toolbar = self.render_toolbar(&theme, cx);
+        let toolbar = self.render_toolbar(&theme, window, cx);
 
         crate::composer::view::control::screen(&theme, popover, attachment_strip, editor, toolbar)
+    }
+}
+
+/// 变体标签：取变体 ID 首字母大写，对应 CSS `capitalize`。
+fn variant_label(variant: &str) -> String {
+    let mut chars = variant.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
     }
 }

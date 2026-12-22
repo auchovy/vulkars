@@ -487,12 +487,16 @@ impl SubmissionState {
     }
 }
 
-/// 输入框模型选择器中的一个候选模型。
+/// 输入框模型选择器中的一个候选模型及其可用变体。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModelOption {
     pub provider_id: String,
     pub id: String,
     pub name: String,
+    /// 模型声明的变体 ID，不含默认档位。
+    pub variants: Vec<String>,
+    /// 当前变体 ID；`"default"` 表示不指定变体。
+    pub variant: String,
 }
 
 impl ModelOption {
@@ -508,8 +512,46 @@ impl ModelOption {
         }
     }
 
+    /// 推理强度选项，首项固定为 `"default"`。
+    pub fn variant_options(&self) -> Vec<&str> {
+        let mut options = Vec::with_capacity(self.variants.len() + 1);
+        options.push("default");
+        options.extend(self.variants.iter().map(String::as_str));
+        options
+    }
+
+    /// 是否存在默认档位之外的变体。
+    pub fn has_variants(&self) -> bool {
+        !self.variants.is_empty()
+    }
+
+    /// 当前变体在 [`variant_options`](Self::variant_options) 中的下标。
+    pub fn variant_index(&self) -> usize {
+        if self.variant == "default" {
+            return 0;
+        }
+        self.variants
+            .iter()
+            .position(|item| *item == self.variant)
+            .map_or(0, |index| index + 1)
+    }
+
+    /// 切换到指定变体；变体不存在或与当前相同返回 `false`。
+    pub fn set_variant(&mut self, variant: &str) -> bool {
+        if variant != "default" && !self.variants.iter().any(|item| item == variant) {
+            return false;
+        }
+        if self.variant == variant {
+            return false;
+        }
+        self.variant = variant.to_owned();
+        true
+    }
+
     pub fn model_ref(&self) -> ModelRef {
-        ModelRef::new(self.provider_id.clone(), self.id.clone())
+        let mut reference = ModelRef::new(self.provider_id.clone(), self.id.clone());
+        reference.variant = (self.variant != "default").then(|| self.variant.clone());
+        reference
     }
 }
 
@@ -519,19 +561,23 @@ impl From<ModelInfo> for ModelOption {
             provider_id: model.provider_id.as_str().to_owned(),
             id: model.id,
             name: model.name,
+            variants: model
+                .variants
+                .into_iter()
+                .map(|variant| variant.id)
+                .collect(),
+            variant: "default".to_owned(),
         }
     }
 }
 
-/// 当前智能体、模型与变体，以及各自的可选项。
+/// 当前智能体与模型，以及各自的可选项。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Controls {
     pub agents: Vec<String>,
     pub agent: String,
     pub models: Vec<ModelOption>,
     pub model: Option<ModelOption>,
-    pub variants: Vec<String>,
-    pub variant: String,
 }
 
 impl Default for Controls {
@@ -541,8 +587,6 @@ impl Default for Controls {
             agent: "Auto".into(),
             models: Vec::new(),
             model: None,
-            variants: vec!["默认".into(), "高".into(), "低".into()],
-            variant: "默认".into(),
         }
     }
 }
@@ -568,20 +612,22 @@ impl Controls {
         self.agents = agents;
     }
 
-    pub fn cycle_variant(&mut self) {
-        cycle(&self.variants, &mut self.variant);
-    }
-
-    /// 用模型目录替换候选；当前选择仍可用时保留，否则回退到默认模型或首个候选。
+    /// 用模型目录替换候选；当前选择仍可用时保留并迁移仍有效的变体，
+    /// 否则回退到默认模型或首个候选。
     pub fn set_models(&mut self, models: Vec<ModelOption>, default: Option<ModelOption>) {
         let current = self.model.take();
         self.models = models;
-        self.model = current
+        let selected = current
             .and_then(|current| {
-                self.models
+                let mut selected = self
+                    .models
                     .iter()
-                    .find(|model| model.matches(&current.provider_id, &current.id))
-                    .cloned()
+                    .find(|model| model.matches(&current.provider_id, &current.id))?
+                    .clone();
+                if current.variant != "default" {
+                    selected.set_variant(&current.variant);
+                }
+                Some(selected)
             })
             .or_else(|| {
                 default.and_then(|default| {
@@ -592,11 +638,39 @@ impl Controls {
                 })
             })
             .or_else(|| self.models.first().cloned());
+        if let Some(selected) = selected {
+            self.sync_variant_to_models(&selected);
+            self.model = Some(selected);
+        }
     }
 
-    /// 确认并选中模型。
+    /// 确认并选中模型，并把变体同步到候选列表中的同一模型。
     pub fn select_model(&mut self, model: ModelOption) {
+        self.sync_variant_to_models(&model);
         self.model = Some(model);
+    }
+
+    /// 切换当前模型的变体并同步候选列表；变体无效或与当前相同时返回 `false`。
+    pub fn set_model_variant(&mut self, variant: &str) -> bool {
+        let Some(current) = self.model.as_mut() else {
+            return false;
+        };
+        if !current.set_variant(variant) {
+            return false;
+        }
+        let current = current.clone();
+        self.sync_variant_to_models(&current);
+        true
+    }
+
+    fn sync_variant_to_models(&mut self, model: &ModelOption) {
+        if let Some(option) = self
+            .models
+            .iter_mut()
+            .find(|option| option.matches(&model.provider_id, &model.id))
+        {
+            option.set_variant(&model.variant);
+        }
     }
 }
 

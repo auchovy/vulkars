@@ -7,6 +7,8 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use crate::shell::view::resize::{PanelResize, ResizeEdge, ResizeEvent};
+use crate::shell::view::root::{ShellBanner, ShellView};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, ClipboardItem, Context, Entity, Render, Subscription,
     TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowOptions, div, point, prelude::*,
@@ -23,10 +25,8 @@ use protocol::model::ModelRef;
 use protocol::permission::PermissionReply;
 use protocol::plugin::PluginLocalEntry;
 use protocol::session::{SessionCompactionRequest, SessionInfo};
-use tokio::sync::mpsc;
-use crate::shell::view::resize::{PanelResize, ResizeEdge, ResizeEvent};
-use crate::shell::view::root::{ShellBanner, ShellView};
 use theme::Theme;
+use tokio::sync::mpsc;
 
 use crate::composer;
 use crate::editor;
@@ -250,10 +250,7 @@ impl VulkarsApp {
         });
         let side_panel = cx.observe(&self.side_panel, |this, side_panel, cx| {
             let (toggle, close) = side_panel.update(cx, |panel, _| {
-                (
-                    panel.take_toggle_requested(),
-                    panel.take_close_requested(),
-                )
+                (panel.take_toggle_requested(), panel.take_close_requested())
             });
             if toggle {
                 this.toggle_side_panel(cx);
@@ -492,6 +489,8 @@ impl VulkarsApp {
             }
             BackendEvent::Providers { providers } => {
                 self.settings
+                    .update(cx, |screen, cx| screen.set_providers(providers.clone(), cx));
+                self.composer
                     .update(cx, |screen, cx| screen.set_providers(providers, cx));
                 cx.notify();
             }
@@ -1783,7 +1782,8 @@ impl Render for VulkarsApp {
                                 move |action: crate::session::view::header::HeaderAction,
                                       _window: &mut Window,
                                       cx: &mut App| {
-                                    let crate::session::view::header::HeaderAction::Command(index) = action;
+                                    let crate::session::view::header::HeaderAction::Command(index) =
+                                        action;
                                     if let Some(id) =
                                         session::header::HEADER_COMMANDS.get(index).copied()
                                     {
@@ -1902,10 +1902,9 @@ impl Render for VulkarsApp {
         )
         // Electron 只在 macOS 的侧栏右缘画发丝分割线，Windows 保持无分割的表面；
         // 完全收起后不再保留边框，避免主区域左缘多出一条竖线。
-        .when(
-            cfg!(target_os = "macos") && sidebar_animated > 0.5,
-            |el| el.border_r_1().border_color(theme.colors.hairline),
-        )
+        .when(cfg!(target_os = "macos") && sidebar_animated > 0.5, |el| {
+            el.border_r_1().border_color(theme.colors.hairline)
+        })
         .into_any_element();
         let side_panel_dragging = dragging == Some(ResizeTarget::SidePanel);
         let side_panel_target = if side_panel_visible {
