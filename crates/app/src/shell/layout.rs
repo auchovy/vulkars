@@ -464,6 +464,11 @@ impl LayoutState {
         self.sidebar.opened && !matches!(route, Route::Settings { .. })
     }
 
+    /// 当前路由下右侧面板是否显示：面板属于会话，离开会话路由后隐藏。
+    pub fn side_panel_visible_on(&self, route: &Route) -> bool {
+        self.review.panel_opened && matches!(route, Route::Session { .. })
+    }
+
     /// 从存储值恢复布局并执行 Electron 的旧格式迁移：
     /// `sidebar.workspaces` 布尔值改为 `workspacesDefault`；缺少 `tab` 的
     /// `fileTree` 视为旧文件树并恢复默认宽度；`review` 缺少 `panelOpened`

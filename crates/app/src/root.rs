@@ -1967,7 +1967,7 @@ impl Render for VulkarsApp {
                                 title: &title,
                                 workspace: None,
                                 branch: None,
-                                review_open: self.layout.panel_opened() && !settings_open,
+                                review_open: self.layout.side_panel_visible_on(&route),
                             },
                             on_review,
                         );
@@ -2099,7 +2099,7 @@ impl Render for VulkarsApp {
             )
             .into_any_element()
         });
-        let side_panel = (self.layout.panel_opened() && !settings_open).then(|| {
+        let side_panel = self.layout.side_panel_visible_on(&route).then(|| {
             crate::shell::view::resize::panel(
                 &theme,
                 PanelResize {

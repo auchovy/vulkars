@@ -19,6 +19,10 @@ use ui::widgets;
 const WINDOW_CONTROLS_WIDTH: f32 = 138.;
 const WINDOW_CONTROL_WIDTH: f32 = 46.;
 const WINDOW_CONTROL_ICON: f32 = 10.;
+/// 工作区标题行的左右内边距。
+const SESSION_HEADER_PADDING: f32 = 20.;
+/// macOS 红绿灯占位后侧栏开关的固定横坐标，侧栏开合时位置不变。
+const SIDEBAR_TOGGLE_INSET: f32 = 88.;
 
 /// 主标题栏视图数据。
 pub struct TitlebarView {
@@ -248,8 +252,8 @@ pub fn render_session(
         return render_session_windows(theme, view, menu, on_toggle_sidebar);
     }
     let macos = cfg!(target_os = "macos");
-    // 空态（首页与草稿）只有可拖拽的透明条、侧栏开关与窗口控件，不显示菜单栏与会话控件。
-    let menu = if view.empty { None } else { menu };
+    // macOS 使用系统菜单栏；空态（首页与草稿）也不显示自绘菜单栏。
+    let menu = if macos || view.empty { None } else { menu };
     let (sidebar_head, leading): (Option<Div>, Option<Div>) = if view.sidebar_open {
         (
             Some(sidebar_head(
@@ -259,7 +263,15 @@ pub fn render_session(
                 view.sidebar_width,
                 on_toggle_sidebar,
             )),
-            (!view.empty).then(|| nav_controls(theme)),
+            (!view.empty).then(|| {
+                div()
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .pb(px(4.))
+                    .child(nav_controls(theme))
+            }),
         )
     } else {
         (
@@ -270,7 +282,10 @@ pub fn render_session(
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .when(macos, |el| el.pl(px(88.)))
+                    .when(macos, |el| {
+                        el.pl(px(SIDEBAR_TOGGLE_INSET - SESSION_HEADER_PADDING))
+                    })
+                    .when(!view.empty, |el| el.pb(px(4.)))
                     .child(sidebar_toggle_button(theme, on_toggle_sidebar))
                     .when_some(menu, |el, menu| el.child(menu))
                     .when(!view.empty, |el| el.child(nav_controls(theme))),
@@ -409,7 +424,6 @@ fn sidebar_head(
     sidebar_width: Pixels,
     on_toggle_sidebar: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
-    let menu = if macos { None } else { menu };
     div()
         .relative()
         .w(sidebar_width)
@@ -419,9 +433,10 @@ fn sidebar_head(
         .items_center()
         .gap(px(8.))
         .pr(px(8.))
-        .pb(px(4.))
-        .when(macos, |el| el.justify_end().pl(px(88.)))
-        .when(!macos, |el| el.justify_start().pl(px(6.)))
+        .when(macos, |el| {
+            el.justify_start().pl(px(SIDEBAR_TOGGLE_INSET))
+        })
+        .when(!macos, |el| el.justify_start().pl(px(SESSION_HEADER_PADDING)))
         .bg(theme.colors.sidebar_bg)
         .on_mouse_down(MouseButton::Left, titlebar_mouse_down)
         .child(sidebar_toggle_button(theme, on_toggle_sidebar))
@@ -462,7 +477,7 @@ fn session_main_segment(
             .flex_shrink_0()
             .flex()
             .items_center()
-            .px(px(20.))
+            .px(px(SESSION_HEADER_PADDING))
             .bg(theme.colors.main_bg)
             .when_some(leading, |el, leading| el.child(leading))
             .on_mouse_down(MouseButton::Left, titlebar_mouse_down);
