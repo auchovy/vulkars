@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::id::{MessageId, SessionId};
-use crate::inbox::InboxDelivery;
+use crate::queue::QueueDelivery;
 use crate::message::{Message, MessageCursor};
 use crate::model::{ModelRef, TokenUsage};
 use crate::permission::PermissionRuleset;
@@ -94,7 +94,7 @@ pub struct SessionPromptRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<BTreeMap<String, Value>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub delivery: Option<InboxDelivery>,
+    pub delivery: Option<QueueDelivery>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resume: Option<bool>,
 }
@@ -134,7 +134,7 @@ pub struct SessionCompactionRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<MessageId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub delivery: Option<InboxDelivery>,
+    pub delivery: Option<QueueDelivery>,
 }
 
 /// 会话 durable 事件日志的一条记录。

@@ -13,10 +13,12 @@ use protocol::config::ConfigInfo;
 use protocol::diff::FileDiffInfo;
 use protocol::error::SessionError;
 use protocol::event::{Event, ExecutionInterruptReason};
+use protocol::form::{FormCreateRequest, FormState};
 use protocol::id::{MessageId, SessionId};
 use protocol::message::{ContentPart, Message, Role, ToolCall, ToolResult};
 use protocol::model::{FinishReason, ModelSelection, TokenUsage};
 use protocol::permission::{PermissionEffect, PermissionReply};
+use serde_json::json;
 use tokio::sync::watch;
 
 use crate::bus::EventBus;
@@ -24,6 +26,7 @@ use crate::clock::now_millis;
 use crate::compaction::{self, CompactionDeps, CompactionReason};
 use crate::config::KernelConfig;
 use crate::error::{KernelError, ProviderFailureKind};
+use crate::form::FormBroker;
 use crate::ids;
 use crate::model::{ModelRequest, ModelStreamEvent, ResolvedModel, RetryDecision, RetryPolicy};
 use crate::permission::{PermissionBroker, PermissionResolution};
@@ -46,12 +49,14 @@ pub(crate) struct Run {
     pub(crate) store: Arc<dyn SessionStore>,
     pub(crate) bus: EventBus,
     pub(crate) permissions: Arc<PermissionBroker>,
+    pub(crate) forms: Arc<FormBroker>,
     pub(crate) tools: ToolCatalog,
     pub(crate) executor: Arc<dyn ToolExecutor>,
     pub(crate) cancel: watch::Receiver<bool>,
     pub(crate) title: Option<TitleDeps>,
     pub(crate) compaction: CompactionDeps,
     pub(crate) changes: Vec<FileChange>,
+    pub(crate) interrupted_by_tool: bool,
 }
 
 /// 本回合内单个文件的修改前后内容，用于生成回合 diff。
@@ -255,7 +260,7 @@ async fn run_step(run: &mut Run) -> Result<StepOutcome, KernelError> {
         }
         let result = execute_tool(run, &assistant_message_id, call).await?;
         persist_tool_result(run, result)?;
-        if cancelled(run) {
+        if run.interrupted_by_tool || cancelled(run) {
             interrupted = true;
         }
     }
@@ -1058,6 +1063,10 @@ async fn execute_tool(
         PermissionEffect::Allow => {}
     }
 
+    if call.name == crate::tool::question::NAME {
+        return execute_question(run, assistant_message_id, &call).await;
+    }
+
     let capture = capture_before(run, &call);
     let tool_started = now_millis();
     let execution = tokio::select! {
@@ -1097,6 +1106,111 @@ async fn execute_tool(
                 true,
             )
         }
+    }
+}
+
+const QUESTION_DISMISSED: &str = "The user dismissed this question";
+
+/// 执行 `question` 工具：创建表单并阻塞等待用户答复或取消。
+async fn execute_question(
+    run: &mut Run,
+    assistant_message_id: &MessageId,
+    call: &ToolCall,
+) -> Result<ToolResult, KernelError> {
+    let questions = match crate::tool::question::parse(call.arguments.clone()) {
+        Ok(questions) => questions,
+        Err(error) => {
+            let message = error.to_string();
+            return finish_tool(
+                run,
+                assistant_message_id,
+                call,
+                message.clone(),
+                true,
+                Some(tool_error("tool.execution", message)),
+                false,
+            );
+        }
+    };
+    let mut metadata = BTreeMap::new();
+    metadata.insert("kind".to_owned(), json!("question"));
+    metadata.insert(
+        "tool".to_owned(),
+        json!({
+            "messageID": assistant_message_id.as_str(),
+            "id": call.id,
+        }),
+    );
+    let session_id = run.session.info.id.clone();
+    let request = FormCreateRequest {
+        id: None,
+        title: "Questions".to_owned(),
+        metadata: Some(metadata),
+        fields: crate::tool::question::fields(&questions),
+    };
+    let (form, waiter) = match run.forms.ask(session_id.clone(), request) {
+        Ok(created) => created,
+        Err(error) => {
+            let message = error.to_string();
+            return finish_tool(
+                run,
+                assistant_message_id,
+                call,
+                message.clone(),
+                true,
+                Some(tool_error("tool.execution", message)),
+                false,
+            );
+        }
+    };
+    let state = tokio::select! {
+        biased;
+        _ = wait_cancelled(run.cancel.clone()) => {
+            let _ = run.forms.cancel(&session_id, &form.id, None);
+            return finish_tool(
+                run,
+                assistant_message_id,
+                call,
+                INTERRUPTED.to_owned(),
+                true,
+                Some(tool_error("aborted", INTERRUPTED)),
+                false,
+            );
+        }
+        state = waiter => state.unwrap_or(FormState::Cancelled { message: None }),
+    };
+    match state {
+        FormState::Answered { answer } => {
+            let answers = crate::tool::question::answers(questions.len(), &answer);
+            let content = crate::tool::question::model_content(&questions, &answers);
+            finish_tool(run, assistant_message_id, call, content, false, None, true)
+        }
+        FormState::Cancelled {
+            message: Some(message),
+        } => finish_tool(
+            run,
+            assistant_message_id,
+            call,
+            message.clone(),
+            true,
+            Some(tool_error("tool.execution", message)),
+            true,
+        ),
+        FormState::Cancelled { message: None } => {
+            run.interrupted_by_tool = true;
+            finish_tool(
+                run,
+                assistant_message_id,
+                call,
+                QUESTION_DISMISSED.to_owned(),
+                true,
+                Some(tool_error("aborted", QUESTION_DISMISSED)),
+                false,
+            )
+        }
+        FormState::Pending => Err(KernelError::InvalidRequest(
+            "question form ended without an answer".to_owned(),
+        )),
     }
 }
 

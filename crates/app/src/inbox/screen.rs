@@ -42,6 +42,9 @@ pub enum InboxEffect {
     Delete {
         item: InboxItem,
     },
+    MarkPlugin {
+        id: String,
+    },
 }
 
 /// 收件箱屏幕实体。主 agent 在路由分发处用 [`Screen::new`] 创建并按需渲染。
@@ -91,6 +94,14 @@ impl Screen {
         cx.notify();
     }
 
+    /// 同步插件消息的服务端已读状态。
+    pub fn set_plugin_seen(&mut self, entries: &[(String, bool)], cx: &mut Context<Self>) {
+        for (key, seen) in entries {
+            self.state.set_plugin_seen(key, *seen);
+        }
+        cx.notify();
+    }
+
     pub fn set_loading(&mut self, loading: bool, cx: &mut Context<Self>) {
         self.loading = loading;
         cx.notify();
@@ -103,7 +114,18 @@ impl Screen {
             return;
         }
         self.selected = Some(item.key.clone());
-        self.state.mark_seen(item);
+        self.mark_seen(item);
+    }
+
+    /// 标记已读；插件消息的已读状态由服务端保存，需要通知宿主。
+    fn mark_seen(&mut self, item: &InboxItem) {
+        if !self.state.mark_seen(item) {
+            return;
+        }
+        if let InboxModelAction::Plugin { inbox_id, .. } = &item.action {
+            self.effects
+                .push(InboxEffect::MarkPlugin { id: inbox_id.clone() });
+        }
     }
 
     fn resolve(&mut self, item: &InboxItem, decision: InboxDecision) {
@@ -191,7 +213,9 @@ impl Screen {
             InboxAction::MarkAllSeen => {
                 let items = self.state.items();
                 let visible = filter_items(&items, self.filter, &self.query);
-                self.state.mark_all_seen(&visible);
+                for item in visible {
+                    self.mark_seen(&item);
+                }
             }
             InboxAction::OpenSelected => {
                 if let Some(item) = self.selected_item() {
@@ -201,7 +225,7 @@ impl Screen {
             }
             InboxAction::MarkSelectedSeen => {
                 if let Some(item) = self.selected_item() {
-                    self.state.mark_seen(&item);
+                    self.mark_seen(&item);
                 }
             }
             InboxAction::ResolveSelected(decision) => {

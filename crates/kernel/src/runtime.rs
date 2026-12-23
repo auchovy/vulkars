@@ -12,7 +12,7 @@ use protocol::config::{ConfigEntry, ConfigInfo, ConfigPatch};
 use protocol::diff::FileDiffInfo;
 use protocol::event::Event;
 use protocol::id::{MessageId, PermissionId, SessionId, TurnId};
-use protocol::inbox::{CompactionPayload, InboxDelivery, InboxInfo, InboxItem, UserPayload};
+use protocol::queue::{CompactionPayload, QueueDelivery, QueueInfo, QueueItem, UserPayload};
 use protocol::message::{
     Message, MessageCursor, MessageOrder, SessionMessagesQuery, SessionMessagesResponse,
 };
@@ -26,7 +26,7 @@ use protocol::session::{
     SessionLogEntry, SessionModelRequest, SessionPromptRequest, SessionSnapshot,
     SessionUpdateRequest,
 };
-use serde_json::{Value, json};
+use serde_json::Value;
 use tokio::sync::{Notify, mpsc, watch};
 
 use crate::agent;
@@ -37,8 +37,9 @@ use crate::compaction::{self, CompactionDeps, CompactionReason};
 use crate::config::{ConfigService, KernelConfig};
 use crate::credential::CredentialService;
 use crate::error::KernelError;
+use crate::form::FormBroker;
 use crate::ids;
-use crate::inbox;
+use crate::queue;
 use crate::integration::IntegrationService;
 use crate::kernel::Kernel;
 use crate::model::{ModelCatalog, ModelResolver, with_variant};
@@ -396,6 +397,7 @@ struct Runtime {
     executor: Arc<dyn ToolExecutor>,
     bus: EventBus,
     permissions: Arc<PermissionBroker>,
+    forms: Arc<FormBroker>,
     turns: Arc<TurnBoard>,
     plugin: Arc<PluginService>,
 }
@@ -486,6 +488,7 @@ fn start_runtime(
         executor,
         bus: bus.clone(),
         permissions: Arc::new(PermissionBroker::new()),
+        forms: Arc::new(FormBroker::new(bus.clone())),
         turns: Arc::new(TurnBoard::default()),
         plugin,
     };
@@ -678,22 +681,13 @@ fn decode_diffs(data: &str) -> Result<Vec<FileDiffInfo>, KernelError> {
         .map_err(|error| KernelError::Storage(format!("failed to decode turn diff: {error}")))
 }
 
-fn record_inbox_delivered(
+fn record_queue_delivered(
     store: &dyn SessionStore,
     bus: &EventBus,
     session_id: &SessionId,
-    inbox_id: &MessageId,
+    queue_id: &MessageId,
 ) -> Result<(), KernelError> {
-    bus.record(
-        store,
-        session_id,
-        "session.inbox.delivered",
-        json!({
-            "sessionID": session_id,
-            "inboxID": inbox_id,
-        }),
-    )
-    .map(|_| ())
+    queue::delivered(store, bus, session_id, queue_id)
 }
 
 /// 占用会话压缩槽并串行消费队列里的压缩请求。
@@ -706,18 +700,18 @@ async fn run_compaction(
 ) {
     let _guard = turns.acquire_compaction(&session_id).await;
     loop {
-        let pending = match inbox::list(store.as_ref(), &session_id) {
+        let pending = match queue::list(store.as_ref(), &session_id) {
             Ok(items) => items
                 .into_iter()
-                .find(|info| matches!(&info.item, InboxItem::Compaction { .. })),
+                .find(|info| matches!(&info.item, QueueItem::Compaction { .. })),
             Err(_) => break,
         };
         let Some(info) = pending else {
             break;
         };
-        match store.inbox_remove(&info.id) {
+        match store.queue_remove(&info.id) {
             Ok(true) => {
-                let _ = record_inbox_delivered(store.as_ref(), &bus, &session_id, &info.id);
+                let _ = record_queue_delivered(store.as_ref(), &bus, &session_id, &info.id);
                 let _ =
                     compaction::compact(deps.clone(), &session_id, CompactionReason::Manual).await;
             }
@@ -738,19 +732,19 @@ impl Runtime {
                 },
                 _ = turns.finished_notify.notified() => {}
             }
-            self.pump_inbox();
+            self.pump_queue();
         }
         self.turns.cancel_all();
     }
 
     /// 回合结束后把队列里的 steer 用户消息投递成下一回合。
-    fn pump_inbox(&self) {
+    fn pump_queue(&self) {
         for session_id in self.turns.take_finished() {
-            let _ = self.advance_inbox(&session_id);
+            let _ = self.advance_queue(&session_id);
         }
     }
 
-    fn advance_inbox(&self, session_id: &SessionId) -> Result<(), KernelError> {
+    fn advance_queue(&self, session_id: &SessionId) -> Result<(), KernelError> {
         if self.turns.is_busy(session_id) {
             return Ok(());
         }
@@ -758,19 +752,19 @@ impl Runtime {
         if session.archived {
             return Ok(());
         }
-        let pending = inbox::list(self.store.as_ref(), session_id)?;
+        let pending = queue::list(self.store.as_ref(), session_id)?;
         let Some(info) = pending.into_iter().find(|info| {
             matches!(
                 &info.item,
-                InboxItem::User {
-                    delivery: InboxDelivery::Steer,
+                QueueItem::User {
+                    delivery: QueueDelivery::Steer,
                     ..
                 }
             )
         }) else {
             return Ok(());
         };
-        let InboxItem::User { payload, .. } = info.item else {
+        let QueueItem::User { payload, .. } = info.item else {
             return Ok(());
         };
         match self.start_turn(
@@ -782,14 +776,14 @@ impl Runtime {
             None,
         ) {
             Ok(()) => {
-                if self.store.inbox_remove(&info.id)? {
-                    record_inbox_delivered(self.store.as_ref(), &self.bus, session_id, &info.id)?;
+                if self.store.queue_remove(&info.id)? {
+                    record_queue_delivered(self.store.as_ref(), &self.bus, session_id, &info.id)?;
                 }
                 Ok(())
             }
             Err(KernelError::TurnInProgress(_)) => Ok(()),
             Err(error) => {
-                let _ = inbox::cancel(self.store.as_ref(), &self.bus, session_id, &info.id);
+                let _ = queue::cancel(self.store.as_ref(), &self.bus, session_id, &info.id);
                 Err(error)
             }
         }
@@ -869,29 +863,62 @@ impl Runtime {
             } => {
                 respond(reply, self.compact_session(&session_id, request));
             }
-            Command::ListInbox { session_id, reply } => {
+            Command::ListQueue { session_id, reply } => {
                 let result = self
                     .load_session(&session_id)
-                    .and_then(|_| inbox::list(self.store.as_ref(), &session_id));
+                    .and_then(|_| queue::list(self.store.as_ref(), &session_id));
                 respond(reply, result);
             }
-            Command::CancelInbox {
+            Command::CancelQueue {
                 session_id,
-                inbox_id,
+                queue_id,
                 reply,
             } => {
                 let result = self.load_session(&session_id).and_then(|_| {
-                    inbox::cancel(self.store.as_ref(), &self.bus, &session_id, &inbox_id)
+                    queue::cancel(self.store.as_ref(), &self.bus, &session_id, &queue_id)
                 });
                 respond(reply, result);
             }
-            Command::UpdateInbox {
+            Command::UpdateQueue {
                 session_id,
-                inbox_id,
+                queue_id,
                 delivery,
                 reply,
             } => {
-                respond(reply, self.update_inbox(&session_id, &inbox_id, delivery));
+                respond(reply, self.update_queue(&session_id, &queue_id, delivery));
+            }
+            Command::ListForms { session_id, reply } => {
+                respond(reply, Ok(self.forms.list(session_id.as_ref())));
+            }
+            Command::GetForm {
+                session_id,
+                form_id,
+                reply,
+            } => {
+                respond(reply, self.forms.detail(&session_id, &form_id));
+            }
+            Command::CreateForm {
+                session_id,
+                request,
+                reply,
+            } => {
+                respond(reply, self.forms.create(session_id, request));
+            }
+            Command::ReplyForm {
+                session_id,
+                form_id,
+                answer,
+                reply,
+            } => {
+                respond(reply, self.forms.reply(&session_id, &form_id, answer));
+            }
+            Command::CancelForm {
+                session_id,
+                form_id,
+                message,
+                reply,
+            } => {
+                respond(reply, self.forms.cancel(&session_id, &form_id, message));
             }
             Command::RunCommand {
                 session_id,
@@ -1453,8 +1480,8 @@ impl Runtime {
         if session.archived {
             return Err(KernelError::SessionArchived(session_id.clone()));
         }
-        let delivery = request.delivery.unwrap_or(InboxDelivery::Steer);
-        let item = InboxItem::User {
+        let delivery = request.delivery.unwrap_or(QueueDelivery::Steer);
+        let item = QueueItem::User {
             payload: UserPayload {
                 text: request.text,
                 files: request.files,
@@ -1464,12 +1491,12 @@ impl Runtime {
             },
             delivery,
         };
-        let InboxInfo { id, item, .. } =
-            inbox::enqueue(self.store.as_ref(), &self.bus, session_id, item)?;
-        if delivery != InboxDelivery::Steer || self.turns.is_busy(session_id) {
+        let QueueInfo { id, item, .. } =
+            queue::enqueue(self.store.as_ref(), &self.bus, session_id, item)?;
+        if delivery != QueueDelivery::Steer || self.turns.is_busy(session_id) {
             return Ok(());
         }
-        let InboxItem::User { payload, .. } = item else {
+        let QueueItem::User { payload, .. } = item else {
             return Ok(());
         };
         match self.start_turn(
@@ -1481,14 +1508,14 @@ impl Runtime {
             None,
         ) {
             Ok(()) => {
-                if self.store.inbox_remove(&id)? {
-                    record_inbox_delivered(self.store.as_ref(), &self.bus, session_id, &id)?;
+                if self.store.queue_remove(&id)? {
+                    record_queue_delivered(self.store.as_ref(), &self.bus, session_id, &id)?;
                 }
                 Ok(())
             }
             Err(KernelError::TurnInProgress(_)) => Ok(()),
             Err(error) => {
-                let _ = inbox::cancel(self.store.as_ref(), &self.bus, session_id, &id);
+                let _ = queue::cancel(self.store.as_ref(), &self.bus, session_id, &id);
                 Err(error)
             }
         }
@@ -1498,17 +1525,17 @@ impl Runtime {
         &self,
         session_id: &SessionId,
         request: SessionCompactionRequest,
-    ) -> Result<InboxInfo, KernelError> {
+    ) -> Result<QueueInfo, KernelError> {
         let session = self.load_session(session_id)?;
         if session.archived {
             return Err(KernelError::SessionArchived(session_id.clone()));
         }
-        let delivery = request.delivery.unwrap_or(InboxDelivery::Steer);
-        let info = inbox::enqueue(
+        let delivery = request.delivery.unwrap_or(QueueDelivery::Steer);
+        let info = queue::enqueue(
             self.store.as_ref(),
             &self.bus,
             session_id,
-            InboxItem::Compaction {
+            QueueItem::Compaction {
                 payload: CompactionPayload::default(),
                 delivery,
             },
@@ -1523,25 +1550,25 @@ impl Runtime {
         Ok(info)
     }
 
-    fn update_inbox(
+    fn update_queue(
         &self,
         session_id: &SessionId,
-        inbox_id: &MessageId,
-        delivery: InboxDelivery,
+        queue_id: &MessageId,
+        delivery: QueueDelivery,
     ) -> Result<(), KernelError> {
         let session = self.load_session(session_id)?;
-        if delivery == InboxDelivery::Steer && session.archived {
+        if delivery == QueueDelivery::Steer && session.archived {
             return Err(KernelError::SessionArchived(session_id.clone()));
         }
-        inbox::update_delivery(
+        queue::update_delivery(
             self.store.as_ref(),
             &self.bus,
             session_id,
-            inbox_id,
+            queue_id,
             delivery,
         )?;
-        if delivery == InboxDelivery::Steer && !self.turns.is_busy(session_id) {
-            self.advance_inbox(session_id)?;
+        if delivery == QueueDelivery::Steer && !self.turns.is_busy(session_id) {
+            self.advance_queue(session_id)?;
         }
         Ok(())
     }
@@ -1592,8 +1619,8 @@ impl Runtime {
         } else {
             return Err(KernelError::CommandNotFound(request.name.clone()));
         };
-        let delivery = request.delivery.unwrap_or(InboxDelivery::Steer);
-        if delivery == InboxDelivery::Steer && !self.turns.is_busy(session_id) {
+        let delivery = request.delivery.unwrap_or(QueueDelivery::Steer);
+        if delivery == QueueDelivery::Steer && !self.turns.is_busy(session_id) {
             let message_id = ids::message_id();
             match self.start_turn(
                 session,
@@ -1608,11 +1635,11 @@ impl Runtime {
                 Err(error) => return Err(error),
             }
         }
-        inbox::enqueue(
+        queue::enqueue(
             self.store.as_ref(),
             &self.bus,
             session_id,
-            InboxItem::User {
+            QueueItem::User {
                 payload: UserPayload {
                     text,
                     files: request.files,
@@ -1706,12 +1733,14 @@ impl Runtime {
             store: self.store.clone(),
             bus: self.bus.clone(),
             permissions: self.permissions.clone(),
+            forms: self.forms.clone(),
             tools: self.tools.clone(),
             executor: self.executor.clone(),
             cancel: cancel_rx,
             title: Some(self.title_deps()),
             compaction: self.compaction_deps(),
             changes: Vec::new(),
+            interrupted_by_tool: false,
         };
         tokio::spawn(async move {
             let _guard = guard;

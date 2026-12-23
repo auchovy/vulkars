@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-//! 会话输入队列（对应 TS `SessionInbox`）：尚未投递给会话执行的任务条目。
+//! 会话运行中等待队列：尚未投递给会话执行的任务条目。
+//!
+//! 队列与会话待办「收件箱」（`inbox`）是两套概念：收件箱是跨会话的待办事项
+//! 页面，队列是单个会话在回合进行中积压的用户输入与压缩请求。
 
 use std::collections::BTreeMap;
 
@@ -10,15 +13,15 @@ use serde_json::Value;
 
 use crate::id::{MessageId, SessionId};
 
-/// 输入投递方式；`kinbox` 是 TS 协议里的原始拼写。
+/// 输入投递方式；`kinbox` 是协议里的原始拼写，语义为“回合结束后再投递”。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum InboxDelivery {
+pub enum QueueDelivery {
     Steer,
     Kinbox,
 }
 
-impl InboxDelivery {
+impl QueueDelivery {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Steer => "steer",
@@ -59,7 +62,7 @@ pub struct SyntheticPayload {
     pub metadata: Option<BTreeMap<String, Value>>,
 }
 
-/// 压缩请求载荷（TS 为空对象）。
+/// 压缩请求载荷（空对象）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CompactionPayload {}
 
@@ -74,29 +77,29 @@ pub struct MovePayload {
     pub subpath: Option<String>,
 }
 
-/// 输入队列条目内容；序列化后与 TS 按 `type` 标记的联合一致。
+/// 队列条目内容；序列化后按 `type` 标记的联合。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-pub enum InboxItem {
+pub enum QueueItem {
     User {
         payload: UserPayload,
-        delivery: InboxDelivery,
+        delivery: QueueDelivery,
     },
     Synthetic {
         payload: SyntheticPayload,
-        delivery: InboxDelivery,
+        delivery: QueueDelivery,
     },
     Compaction {
         payload: CompactionPayload,
-        delivery: InboxDelivery,
+        delivery: QueueDelivery,
     },
     Move {
         payload: MovePayload,
-        delivery: InboxDelivery,
+        delivery: QueueDelivery,
     },
 }
 
-impl InboxItem {
+impl QueueItem {
     pub fn kind(&self) -> &'static str {
         match self {
             Self::User { .. } => "user",
@@ -106,7 +109,7 @@ impl InboxItem {
         }
     }
 
-    pub fn delivery(&self) -> InboxDelivery {
+    pub fn delivery(&self) -> QueueDelivery {
         match self {
             Self::User { delivery, .. }
             | Self::Synthetic { delivery, .. }
@@ -118,23 +121,23 @@ impl InboxItem {
 
 /// 条目入队时间。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct InboxTime {
+pub struct QueueTime {
     pub created: i64,
 }
 
-/// 一条尚未投递的输入队列条目。
+/// 一条尚未投递的队列条目。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct InboxInfo {
+pub struct QueueInfo {
     pub id: MessageId,
     #[serde(rename = "sessionID")]
     pub session_id: SessionId,
-    pub time: InboxTime,
+    pub time: QueueTime,
     #[serde(flatten)]
-    pub item: InboxItem,
+    pub item: QueueItem,
 }
 
-/// 修改待办条目投递方式的请求。
+/// 修改队列条目投递方式的请求。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct InboxUpdateRequest {
-    pub delivery: InboxDelivery,
+pub struct QueueUpdateRequest {
+    pub delivery: QueueDelivery,
 }

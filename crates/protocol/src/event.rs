@@ -5,10 +5,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::SessionError;
-use crate::id::{CredentialId, MessageId, PermissionId, SessionId, TurnId};
+use crate::form::{FormAnswer, FormInfo};
+use crate::id::{CredentialId, FormId, MessageId, PermissionId, SessionId, TurnId};
 use crate::message::Message;
 use crate::model::{FinishReason, ModelSelection, TokenUsage};
 use crate::permission::{PermissionReply, PermissionRequest};
+use crate::queue::{QueueDelivery, QueueItem};
 use crate::session::SessionInfo;
 
 /// 执行被中断的原因（对应 TS `session.execution.interrupted.reason`）。
@@ -66,6 +68,51 @@ pub enum Event {
         session_id: SessionId,
         request_id: PermissionId,
         reply: PermissionReply,
+    },
+    #[serde(rename = "form.created")]
+    FormCreated { form: FormInfo },
+    #[serde(rename = "form.replied")]
+    FormReplied {
+        id: FormId,
+        #[serde(rename = "sessionID")]
+        session_id: SessionId,
+        answer: FormAnswer,
+    },
+    #[serde(rename = "form.cancelled")]
+    FormCancelled {
+        id: FormId,
+        #[serde(rename = "sessionID")]
+        session_id: SessionId,
+    },
+    #[serde(rename = "session.queue.enqueued")]
+    QueueEnqueued {
+        #[serde(rename = "sessionID")]
+        session_id: SessionId,
+        #[serde(rename = "queueID")]
+        queue_id: MessageId,
+        item: QueueItem,
+    },
+    #[serde(rename = "session.queue.cancelled")]
+    QueueCancelled {
+        #[serde(rename = "sessionID")]
+        session_id: SessionId,
+        #[serde(rename = "queueID")]
+        queue_id: MessageId,
+    },
+    #[serde(rename = "session.queue.delivery.changed")]
+    QueueDeliveryChanged {
+        #[serde(rename = "sessionID")]
+        session_id: SessionId,
+        #[serde(rename = "queueID")]
+        queue_id: MessageId,
+        delivery: QueueDelivery,
+    },
+    #[serde(rename = "session.queue.delivered")]
+    QueueDelivered {
+        #[serde(rename = "sessionID")]
+        session_id: SessionId,
+        #[serde(rename = "queueID")]
+        queue_id: MessageId,
     },
     #[serde(rename = "session.turn.completed")]
     TurnCompleted {
@@ -298,6 +345,13 @@ impl Event {
             Self::ToolCompleted { .. } => "session.tool.completed",
             Self::PermissionRequested { .. } => "permission.requested",
             Self::PermissionResolved { .. } => "permission.resolved",
+            Self::FormCreated { .. } => "form.created",
+            Self::FormReplied { .. } => "form.replied",
+            Self::FormCancelled { .. } => "form.cancelled",
+            Self::QueueEnqueued { .. } => "session.queue.enqueued",
+            Self::QueueCancelled { .. } => "session.queue.cancelled",
+            Self::QueueDeliveryChanged { .. } => "session.queue.delivery.changed",
+            Self::QueueDelivered { .. } => "session.queue.delivered",
             Self::TurnCompleted { .. } => "session.turn.completed",
             Self::TurnFailed { .. } => "session.turn.failed",
             Self::TurnCancelled { .. } => "session.turn.cancelled",

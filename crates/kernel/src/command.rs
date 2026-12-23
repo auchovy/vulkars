@@ -5,8 +5,9 @@ use protocol::command::{CommandInfo, CommandRequest};
 use protocol::config::{ConfigEntry, ConfigPatch, ShellOption};
 use protocol::credential::{CredentialCreateInput, CredentialEntry, CredentialUpdate};
 use protocol::diff::FileDiffInfo;
-use protocol::id::{CredentialId, MessageId, PermissionId, PluginId, SessionId};
-use protocol::inbox::{InboxDelivery, InboxInfo};
+use protocol::form::{FormAnswer, FormCreateRequest, FormDetail, FormInfo};
+use protocol::id::{CredentialId, FormId, MessageId, PermissionId, PluginId, SessionId};
+use protocol::queue::{QueueDelivery, QueueInfo};
 use protocol::integration::{
     CommandConnectInput, ExternalConnectInput, IntegrationAttempt, IntegrationAttemptStatus,
     IntegrationCommandAttempt, IntegrationCommandAttemptStatus, IntegrationInfo, KeyConnectInput,
@@ -95,21 +96,47 @@ pub(crate) enum Command {
     CompactSession {
         session_id: SessionId,
         request: SessionCompactionRequest,
-        reply: Reply<InboxInfo>,
+        reply: Reply<QueueInfo>,
     },
-    ListInbox {
+    ListQueue {
         session_id: SessionId,
-        reply: Reply<Vec<InboxInfo>>,
+        reply: Reply<Vec<QueueInfo>>,
     },
-    CancelInbox {
+    CancelQueue {
         session_id: SessionId,
-        inbox_id: MessageId,
+        queue_id: MessageId,
         reply: Reply<()>,
     },
-    UpdateInbox {
+    UpdateQueue {
         session_id: SessionId,
-        inbox_id: MessageId,
-        delivery: InboxDelivery,
+        queue_id: MessageId,
+        delivery: QueueDelivery,
+        reply: Reply<()>,
+    },
+    ListForms {
+        session_id: Option<SessionId>,
+        reply: Reply<Vec<FormInfo>>,
+    },
+    GetForm {
+        session_id: SessionId,
+        form_id: FormId,
+        reply: Reply<FormDetail>,
+    },
+    CreateForm {
+        session_id: SessionId,
+        request: FormCreateRequest,
+        reply: Reply<FormInfo>,
+    },
+    ReplyForm {
+        session_id: SessionId,
+        form_id: FormId,
+        answer: FormAnswer,
+        reply: Reply<()>,
+    },
+    CancelForm {
+        session_id: SessionId,
+        form_id: FormId,
+        message: Option<String>,
         reply: Reply<()>,
     },
     RunCommand {

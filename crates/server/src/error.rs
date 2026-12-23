@@ -55,6 +55,7 @@ impl From<KernelError> for ApiError {
         let (status, kind) = match &error {
             KernelError::SessionNotFound(_)
             | KernelError::PermissionNotFound(_)
+            | KernelError::FormNotFound(_)
             | KernelError::PermissionSavedNotFound(_)
             | KernelError::ProviderNotFound(_)
             | KernelError::AgentNotFound(_)
@@ -64,10 +65,14 @@ impl From<KernelError> for ApiError {
             | KernelError::IntegrationMethodNotFound { .. }
             | KernelError::IntegrationAttemptNotFound { .. } => (StatusCode::NOT_FOUND, None),
             KernelError::TurnInProgress(_)
+            | KernelError::FormAlreadySettled(_)
+            | KernelError::FormAlreadyExists(_)
             | KernelError::CredentialExists(_)
             | KernelError::PermissionSavedConflict { .. }
             | KernelError::SessionArchived(_) => (StatusCode::CONFLICT, None),
-            KernelError::ModelNotConfigured
+            KernelError::FormInvalidAnswer { .. }
+            | KernelError::FormInvalidForm { .. }
+            | KernelError::ModelNotConfigured
             | KernelError::ProviderNotConfigured(_)
             | KernelError::ModelNotFound(_, _)
             | KernelError::VariantUnavailable { .. }

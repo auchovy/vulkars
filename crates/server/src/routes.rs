@@ -66,10 +66,10 @@ pub fn router(kernel: Kernel, options: ServerOptions) -> Router {
             "/api/session/{session_id}/compact",
             post(handlers::compact_session),
         )
-        .route("/api/session/{session_id}/inbox", get(handlers::list_inbox))
+        .route("/api/session/{session_id}/queue", get(handlers::list_queue))
         .route(
-            "/api/session/{session_id}/inbox/{inbox_id}",
-            delete(handlers::cancel_inbox).patch(handlers::update_inbox),
+            "/api/session/{session_id}/queue/{queue_id}",
+            delete(handlers::cancel_queue).patch(handlers::update_queue),
         )
         .route(
             "/api/session/{session_id}/command",
@@ -91,6 +91,19 @@ pub fn router(kernel: Kernel, options: ServerOptions) -> Router {
             "/api/session/{session_id}/permission/{request_id}/reply",
             post(handlers::reply_permission),
         )
+        .route(
+            "/api/session/{session_id}/form",
+            get(handlers::list_session_forms).post(handlers::create_session_form),
+        )
+        .route(
+            "/api/session/{session_id}/form/{form_id}",
+            get(handlers::get_session_form).delete(handlers::cancel_session_form),
+        )
+        .route(
+            "/api/session/{session_id}/form/{form_id}/reply",
+            post(handlers::reply_session_form),
+        )
+        .route("/api/form", get(handlers::list_forms))
         .route(
             "/api/permission/request",
             get(handlers::list_permission_requests),

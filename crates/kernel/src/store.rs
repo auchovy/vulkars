@@ -33,9 +33,9 @@ pub(crate) struct StoredEvent {
     pub data: String,
 }
 
-/// 会话输入队列条目（`session_inbox` 表）。
+/// 会话运行中队列条目（数据库表名沿用 `session_inbox`）。
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct InboxEntry {
+pub(crate) struct QueueEntry {
     pub id: MessageId,
     pub session_id: SessionId,
     pub kind: String,
@@ -117,16 +117,16 @@ pub(crate) trait SessionStore: Send + Sync {
         after_seq: i64,
     ) -> Result<Vec<StoredEvent>, KernelError>;
 
-    fn inbox_enqueue(
+    fn queue_enqueue(
         &self,
         session_id: &SessionId,
         kind: &str,
         payload: &str,
         delivery: &str,
-    ) -> Result<InboxEntry, KernelError>;
-    fn inbox_list(&self, session_id: &SessionId) -> Result<Vec<InboxEntry>, KernelError>;
-    fn inbox_remove(&self, id: &MessageId) -> Result<bool, KernelError>;
-    fn inbox_update_delivery(&self, id: &MessageId, delivery: &str) -> Result<bool, KernelError>;
+    ) -> Result<QueueEntry, KernelError>;
+    fn queue_list(&self, session_id: &SessionId) -> Result<Vec<QueueEntry>, KernelError>;
+    fn queue_remove(&self, id: &MessageId) -> Result<bool, KernelError>;
+    fn queue_update_delivery(&self, id: &MessageId, delivery: &str) -> Result<bool, KernelError>;
 
     fn put_turn_diff(
         &self,
@@ -205,7 +205,7 @@ pub(crate) trait SessionStore: Send + Sync {
 pub(crate) struct MemoryStore {
     sessions: Mutex<HashMap<SessionId, Session>>,
     events: Mutex<Vec<StoredEvent>>,
-    inbox: Mutex<Vec<InboxEntry>>,
+    queue: Mutex<Vec<QueueEntry>>,
     turn_diffs: Mutex<Vec<TurnDiff>>,
     permissions: Mutex<Vec<SavedPermission>>,
     credentials: Mutex<Vec<CredentialRecord>>,
@@ -239,8 +239,8 @@ impl MemoryStore {
         lock(&self.events)
     }
 
-    fn inbox_guard(&self) -> MutexGuard<'_, Vec<InboxEntry>> {
-        lock(&self.inbox)
+    fn queue_guard(&self) -> MutexGuard<'_, Vec<QueueEntry>> {
+        lock(&self.queue)
     }
 
     fn turn_diffs_guard(&self) -> MutexGuard<'_, Vec<TurnDiff>> {
@@ -383,22 +383,22 @@ impl SessionStore for MemoryStore {
         Ok(events)
     }
 
-    fn inbox_enqueue(
+    fn queue_enqueue(
         &self,
         session_id: &SessionId,
         kind: &str,
         payload: &str,
         delivery: &str,
-    ) -> Result<InboxEntry, KernelError> {
-        let mut inbox = self.inbox_guard();
-        let enqueued_seq = inbox
+    ) -> Result<QueueEntry, KernelError> {
+        let mut queue = self.queue_guard();
+        let enqueued_seq = queue
             .iter()
             .filter(|entry| &entry.session_id == session_id)
             .map(|entry| entry.enqueued_seq)
             .max()
             .unwrap_or(0)
             + 1;
-        let entry = InboxEntry {
+        let entry = QueueEntry {
             id: crate::ids::message_id(),
             session_id: session_id.clone(),
             kind: kind.to_owned(),
@@ -407,13 +407,13 @@ impl SessionStore for MemoryStore {
             enqueued_seq,
             time_created: crate::clock::now_millis(),
         };
-        inbox.push(entry.clone());
+        queue.push(entry.clone());
         Ok(entry)
     }
 
-    fn inbox_list(&self, session_id: &SessionId) -> Result<Vec<InboxEntry>, KernelError> {
-        let mut entries: Vec<InboxEntry> = self
-            .inbox_guard()
+    fn queue_list(&self, session_id: &SessionId) -> Result<Vec<QueueEntry>, KernelError> {
+        let mut entries: Vec<QueueEntry> = self
+            .queue_guard()
             .iter()
             .filter(|entry| &entry.session_id == session_id)
             .cloned()
@@ -422,16 +422,16 @@ impl SessionStore for MemoryStore {
         Ok(entries)
     }
 
-    fn inbox_remove(&self, id: &MessageId) -> Result<bool, KernelError> {
-        let mut inbox = self.inbox_guard();
-        let before = inbox.len();
-        inbox.retain(|entry| &entry.id != id);
-        Ok(inbox.len() != before)
+    fn queue_remove(&self, id: &MessageId) -> Result<bool, KernelError> {
+        let mut queue = self.queue_guard();
+        let before = queue.len();
+        queue.retain(|entry| &entry.id != id);
+        Ok(queue.len() != before)
     }
 
-    fn inbox_update_delivery(&self, id: &MessageId, delivery: &str) -> Result<bool, KernelError> {
-        let mut inbox = self.inbox_guard();
-        let Some(entry) = inbox.iter_mut().find(|entry| &entry.id == id) else {
+    fn queue_update_delivery(&self, id: &MessageId, delivery: &str) -> Result<bool, KernelError> {
+        let mut queue = self.queue_guard();
+        let Some(entry) = queue.iter_mut().find(|entry| &entry.id == id) else {
             return Ok(false);
         };
         entry.delivery = delivery.to_owned();

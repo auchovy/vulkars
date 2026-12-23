@@ -351,6 +351,7 @@ pub(crate) fn tool_access(call: &ToolCall, workspace: Option<&Path>) -> ToolAcce
                 .trim()
                 .to_owned(),
         ],
+        "question" => vec!["*".to_owned()],
         _ => vec![call.arguments.to_string()],
     };
     ToolAccess {

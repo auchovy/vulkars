@@ -25,7 +25,7 @@ use rusqlite::{Connection, OptionalExtension, Statement, Transaction, params};
 
 use super::schema::{MIGRATION_IDS, MIGRATION_TABLE, SCHEMA_SQL};
 use super::{
-    BASELINE_PROJECT_ID, CredentialRecord, InboxEntry, SavedPermission, SessionStore, StoredEvent,
+    BASELINE_PROJECT_ID, CredentialRecord, QueueEntry, SavedPermission, SessionStore, StoredEvent,
     TurnDiff,
 };
 use crate::clock::now_millis;
@@ -212,13 +212,13 @@ impl SqliteStore {
     }
 
     /// 向会话输入队列追加条目，`enqueued_seq` 在会话内递增。
-    pub(crate) fn inbox_enqueue(
+    pub(crate) fn queue_enqueue(
         &self,
         session_id: &SessionId,
         kind: &str,
         payload: &str,
         delivery: &str,
-    ) -> Result<InboxEntry, KernelError> {
+    ) -> Result<QueueEntry, KernelError> {
         let mut connection = self.lock();
         let transaction = connection.transaction().map_err(storage)?;
         let enqueued_seq: i64 = transaction
@@ -249,7 +249,7 @@ impl SqliteStore {
             )
             .map_err(storage)?;
         transaction.commit().map_err(storage)?;
-        Ok(InboxEntry {
+        Ok(QueueEntry {
             id,
             session_id: session_id.clone(),
             kind: kind.to_owned(),
@@ -261,10 +261,10 @@ impl SqliteStore {
     }
 
     /// 读取会话输入队列，按入队顺序返回。
-    pub(crate) fn inbox_list(
+    pub(crate) fn queue_list(
         &self,
         session_id: &SessionId,
-    ) -> Result<Vec<InboxEntry>, KernelError> {
+    ) -> Result<Vec<QueueEntry>, KernelError> {
         let connection = self.lock();
         let mut statement = connection
             .prepare(
@@ -276,7 +276,7 @@ impl SqliteStore {
             .map_err(storage)?;
         let rows = statement
             .query_map(params![session_id.as_str()], |row| {
-                Ok(InboxEntry {
+                Ok(QueueEntry {
                     id: MessageId::new(row.get::<_, String>(0)?),
                     session_id: SessionId::new(row.get::<_, String>(1)?),
                     kind: row.get(2)?,
@@ -291,7 +291,7 @@ impl SqliteStore {
     }
 
     /// 删除输入队列条目，返回是否确实删除了记录。
-    pub(crate) fn inbox_remove(&self, id: &MessageId) -> Result<bool, KernelError> {
+    pub(crate) fn queue_remove(&self, id: &MessageId) -> Result<bool, KernelError> {
         let deleted = self
             .lock()
             .execute(
@@ -551,25 +551,25 @@ impl SessionStore for SqliteStore {
         SqliteStore::load_events(self, aggregate_id, after_seq)
     }
 
-    fn inbox_enqueue(
+    fn queue_enqueue(
         &self,
         session_id: &SessionId,
         kind: &str,
         payload: &str,
         delivery: &str,
-    ) -> Result<InboxEntry, KernelError> {
-        SqliteStore::inbox_enqueue(self, session_id, kind, payload, delivery)
+    ) -> Result<QueueEntry, KernelError> {
+        SqliteStore::queue_enqueue(self, session_id, kind, payload, delivery)
     }
 
-    fn inbox_list(&self, session_id: &SessionId) -> Result<Vec<InboxEntry>, KernelError> {
-        SqliteStore::inbox_list(self, session_id)
+    fn queue_list(&self, session_id: &SessionId) -> Result<Vec<QueueEntry>, KernelError> {
+        SqliteStore::queue_list(self, session_id)
     }
 
-    fn inbox_remove(&self, id: &MessageId) -> Result<bool, KernelError> {
-        SqliteStore::inbox_remove(self, id)
+    fn queue_remove(&self, id: &MessageId) -> Result<bool, KernelError> {
+        SqliteStore::queue_remove(self, id)
     }
 
-    fn inbox_update_delivery(&self, id: &MessageId, delivery: &str) -> Result<bool, KernelError> {
+    fn queue_update_delivery(&self, id: &MessageId, delivery: &str) -> Result<bool, KernelError> {
         let updated = self
             .lock()
             .execute(

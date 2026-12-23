@@ -15,7 +15,7 @@ use gpui::{
     px, size,
 };
 use protocol::event::Event;
-use protocol::id::{PermissionId, SessionId};
+use protocol::id::{FormId, PermissionId, SessionId};
 use protocol::integration::{
     CommandConnectInput, ExternalConnectInput, KeyConnectInput, OAuthCompleteInput,
     OAuthConnectInput,
@@ -96,6 +96,8 @@ pub struct VulkarsApp {
     current_session: Option<SessionId>,
     /// 最近一次 `Sessions` 事件返回的会话索引。
     sessions: Vec<SessionInfo>,
+    /// 收件箱的跨会话数据源缓存。
+    inbox_sources: inbox::source::InboxSources,
     pending_prompt: Option<composer::SubmittedPrompt>,
     /// 尚未创建会话时用户切换的代理，创建成功后补发 `SwitchAgent`。
     pending_agent: Option<String>,
@@ -106,7 +108,7 @@ pub struct VulkarsApp {
     appearance: settings::AppearanceSettings,
     /// 平台的减少动态效果初始值，供“跟随系统”恢复。
     system_reduce_motion: bool,
-    /// 递增的动作尝试编号，用于 `UpdateSession`/`CompactSession`/`ListInbox`。
+    /// 递增的动作尝试编号，用于 `UpdateSession`/`CompactSession`/`ListQueue`。
     action_attempt: u32,
     error: Option<String>,
     /// 最近一个非设置路由；设置弹窗关闭后恢复到该页面。
@@ -193,6 +195,7 @@ impl VulkarsApp {
             connection: Connection::Connecting,
             current_session: None,
             sessions: Vec::new(),
+            inbox_sources: inbox::source::InboxSources::default(),
             pending_prompt: None,
             pending_agent: None,
             creating: false,
@@ -266,7 +269,7 @@ impl VulkarsApp {
         let inbox = cx.observe(&self.inbox, |this, inbox, cx| {
             let effects = inbox.update(cx, |screen, _| screen.take_effects());
             if !effects.is_empty() {
-                this.handle_inbox_effects(effects, cx);
+                this.handle_inbox_effects(effects);
             }
         });
         let connect = cx.observe(&self.connect, |this, connect, cx| {
@@ -455,6 +458,7 @@ impl VulkarsApp {
             BackendEvent::Sessions { sessions } => {
                 self.sessions = sessions.clone();
                 self.set_sidebar_sessions(sessions, cx);
+                self.sync_inbox(cx);
             }
             BackendEvent::Models { models, default } => {
                 self.settings.update(cx, |screen, cx| {
@@ -487,6 +491,16 @@ impl VulkarsApp {
                 });
                 self.sync_composer_status(cx);
                 self.error = None;
+                let attempt = self.next_attempt();
+                self.backend.send(BackendCommand::ListForms {
+                    session_id: Some(session_id.clone()),
+                    attempt,
+                });
+                let attempt = self.next_attempt();
+                self.backend.send(BackendCommand::ListQueue {
+                    session_id: session_id.clone(),
+                    attempt,
+                });
                 // 快照替换了会话，上一份流式/排队状态不再可信；程序性回到空闲。
                 if matches!(
                     self.composer.read(cx).submission,
@@ -701,9 +715,9 @@ impl VulkarsApp {
             BackendEvent::SessionCompacted {
                 attempt,
                 session_id,
-                inbox,
+                queue,
             } => {
-                let _ = (attempt, inbox);
+                let _ = (attempt, queue);
                 self.error = None;
                 if self.current_session.as_ref() == Some(&session_id) {
                     self.load_session(session_id);
@@ -711,36 +725,55 @@ impl VulkarsApp {
                 self.backend.send(BackendCommand::ListSessions);
                 cx.notify();
             }
-            BackendEvent::InboxListed {
+            BackendEvent::QueueListed {
                 attempt,
                 session_id,
                 items,
             } => {
-                let _ = (attempt, session_id);
-                // `protocol::InboxInfo` 是会话待投递输入队列，与收件箱待办模型语义不同，
-                // 无法直接映射；这里只结束加载态，避免收件箱永远停在加载中。
-                let empty = items.is_empty();
-                self.inbox.update(cx, |screen, cx| {
-                    if empty {
-                        screen.set_items(Vec::new(), cx);
-                    }
-                    screen.set_loading(false, cx);
-                });
-                cx.notify();
+                let _ = attempt;
+                if self.current_session.as_ref() == Some(&session_id) {
+                    self.session.update(cx, |screen, cx| {
+                        screen.set_queue(&session_id, items);
+                        cx.notify();
+                    });
+                }
             }
-            BackendEvent::InboxUpdated {
+            BackendEvent::QueueUpdated {
+                session_id, ..
+            }
+            | BackendEvent::QueueCancelled { session_id, .. } => {
+                if self.current_session.as_ref() == Some(&session_id) {
+                    let attempt = self.next_attempt();
+                    self.backend.send(BackendCommand::ListQueue {
+                        session_id,
+                        attempt,
+                    });
+                }
+            }
+            BackendEvent::FormsListed {
                 attempt,
                 session_id,
-                message_id,
-            }
-            | BackendEvent::InboxCancelled {
-                attempt,
-                session_id,
-                message_id,
+                forms,
             } => {
-                let _ = (attempt, session_id, message_id);
-                self.inbox
-                    .update(cx, |screen, cx| screen.set_loading(false, cx));
+                let _ = attempt;
+                match session_id {
+                    Some(session_id) if self.current_session.as_ref() == Some(&session_id) => {
+                        self.session.update(cx, |screen, cx| {
+                            screen.replace_forms(forms);
+                            cx.notify();
+                        });
+                    }
+                    Some(_) => {}
+                    None => {
+                        self.inbox_sources.set_forms(forms);
+                        self.sync_inbox(cx);
+                    }
+                }
+            }
+            BackendEvent::PermissionRequests { attempt, requests } => {
+                let _ = attempt;
+                self.inbox_sources.set_permissions(requests);
+                self.sync_inbox(cx);
             }
             BackendEvent::Commands { commands } => {
                 let commands = commands
@@ -815,12 +848,18 @@ impl VulkarsApp {
             | BackendEvent::PluginsUpdated { .. } => {
                 self.request_plugins();
             }
-            BackendEvent::PluginReadme { .. }
-            | BackendEvent::PluginGui { .. }
-            | BackendEvent::PluginInbox { .. }
-            | BackendEvent::PluginInboxPublished { .. }
+            BackendEvent::PluginInbox { attempt, items } => {
+                let _ = attempt;
+                self.inbox_sources.set_plugins(items);
+                self.sync_inbox(cx);
+            }
+            BackendEvent::PluginInboxPublished { .. }
             | BackendEvent::PluginInboxMarked { .. }
-            | BackendEvent::PluginInboxDeleted { .. } => {}
+            | BackendEvent::PluginInboxDeleted { .. } => {
+                let attempt = self.next_attempt();
+                self.backend.send(BackendCommand::ListPluginInbox { attempt });
+            }
+            BackendEvent::PluginReadme { .. } | BackendEvent::PluginGui { .. } => {}
         }
     }
 
@@ -863,6 +902,34 @@ impl VulkarsApp {
             });
         }
         match &event {
+            Event::PermissionRequested { request } => {
+                self.inbox_sources.add_permission(request.clone());
+                self.sync_inbox(cx);
+            }
+            Event::PermissionResolved { request_id, .. } => {
+                self.inbox_sources.remove_permission(request_id);
+                self.sync_inbox(cx);
+            }
+            Event::FormCreated { form } => {
+                self.inbox_sources.add_form(form.clone());
+                self.sync_inbox(cx);
+            }
+            Event::FormReplied { id, .. } | Event::FormCancelled { id, .. } => {
+                self.inbox_sources.remove_form(id);
+                self.sync_inbox(cx);
+            }
+            Event::TurnFailed { session_id, .. } | Event::ExecutionFailed { session_id, .. } => {
+                self.inbox_sources.record_failure(session_id.clone());
+                self.sync_inbox(cx);
+            }
+            Event::TurnStarted { session_id, .. }
+            | Event::ExecutionStarted { session_id }
+            | Event::TurnCompleted { session_id, .. }
+            | Event::ExecutionSucceeded { session_id }
+            | Event::ExecutionInterrupted { session_id, .. } => {
+                self.inbox_sources.clear_failure(session_id);
+                self.sync_inbox(cx);
+            }
             Event::ModelUpdated {} => {
                 self.backend.send(BackendCommand::ListModels);
             }
@@ -981,21 +1048,29 @@ impl VulkarsApp {
     }
 
     fn request_inbox(&mut self, cx: &mut Context<Self>) {
-        let session_id = self
-            .current_session
-            .clone()
-            .or_else(|| self.sessions.first().map(|session| session.id.clone()));
-        let Some(session_id) = session_id else {
-            self.inbox
-                .update(cx, |screen, cx| screen.set_loading(false, cx));
-            return;
-        };
-        let attempt = self.next_attempt();
+        // 收件箱是跨会话待办页，数据源与当前会话的运行中队列无关。
         self.inbox
             .update(cx, |screen, cx| screen.set_loading(true, cx));
-        self.backend.send(BackendCommand::ListInbox {
-            session_id,
+        let attempt = self.next_attempt();
+        self.backend
+            .send(BackendCommand::ListPermissionRequests { attempt });
+        let attempt = self.next_attempt();
+        self.backend.send(BackendCommand::ListForms {
+            session_id: None,
             attempt,
+        });
+        let attempt = self.next_attempt();
+        self.backend.send(BackendCommand::ListPluginInbox { attempt });
+    }
+
+    /// 数据源或会话元数据变化后重新投影收件箱条目。
+    fn sync_inbox(&mut self, cx: &mut Context<Self>) {
+        let items = self.inbox_sources.items(&self.sessions);
+        let plugin_seen = self.inbox_sources.plugin_seen();
+        self.inbox.update(cx, |screen, cx| {
+            screen.set_plugin_seen(&plugin_seen, cx);
+            screen.set_items(items, cx);
+            screen.set_loading(false, cx);
         });
     }
 
@@ -1059,7 +1134,7 @@ impl VulkarsApp {
         theme
     }
 
-    fn handle_inbox_effects(&mut self, effects: Vec<InboxEffect>, cx: &mut Context<Self>) {
+    fn handle_inbox_effects(&mut self, effects: Vec<InboxEffect>) {
         for effect in effects {
             match effect {
                 InboxEffect::Resolve { item, decision } => match item.action {
@@ -1079,10 +1154,20 @@ impl VulkarsApp {
                             reply,
                         });
                     }
-                    InboxAction::Form { .. } => {
-                        self.error =
-                            Some("表单回复尚未接入后端（缺少 form.reply 命令）".to_owned());
-                        cx.notify();
+                    InboxAction::Form {
+                        session_id,
+                        form_id,
+                    } => {
+                        if !matches!(decision, InboxDecision::Dismissed) {
+                            continue;
+                        }
+                        let attempt = self.next_attempt();
+                        self.backend.send(BackendCommand::CancelForm {
+                            session_id: SessionId::from(session_id),
+                            form_id: FormId::from(form_id),
+                            message: None,
+                            attempt,
+                        });
                     }
                     _ => {}
                 },
@@ -1094,6 +1179,11 @@ impl VulkarsApp {
                             attempt,
                         });
                     }
+                }
+                InboxEffect::MarkPlugin { id } => {
+                    let attempt = self.next_attempt();
+                    self.backend
+                        .send(BackendCommand::MarkPluginInbox { id, attempt });
                 }
             }
         }
@@ -1300,9 +1390,47 @@ impl VulkarsApp {
                     }
                     AutoApproveEffect::CancelRetry => {}
                 },
-                Outgoing::Form(_) => {
-                    self.error = Some("表单回复尚未接入后端（缺少 form.reply 命令）".to_owned());
-                    cx.notify();
+                Outgoing::Form(reply) => {
+                    let attempt = self.next_attempt();
+                    self.backend.send(BackendCommand::ReplyForm {
+                        session_id: reply.session_id,
+                        form_id: reply.form_id,
+                        answer: reply.answer,
+                        attempt,
+                    });
+                }
+                Outgoing::FormCancel { session_id, form_id } => {
+                    let attempt = self.next_attempt();
+                    self.backend.send(BackendCommand::CancelForm {
+                        session_id,
+                        form_id,
+                        message: None,
+                        attempt,
+                    });
+                }
+                Outgoing::QueueUpdate {
+                    session_id,
+                    queue_id,
+                    delivery,
+                } => {
+                    let attempt = self.next_attempt();
+                    self.backend.send(BackendCommand::UpdateQueue {
+                        session_id,
+                        queue_id,
+                        delivery,
+                        attempt,
+                    });
+                }
+                Outgoing::QueueCancel {
+                    session_id,
+                    queue_id,
+                } => {
+                    let attempt = self.next_attempt();
+                    self.backend.send(BackendCommand::CancelQueue {
+                        session_id,
+                        queue_id,
+                        attempt,
+                    });
                 }
                 Outgoing::Command(id) => match id {
                     CommandId::New => {

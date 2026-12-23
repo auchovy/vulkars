@@ -3,7 +3,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use protocol::id::{CredentialId, MessageId, PermissionId, SessionId, TurnId};
+use protocol::id::{CredentialId, FormId, MessageId, PermissionId, SessionId, TurnId};
 
 static SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
@@ -39,6 +39,10 @@ pub(crate) fn event_id() -> String {
 
 pub(crate) fn credential_id() -> CredentialId {
     CredentialId::new(next("cred"))
+}
+
+pub(crate) fn form_id() -> FormId {
+    FormId::new(next("frm"))
 }
 
 pub(crate) fn integration_attempt_id() -> String {

@@ -8,6 +8,7 @@
 mod agent;
 mod config;
 mod credential;
+mod form;
 mod integration;
 mod model;
 mod permission;
@@ -20,6 +21,10 @@ pub use agent::{get_agent, list_agents, list_commands};
 pub use config::{get_config, list_shells, update_config};
 pub use credential::{
     activate_credential, create_credential, delete_credential, list_credentials, update_credential,
+};
+pub use form::{
+    cancel_session_form, create_session_form, get_session_form, list_forms, list_session_forms,
+    reply_session_form,
 };
 pub use integration::{
     add_integration_wellknown, cancel_command_attempt, cancel_oauth_attempt,
@@ -41,9 +46,9 @@ pub use plugin::{
 pub use provider::{get_provider, list_provider_models, list_providers};
 pub use server::{connect, info, pair};
 pub use session::{
-    cancel_inbox, compact_session, create_session, events, get_session, interrupt, list_inbox,
+    cancel_queue, compact_session, create_session, events, get_session, interrupt, list_queue,
     list_sessions, run_command, session_context, session_diff, session_log, session_messages,
-    submit_prompt, switch_agent, switch_model, update_inbox, update_session,
+    submit_prompt, switch_agent, switch_model, update_queue, update_session,
 };
 
 use axum::Json;

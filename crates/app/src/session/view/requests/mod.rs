@@ -56,6 +56,7 @@ pub enum DockAction {
     },
     QuestionTab(i32),
     QuestionSubmit,
+    QuestionCancel,
     WebSearchSelect(String),
     WebSearchSubmit {
         disable: bool,

@@ -65,3 +65,4 @@ identifier!("权限请求标识。", PermissionId);
 identifier!("项目标识。", ProjectId);
 identifier!("凭据标识。", CredentialId);
 identifier!("插件标识。", PluginId);
+identifier!("表单标识。", FormId);

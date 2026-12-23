@@ -1002,6 +1002,14 @@ impl SessionModel {
                 }
                 self.permissions.retain(|item| item.id != *request_id);
             }
+            // 表单事件只驱动请求停靠，不进入时间线消息投影。
+            Event::FormCreated { .. }
+            | Event::FormReplied { .. }
+            | Event::FormCancelled { .. }
+            | Event::QueueEnqueued { .. }
+            | Event::QueueCancelled { .. }
+            | Event::QueueDeliveryChanged { .. }
+            | Event::QueueDelivered { .. } => {}
             // 配置与凭据广播属于服务端设置面，不影响会话投影。
             Event::ConfigUpdated {}
             | Event::ProviderUpdated {}

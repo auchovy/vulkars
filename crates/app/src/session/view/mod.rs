@@ -8,5 +8,6 @@
 
 pub mod context;
 pub mod panel_head;
+pub mod queue;
 pub mod requests;
 pub mod screen;

@@ -14,7 +14,7 @@ use kernel::Kernel;
 use protocol::command::CommandRequest;
 use protocol::diff::FileDiffInfo;
 use protocol::id::{MessageId, SessionId};
-use protocol::inbox::{InboxInfo, InboxUpdateRequest};
+use protocol::queue::{QueueInfo, QueueUpdateRequest};
 use protocol::message::{Message, SessionMessagesQuery, SessionMessagesResponse};
 use protocol::session::{
     SessionAgentRequest, SessionCompactionRequest, SessionCreateRequest, SessionInfo,
@@ -143,37 +143,37 @@ pub async fn compact_session(
     State(kernel): State<Kernel>,
     Path(session_id): Path<SessionId>,
     body: String,
-) -> Result<Json<InboxInfo>, ApiError> {
+) -> Result<Json<QueueInfo>, ApiError> {
     let request = parse_optional_json::<SessionCompactionRequest>(&body)?;
     Ok(Json(kernel.compact_session(session_id, request).await?))
 }
 
-/// `GET /api/session/{session_id}/inbox`：列出待办输入队列。
-pub async fn list_inbox(
+/// `GET /api/session/{session_id}/queue`：列出运行中等待队列。
+pub async fn list_queue(
     State(kernel): State<Kernel>,
     Path(session_id): Path<SessionId>,
-) -> Result<Json<Vec<InboxInfo>>, ApiError> {
-    Ok(Json(kernel.list_inbox(session_id).await?))
+) -> Result<Json<Vec<QueueInfo>>, ApiError> {
+    Ok(Json(kernel.list_queue(session_id).await?))
 }
 
-/// `DELETE /api/session/{session_id}/inbox/{inbox_id}`：取消待办条目。
-pub async fn cancel_inbox(
+/// `DELETE /api/session/{session_id}/queue/{queue_id}`：取消队列条目。
+pub async fn cancel_queue(
     State(kernel): State<Kernel>,
-    Path((session_id, inbox_id)): Path<(SessionId, MessageId)>,
+    Path((session_id, queue_id)): Path<(SessionId, MessageId)>,
 ) -> Result<StatusCode, ApiError> {
-    kernel.cancel_inbox(session_id, inbox_id).await?;
+    kernel.cancel_queue(session_id, queue_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `PATCH /api/session/{session_id}/inbox/{inbox_id}`：修改条目投递方式。
-pub async fn update_inbox(
+/// `PATCH /api/session/{session_id}/queue/{queue_id}`：修改条目投递方式。
+pub async fn update_queue(
     State(kernel): State<Kernel>,
-    Path((session_id, inbox_id)): Path<(SessionId, MessageId)>,
-    body: Result<Json<InboxUpdateRequest>, JsonRejection>,
+    Path((session_id, queue_id)): Path<(SessionId, MessageId)>,
+    body: Result<Json<QueueUpdateRequest>, JsonRejection>,
 ) -> Result<StatusCode, ApiError> {
     let request = parse_json(body)?;
     kernel
-        .update_inbox(session_id, inbox_id, request.delivery)
+        .update_queue(session_id, queue_id, request.delivery)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

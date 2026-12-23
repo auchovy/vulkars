@@ -141,6 +141,15 @@ where
             move |_, window, cx| next(DockAction::QuestionTab(1), window, cx),
         ));
     }
+    let cancel = on_action.clone();
+    buttons = buttons.child(action_button(
+        theme,
+        &format!("question-cancel-{}", view.form_id),
+        "取消",
+        false,
+        !disabled,
+        move |_, window, cx| cancel(DockAction::QuestionCancel, window, cx),
+    ));
     let submit = on_action.clone();
     buttons = buttons.child(action_button(
         theme,

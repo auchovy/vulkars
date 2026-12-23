@@ -14,6 +14,7 @@ use serde_json::Value;
 use crate::error::KernelError;
 
 mod files;
+pub(crate) mod question;
 mod search;
 mod shell;
 
@@ -81,6 +82,7 @@ impl LocalToolExecutor {
             search::glob_definition(),
             search::grep_definition(),
             shell::definition(),
+            question::definition(),
         ])
     }
 }

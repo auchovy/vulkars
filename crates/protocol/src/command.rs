@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::inbox::InboxDelivery;
+use crate::queue::QueueDelivery;
 
 /// 已注册的斜杠命令。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,5 +28,5 @@ pub struct CommandRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skills: Option<Vec<Value>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub delivery: Option<InboxDelivery>,
+    pub delivery: Option<QueueDelivery>,
 }

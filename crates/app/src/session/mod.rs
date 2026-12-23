@@ -20,6 +20,7 @@ pub mod answer;
 pub mod commands;
 pub mod header;
 pub mod model;
+pub mod queue;
 pub mod requests;
 pub mod timeline;
 pub(crate) mod view;
@@ -35,9 +36,11 @@ use gpui::{
     Render, UTF16Selection, Window, div, point, prelude::*, px,
 };
 use protocol::event::Event;
-use protocol::id::{PermissionId, SessionId};
+use protocol::form::FormInfo;
+use protocol::id::{FormId, MessageId, PermissionId, SessionId};
 use protocol::message::SessionMessagesResponse;
 use protocol::permission::PermissionReply;
+use protocol::queue::{QueueDelivery, QueueInfo};
 use protocol::session::SessionSnapshot;
 use theme::Theme;
 use ui::markdown::MarkdownDocs;
@@ -48,12 +51,14 @@ use ui::widgets::{
 };
 
 use crate::navigation::{Navigation, Route};
+use crate::session::view::queue::{QueueAction, QueueRowView};
 use crate::session::view::requests::{DockAction, PermissionReplyView, QuestionInput};
 use crate::shell::layout::MainView;
 
 use self::answer::{AnswerAction, AnswerIndex, AnswerRows, AnswerView, RowPatch, RowSplice};
 use self::commands::{CommandAction, CommandContext, CommandId};
 use self::model::{MessagePart, SessionModel};
+use self::queue::QueueRow;
 use self::requests::{
     AutoApproveEffect, AutoApproveEvent, FormReply, PermissionDecision, RequestDock,
 };
@@ -77,7 +82,7 @@ fn answer_scroll_metrics(list: &ListState) -> ScrollMetrics {
 ///
 /// 本模块只维护会话状态与界面；所有网络请求（权限答复、表单答复）和
 /// 壳层动作都通过 [`Screen::drain_outgoing`] 交给接线方消费。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Outgoing {
     /// 权限答复，对应 `permission.reply`。
     Permission(PermissionDecision),
@@ -86,8 +91,24 @@ pub enum Outgoing {
         request_id: PermissionId,
         effect: AutoApproveEffect,
     },
-    /// 问题、网页搜索或 MCP 征询答复；协议尚无 `form.reply`，当前不会产生。
+    /// 表单答复，对应 `form.reply`。
     Form(FormReply),
+    /// 取消正在等待答复的表单，对应 `form.cancel`。
+    FormCancel {
+        session_id: SessionId,
+        form_id: FormId,
+    },
+    /// 修改队列条目的投递方式。
+    QueueUpdate {
+        session_id: SessionId,
+        queue_id: MessageId,
+        delivery: QueueDelivery,
+    },
+    /// 取消队列条目。
+    QueueCancel {
+        session_id: SessionId,
+        queue_id: MessageId,
+    },
     /// 需要 runtime 执行的会话命令；未接入后端的命令已在可用性层禁用。
     Command(CommandId),
     /// 需要壳层执行的文本复制。
@@ -103,6 +124,7 @@ pub enum Outgoing {
 pub struct Screen {
     navigation: Entity<Navigation>,
     model: SessionModel,
+    queue: Vec<QueueRow>,
     dock: RequestDock,
     list_state: ListState,
     /// 与当前投影配对的虚拟列表行计划。
@@ -154,6 +176,7 @@ impl Screen {
         Self {
             navigation,
             model: SessionModel::new(),
+            queue: Vec::new(),
             dock: RequestDock::new(),
             list_state,
             rows: Rc::new(RefCell::new(AnswerRows::default())),
@@ -213,6 +236,16 @@ impl Screen {
         &mut self.dock
     }
 
+    /// 用服务端表单清单替换停靠中的待处理表单。
+    pub fn replace_forms(&mut self, forms: Vec<FormInfo>) {
+        self.dock.replace_forms(forms);
+    }
+
+    /// 用服务端返回的队列列表替换本地队列。
+    pub fn set_queue(&mut self, session_id: &SessionId, items: Vec<QueueInfo>) {
+        self.queue = queue::rows(items, session_id);
+    }
+
     /// 应用一条内核事件；同时同步请求停靠、自动审批与滚动跟随。
     pub fn push_event(&mut self, event: &Event) {
         self.model.apply(event);
@@ -241,6 +274,57 @@ impl Screen {
                         request_id: request_id.clone(),
                         effect,
                     });
+                }
+            }
+            Event::FormCreated { form } => {
+                if self.model.session_id().is_none_or(|id| id == &form.session_id) {
+                    self.dock.on_form_created(form.clone());
+                }
+            }
+            Event::FormReplied { id, session_id, .. } => {
+                if self.model.session_id().is_none_or(|current| current == session_id) {
+                    self.dock.on_form_replied(id);
+                }
+            }
+            Event::FormCancelled { id, session_id } => {
+                if self.model.session_id().is_none_or(|current| current == session_id) {
+                    self.dock.on_form_cancelled(id);
+                }
+            }
+            Event::QueueEnqueued {
+                session_id,
+                queue_id,
+                item,
+            } => {
+                if self.model.session_id().is_none_or(|current| current == session_id) {
+                    self.queue.retain(|row| &row.id != queue_id);
+                    self.queue.push(QueueRow {
+                        id: queue_id.clone(),
+                        item: item.clone(),
+                    });
+                }
+            }
+            Event::QueueCancelled {
+                session_id,
+                queue_id,
+            }
+            | Event::QueueDelivered {
+                session_id,
+                queue_id,
+            } => {
+                if self.model.session_id().is_none_or(|current| current == session_id) {
+                    self.queue.retain(|row| &row.id != queue_id);
+                }
+            }
+            Event::QueueDeliveryChanged {
+                session_id,
+                queue_id,
+                delivery,
+            } => {
+                if self.model.session_id().is_none_or(|current| current == session_id) {
+                    if let Some(row) = self.queue.iter_mut().find(|row| &row.id == queue_id) {
+                        row.set_delivery(*delivery);
+                    }
                 }
             }
             // 其余事件只影响时间线模型，由 `model.apply` 收敛，不涉及停靠或审批状态。
@@ -286,6 +370,7 @@ impl Screen {
     /// 载入会话快照（尾部消息窗口与元信息）；会重置本地时间线视图。
     pub fn load_snapshot(&mut self, snapshot: &SessionSnapshot) {
         self.model = SessionModel::from_snapshot(snapshot);
+        self.queue.clear();
         let auto_approve = self.auto_approve;
         self.dock = RequestDock::new();
         self.dock.set_auto_approve(auto_approve);
@@ -679,14 +764,54 @@ impl Screen {
                 self.question_custom_state = TextInputState::at_end(count);
                 cx.notify();
             }
-            // 协议尚无 `form.reply`，停靠卡片提交按钮禁用；这里不再产生
-            // 无人消费的 `Outgoing::Form`。
-            DockAction::QuestionSubmit => {}
+            DockAction::QuestionSubmit => {
+                if let Some(reply) = self.dock.submit_question() {
+                    self.outgoing.push(Outgoing::Form(reply));
+                    cx.notify();
+                }
+            }
+            DockAction::QuestionCancel => {
+                if let Some(form) = self.dock.active_question() {
+                    self.outgoing.push(Outgoing::FormCancel {
+                        session_id: form.session_id.clone(),
+                        form_id: form.id.clone(),
+                    });
+                    cx.notify();
+                }
+            }
             DockAction::WebSearchSelect(value) => {
                 self.dock.select_websearch(value);
                 cx.notify();
             }
             DockAction::WebSearchSubmit { .. } => {}
+        }
+    }
+
+    fn handle_queue_action(&mut self, action: QueueAction) {
+        let Some(session_id) = self.model.session_id().cloned() else {
+            return;
+        };
+        match action {
+            QueueAction::ToggleDelivery(id) => {
+                let queue_id = MessageId::new(id);
+                let Some(row) = self.queue.iter().find(|row| row.id == queue_id) else {
+                    return;
+                };
+                let Some(delivery) = queue::toggle_delivery(row) else {
+                    return;
+                };
+                self.outgoing.push(Outgoing::QueueUpdate {
+                    session_id,
+                    queue_id,
+                    delivery,
+                });
+            }
+            QueueAction::Cancel(id) => {
+                self.outgoing.push(Outgoing::QueueCancel {
+                    session_id,
+                    queue_id: MessageId::new(id),
+                });
+            }
         }
     }
 
@@ -1044,6 +1169,31 @@ impl Render for Screen {
                 Some(question_input),
             )
         });
+        let queue_rows: Vec<QueueRowView<'_>> = self
+            .queue
+            .iter()
+            .map(|row| QueueRowView {
+                id: row.id.as_str(),
+                kind: row.kind_label(),
+                text: row.text(),
+                delivery: row.delivery_label(),
+                toggle_label: queue::toggle_delivery(row).map(|delivery| match delivery {
+                    QueueDelivery::Steer => "改为引导",
+                    QueueDelivery::Kinbox => "改为等待",
+                }),
+            })
+            .collect();
+        let queue_entity = cx.weak_entity();
+        let queue = crate::session::view::queue::render(
+            &theme,
+            &queue_rows,
+            move |action, _window, cx| {
+                let _ = queue_entity.update(cx, |this, cx| {
+                    this.handle_queue_action(action);
+                    cx.notify();
+                });
+            },
+        );
 
         let selection_screen = cx.weak_entity();
         let selection_layer =
@@ -1078,6 +1228,7 @@ impl Render for Screen {
             &crate::session::view::screen::ScreenView { following },
             timeline_content,
             selection_layer,
+            queue,
             dock,
             scrollbar,
             move |_: &ClickEvent, _window, cx| {

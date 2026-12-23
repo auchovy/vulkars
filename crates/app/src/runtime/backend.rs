@@ -20,8 +20,9 @@ use protocol::config::{ConfigEntry, ConfigPatch, MemoryAutoInject, ProviderPatch
 use protocol::credential::{CredentialCreateInput, CredentialEntry};
 use protocol::diff::FileDiffInfo;
 use protocol::event::Event;
-use protocol::id::{CredentialId, MessageId, PermissionId, PluginId, SessionId};
-use protocol::inbox::{InboxDelivery, InboxInfo};
+use protocol::form::{FormAnswer, FormInfo};
+use protocol::id::{CredentialId, FormId, MessageId, PermissionId, PluginId, SessionId};
+use protocol::queue::{QueueDelivery, QueueInfo};
 use protocol::integration::{
     CommandConnectInput, ExternalConnectInput, IntegrationAttempt, IntegrationAttemptStatus,
     IntegrationCommandAttempt, IntegrationCommandAttemptStatus, IntegrationConnection,
@@ -29,7 +30,7 @@ use protocol::integration::{
 };
 use protocol::message::{Message, SessionMessagesQuery, SessionMessagesResponse};
 use protocol::model::{ModelInfo, ModelRef, ProviderInfo};
-use protocol::permission::PermissionReply;
+use protocol::permission::{PermissionReply, PermissionRequest};
 use protocol::plugin::{
     GuiBundle, InboxPublish, InboxRecord, PluginBundleRequest, PluginCheckRequest,
     PluginIdResponse, PluginInfo, PluginInstallResponse, PluginLocalEntry, PluginReadmeResponse,
@@ -100,19 +101,19 @@ pub enum BackendCommand {
         request: SessionCompactionRequest,
         attempt: u32,
     },
-    ListInbox {
+    ListQueue {
         session_id: SessionId,
         attempt: u32,
     },
-    UpdateInbox {
+    UpdateQueue {
         session_id: SessionId,
-        message_id: MessageId,
-        delivery: InboxDelivery,
+        queue_id: MessageId,
+        delivery: QueueDelivery,
         attempt: u32,
     },
-    CancelInbox {
+    CancelQueue {
         session_id: SessionId,
-        message_id: MessageId,
+        queue_id: MessageId,
         attempt: u32,
     },
     RunCommand {
@@ -138,6 +139,25 @@ pub enum BackendCommand {
         session_id: SessionId,
         request_id: PermissionId,
         reply: PermissionReply,
+    },
+    ListPermissionRequests {
+        attempt: u32,
+    },
+    ListForms {
+        session_id: Option<SessionId>,
+        attempt: u32,
+    },
+    ReplyForm {
+        session_id: SessionId,
+        form_id: FormId,
+        answer: FormAnswer,
+        attempt: u32,
+    },
+    CancelForm {
+        session_id: SessionId,
+        form_id: FormId,
+        message: Option<String>,
+        attempt: u32,
     },
     LoadConfig,
     ListProviders,
@@ -332,22 +352,31 @@ pub enum BackendEvent {
     SessionCompacted {
         attempt: u32,
         session_id: SessionId,
-        inbox: InboxInfo,
+        queue: QueueInfo,
     },
-    InboxListed {
+    QueueListed {
         attempt: u32,
         session_id: SessionId,
-        items: Vec<InboxInfo>,
+        items: Vec<QueueInfo>,
     },
-    InboxUpdated {
+    QueueUpdated {
         attempt: u32,
         session_id: SessionId,
-        message_id: MessageId,
+        queue_id: MessageId,
     },
-    InboxCancelled {
+    QueueCancelled {
         attempt: u32,
         session_id: SessionId,
-        message_id: MessageId,
+        queue_id: MessageId,
+    },
+    FormsListed {
+        attempt: u32,
+        session_id: Option<SessionId>,
+        forms: Vec<FormInfo>,
+    },
+    PermissionRequests {
+        attempt: u32,
+        requests: Vec<PermissionRequest>,
     },
     Commands {
         commands: Vec<CommandInfo>,
@@ -739,21 +768,21 @@ async fn handle_command(
             request,
             attempt,
         } => match client.compact_session(&session_id, &request).await {
-            Ok(inbox) => {
+            Ok(queue) => {
                 let _ = events.send(BackendEvent::SessionCompacted {
                     attempt,
                     session_id,
-                    inbox,
+                    queue,
                 });
             }
             Err(error) => send_action_failure(events, attempt, error),
         },
-        BackendCommand::ListInbox {
+        BackendCommand::ListQueue {
             session_id,
             attempt,
-        } => match client.list_inbox(&session_id).await {
+        } => match client.list_queue(&session_id).await {
             Ok(items) => {
-                let _ = events.send(BackendEvent::InboxListed {
+                let _ = events.send(BackendEvent::QueueListed {
                     attempt,
                     session_id,
                     items,
@@ -761,34 +790,31 @@ async fn handle_command(
             }
             Err(error) => send_action_failure(events, attempt, error),
         },
-        BackendCommand::UpdateInbox {
+        BackendCommand::UpdateQueue {
             session_id,
-            message_id,
+            queue_id,
             delivery,
             attempt,
-        } => match client
-            .update_inbox(&session_id, &message_id, delivery)
-            .await
-        {
+        } => match client.update_queue(&session_id, &queue_id, delivery).await {
             Ok(()) => {
-                let _ = events.send(BackendEvent::InboxUpdated {
+                let _ = events.send(BackendEvent::QueueUpdated {
                     attempt,
                     session_id,
-                    message_id,
+                    queue_id,
                 });
             }
             Err(error) => send_action_failure(events, attempt, error),
         },
-        BackendCommand::CancelInbox {
+        BackendCommand::CancelQueue {
             session_id,
-            message_id,
+            queue_id,
             attempt,
-        } => match client.cancel_inbox(&session_id, &message_id).await {
+        } => match client.cancel_queue(&session_id, &queue_id).await {
             Ok(()) => {
-                let _ = events.send(BackendEvent::InboxCancelled {
+                let _ = events.send(BackendEvent::QueueCancelled {
                     attempt,
                     session_id,
-                    message_id,
+                    queue_id,
                 });
             }
             Err(error) => send_action_failure(events, attempt, error),
@@ -873,6 +899,61 @@ async fn handle_command(
                 send_failure(events, error);
             }
         }
+        BackendCommand::ListPermissionRequests { attempt } => {
+            match client.list_permission_requests(None).await {
+                Ok(response) => {
+                    let _ = events.send(BackendEvent::PermissionRequests {
+                        attempt,
+                        requests: response.data,
+                    });
+                }
+                Err(error) => send_action_failure(events, attempt, error),
+            }
+        }
+        BackendCommand::ListForms {
+            session_id,
+            attempt,
+        } => {
+            let result = match &session_id {
+                Some(session_id) => client.list_forms(session_id).await,
+                None => client.list_all_forms().await,
+            };
+            match result {
+                Ok(forms) => {
+                    let _ = events.send(BackendEvent::FormsListed {
+                        attempt,
+                        session_id,
+                        forms,
+                    });
+                }
+                Err(error) => send_action_failure(events, attempt, error),
+            }
+        }
+        BackendCommand::ReplyForm {
+            session_id,
+            form_id,
+            answer,
+            attempt,
+        } => match client.reply_form(&session_id, &form_id, &answer).await {
+            Ok(()) => {
+                let _ = events.send(BackendEvent::ActionSucceeded { attempt });
+            }
+            Err(error) => send_action_failure(events, attempt, error),
+        },
+        BackendCommand::CancelForm {
+            session_id,
+            form_id,
+            message,
+            attempt,
+        } => match client
+            .cancel_form(&session_id, &form_id, message.as_deref())
+            .await
+        {
+            Ok(()) => {
+                let _ = events.send(BackendEvent::ActionSucceeded { attempt });
+            }
+            Err(error) => send_action_failure(events, attempt, error),
+        },
         BackendCommand::LoadConfig => match client.get_config(None).await {
             Ok(entries) => {
                 let _ = events.send(BackendEvent::Memory {

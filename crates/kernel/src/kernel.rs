@@ -8,8 +8,9 @@ use protocol::config::{ConfigEntry, ConfigPatch, ShellOption};
 use protocol::credential::{CredentialCreateInput, CredentialEntry, CredentialUpdate};
 use protocol::diff::FileDiffInfo;
 use protocol::event::Event;
-use protocol::id::{CredentialId, MessageId, PermissionId, PluginId, SessionId};
-use protocol::inbox::{InboxDelivery, InboxInfo};
+use protocol::form::{FormAnswer, FormCreateRequest, FormDetail, FormInfo};
+use protocol::id::{CredentialId, FormId, MessageId, PermissionId, PluginId, SessionId};
+use protocol::queue::{QueueDelivery, QueueInfo};
 use protocol::integration::{
     CommandConnectInput, ExternalConnectInput, IntegrationAttempt, IntegrationAttemptStatus,
     IntegrationCommandAttempt, IntegrationCommandAttemptStatus, IntegrationInfo, KeyConnectInput,
@@ -234,7 +235,7 @@ impl Kernel {
         &self,
         session_id: SessionId,
         request: SessionCompactionRequest,
-    ) -> Result<InboxInfo, KernelError> {
+    ) -> Result<QueueInfo, KernelError> {
         self.request(|reply| Command::CompactSession {
             session_id,
             request,
@@ -243,37 +244,106 @@ impl Kernel {
         .await
     }
 
-    /// `GET /api/session/:sessionID/inbox`：待办输入队列。
-    pub async fn list_inbox(&self, session_id: SessionId) -> Result<Vec<InboxInfo>, KernelError> {
-        self.request(|reply| Command::ListInbox { session_id, reply })
+    /// `GET /api/session/:sessionID/queue`：待办输入队列。
+    pub async fn list_queue(&self, session_id: SessionId) -> Result<Vec<QueueInfo>, KernelError> {
+        self.request(|reply| Command::ListQueue { session_id, reply })
             .await
     }
 
-    /// `DELETE /api/session/:sessionID/inbox/:inboxID`：取消尚未投递的条目。
-    pub async fn cancel_inbox(
+    /// `DELETE /api/session/:sessionID/queue/:queueID`：取消尚未投递的条目。
+    pub async fn cancel_queue(
         &self,
         session_id: SessionId,
-        inbox_id: MessageId,
+        queue_id: MessageId,
     ) -> Result<(), KernelError> {
-        self.request(|reply| Command::CancelInbox {
+        self.request(|reply| Command::CancelQueue {
             session_id,
-            inbox_id,
+            queue_id,
             reply,
         })
         .await
     }
 
-    /// `PATCH /api/session/:sessionID/inbox/:inboxID`：修改条目投递方式。
-    pub async fn update_inbox(
+    /// `PATCH /api/session/:sessionID/queue/:queueID`：修改条目投递方式。
+    pub async fn update_queue(
         &self,
         session_id: SessionId,
-        inbox_id: MessageId,
-        delivery: InboxDelivery,
+        queue_id: MessageId,
+        delivery: QueueDelivery,
     ) -> Result<(), KernelError> {
-        self.request(|reply| Command::UpdateInbox {
+        self.request(|reply| Command::UpdateQueue {
             session_id,
-            inbox_id,
+            queue_id,
             delivery,
+            reply,
+        })
+        .await
+    }
+
+    /// `GET /api/form` / `GET /api/session/:sessionID/form`：列出等待中的表单。
+    pub async fn list_forms(
+        &self,
+        session_id: Option<SessionId>,
+    ) -> Result<Vec<FormInfo>, KernelError> {
+        self.request(|reply| Command::ListForms { session_id, reply })
+            .await
+    }
+
+    /// `GET /api/session/:sessionID/form/:formID`：读取表单定义与状态。
+    pub async fn get_form(
+        &self,
+        session_id: SessionId,
+        form_id: FormId,
+    ) -> Result<FormDetail, KernelError> {
+        self.request(|reply| Command::GetForm {
+            session_id,
+            form_id,
+            reply,
+        })
+        .await
+    }
+
+    /// `POST /api/session/:sessionID/form`：创建外部表单。
+    pub async fn create_form(
+        &self,
+        session_id: SessionId,
+        request: FormCreateRequest,
+    ) -> Result<FormInfo, KernelError> {
+        self.request(|reply| Command::CreateForm {
+            session_id,
+            request,
+            reply,
+        })
+        .await
+    }
+
+    /// `POST /api/session/:sessionID/form/:formID/reply`：答复表单。
+    pub async fn reply_form(
+        &self,
+        session_id: SessionId,
+        form_id: FormId,
+        answer: FormAnswer,
+    ) -> Result<(), KernelError> {
+        self.request(|reply| Command::ReplyForm {
+            session_id,
+            form_id,
+            answer,
+            reply,
+        })
+        .await
+    }
+
+    /// `DELETE /api/session/:sessionID/form/:formID`：取消表单。
+    pub async fn cancel_form(
+        &self,
+        session_id: SessionId,
+        form_id: FormId,
+        message: Option<String>,
+    ) -> Result<(), KernelError> {
+        self.request(|reply| Command::CancelForm {
+            session_id,
+            form_id,
+            message,
             reply,
         })
         .await

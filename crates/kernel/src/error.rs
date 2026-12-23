@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 Luo Tiansheng
 
-use protocol::id::{CredentialId, PermissionId, SessionId};
+use protocol::id::{CredentialId, FormId, PermissionId, SessionId};
 use protocol::model::ProviderId;
 
 pub use ai::{ProviderFailure, ProviderFailureKind};
@@ -35,6 +35,16 @@ pub enum KernelError {
     },
     #[error("permission request not found: {0}")]
     PermissionNotFound(PermissionId),
+    #[error("Form not found: {0}")]
+    FormNotFound(FormId),
+    #[error("Form already settled: {0}")]
+    FormAlreadySettled(FormId),
+    #[error("Form already exists: {0}")]
+    FormAlreadyExists(FormId),
+    #[error("{message}")]
+    FormInvalidAnswer { id: FormId, message: String },
+    #[error("{message}")]
+    FormInvalidForm { message: String },
     #[error("saved permission not found: {0}")]
     PermissionSavedNotFound(String),
     #[error("saved permission already allows {action} for {resource}")]

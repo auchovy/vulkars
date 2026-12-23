@@ -20,6 +20,7 @@ pub fn render(
     view: &ScreenView,
     timeline: AnyElement,
     selection_layer: AnyElement,
+    queue: Option<AnyElement>,
     dock: Option<AnyElement>,
     scrollbar: AnyElement,
     on_follow: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -70,6 +71,7 @@ pub fn render(
                     )
                 }),
         )
+        .when_some(queue, |el, queue| el.child(queue))
         .when_some(dock, |el, dock| el.child(dock))
 }
 

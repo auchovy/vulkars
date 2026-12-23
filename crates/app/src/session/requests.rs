@@ -3,23 +3,23 @@
 
 //! 会话请求停靠与审批模型（对应 `packages/app/src/session/requests/**`）。
 //!
-//! 协议层暂时没有 `FormInfo`、`form.*` 事件与 `websearch.providers` 接口，
-//! 问题、MCP 征询与网页搜索表单先由本模块的 [`FormInfo`] 承载；runtime 与
-//! client 接入后由调用方把真实表单转成这里的模型，再按 [`FormReply`] 回写。
+//! 表单直接使用协议层 [`protocol::form`] 的类型；问题表单已接入 `form.reply`，
+//! 网页搜索与 MCP 征询在当前客户端仍只读展示。
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use crate::session::view::requests::{
     DockView, ElicitationDockView, ElicitationFieldView, PermissionDockView, QuestionDockView,
     QuestionFieldView, QuestionOptionView, WebSearchDockView, WebSearchOptionView,
 };
-use protocol::id::{PermissionId, SessionId};
+use protocol::form::{FormAnswer, FormField, FormInfo, FormOption, FormValue};
+use protocol::id::{FormId, PermissionId, SessionId};
 use protocol::permission::{PermissionReply, PermissionRequest};
 
 pub const AUTO_APPROVE_RETRY_LIMIT: u32 = 2;
 pub const AUTO_APPROVE_RETRY_DELAY_MS: u64 = 1_000;
-/// 协议层尚无 `form.reply` 时，停靠表单只读展示的原因说明。
-pub const FORM_UNAVAILABLE: &str = "表单提交尚未接入后端（缺少 form.reply 命令），当前仅可查看。";
+/// 网页搜索表单尚未接入提交时，停靠卡片保留只读展示。
+pub const WEBSEARCH_UNAVAILABLE: &str = "网页搜索表单提交尚未接入，当前仅可查看。";
 
 /// 单个权限请求的自动审批生命周期（对应 `auto-approve-machine.ts`）。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -234,7 +234,7 @@ fn unchanged(state: &AutoApproveState) -> AutoApproveTransition {
     }
 }
 
-/// 表单类别；由协议补齐后可直接替换为协议枚举。
+/// 表单类别；由协议元数据的 `kind` 判定。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FormKind {
     Question,
@@ -253,6 +253,15 @@ impl FormKind {
         }
     }
 
+    pub fn of(form: &FormInfo) -> Self {
+        let kind = form
+            .metadata
+            .as_ref()
+            .and_then(|metadata| metadata.get("kind"))
+            .and_then(|value| value.as_str());
+        Self::from_metadata(kind)
+    }
+
     pub fn title(self) -> &'static str {
         match self {
             Self::Question => "需要回答",
@@ -263,89 +272,42 @@ impl FormKind {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FormOption {
-    pub value: String,
-    pub label: String,
-}
-
-impl FormOption {
-    pub fn new(value: impl Into<String>, label: impl Into<String>) -> Self {
-        Self {
-            value: value.into(),
-            label: label.into(),
+/// 字段在界面上的标题；缺省回退到 key。
+pub fn field_title(field: &FormField) -> &str {
+    match field {
+        FormField::String(field) => field.title.as_deref().unwrap_or(&field.key),
+        FormField::Number(field) | FormField::Integer(field) => {
+            field.title.as_deref().unwrap_or(&field.key)
         }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum FormField {
-    String {
-        key: String,
-        label: String,
-        options: Vec<FormOption>,
-        required: bool,
-    },
-    Multiselect {
-        key: String,
-        label: String,
-        options: Vec<FormOption>,
-        required: bool,
-    },
-}
-
-impl FormField {
-    pub fn key(&self) -> &str {
-        match self {
-            Self::String { key, .. } | Self::Multiselect { key, .. } => key,
-        }
-    }
-
-    pub fn label(&self) -> &str {
-        match self {
-            Self::String { label, .. } | Self::Multiselect { label, .. } => label,
-        }
-    }
-
-    pub fn options(&self) -> &[FormOption] {
-        match self {
-            Self::String { options, .. } | Self::Multiselect { options, .. } => options,
-        }
-    }
-
-    pub fn required(&self) -> bool {
-        match self {
-            Self::String { required, .. } | Self::Multiselect { required, .. } => *required,
-        }
-    }
-
-    pub fn is_multi(&self) -> bool {
-        matches!(self, Self::Multiselect { .. })
+        FormField::Boolean(field) => field.title.as_deref().unwrap_or(&field.key),
+        FormField::Multiselect(field) => field.title.as_deref().unwrap_or(&field.key),
+        FormField::External(field) => field.title.as_deref().unwrap_or(&field.key),
     }
 }
 
-/// 会话级表单（问题、网页搜索提供方、MCP 征询）的本地模型。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FormInfo {
-    pub id: String,
-    pub session_id: SessionId,
-    pub kind: FormKind,
-    pub title: String,
-    pub description: Option<String>,
-    pub fields: Vec<FormField>,
+/// 字段的候选项；只有字符串与多选字段可能带选项。
+pub fn field_options(field: &FormField) -> &[FormOption] {
+    match field {
+        FormField::String(field) => field.options.as_deref().unwrap_or_default(),
+        FormField::Multiselect(field) => &field.options,
+        _ => &[],
+    }
 }
 
-impl FormInfo {
-    pub fn new(id: impl Into<String>, session_id: SessionId, kind: FormKind) -> Self {
-        Self {
-            id: id.into(),
-            session_id,
-            kind,
-            title: kind.title().to_owned(),
-            description: None,
-            fields: Vec::new(),
-        }
+/// 字段是否必填。
+pub fn field_required(field: &FormField) -> bool {
+    match field {
+        FormField::String(field) => field.required.unwrap_or(false),
+        FormField::Number(field) | FormField::Integer(field) => field.required.unwrap_or(false),
+        FormField::Boolean(field) => field.required.unwrap_or(false),
+        FormField::Multiselect(field) => field.required.unwrap_or(false),
+        FormField::External(_) => false,
     }
+}
+
+/// 字段是否为多选。
+pub fn field_is_multi(field: &FormField) -> bool {
+    matches!(field, FormField::Multiselect(_))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -360,7 +322,7 @@ pub struct QuestionFieldState {
 pub struct QuestionState {
     pub tab: usize,
     pub fields: Vec<QuestionFieldState>,
-    pub form_id: Option<String>,
+    pub form_id: Option<FormId>,
 }
 
 impl QuestionState {
@@ -389,9 +351,7 @@ impl QuestionState {
     }
 
     pub fn sync(&mut self, form: &FormInfo) {
-        if self.form_id.as_deref() != Some(form.id.as_str())
-            || self.fields.len() != form.fields.len()
-        {
+        if self.form_id.as_ref() != Some(&form.id) || self.fields.len() != form.fields.len() {
             *self = Self::for_form(form);
         }
     }
@@ -400,13 +360,16 @@ impl QuestionState {
         let Some(field) = form.fields.get(field_index) else {
             return false;
         };
-        if !field.options().iter().any(|option| option.value == value) {
+        if !field_options(field)
+            .iter()
+            .any(|option| option.value == value)
+        {
             return false;
         }
         let Some(state) = self.fields.get_mut(field_index) else {
             return false;
         };
-        if field.is_multi() {
+        if field_is_multi(field) {
             if let Some(index) = state.answers.iter().position(|item| item == value) {
                 state.answers.remove(index);
             } else {
@@ -433,7 +396,7 @@ impl QuestionState {
         };
         state.custom = text.into();
         state.custom_on = true;
-        if !field.is_multi() {
+        if !field_is_multi(field) {
             state.answers.clear();
         }
         true
@@ -447,7 +410,7 @@ impl QuestionState {
             return false;
         };
         state.custom_on = on;
-        if !field.is_multi() && on {
+        if !field_is_multi(field) && on {
             state.answers.clear();
         }
         true
@@ -472,17 +435,17 @@ impl QuestionState {
     }
 
     /// 收集答案；必填项为空时返回 `None`。
-    pub fn collect(&self, form: &FormInfo) -> Option<BTreeMap<String, Vec<String>>> {
+    pub fn collect(&self, form: &FormInfo) -> Option<FormAnswer> {
         if self.fields.len() < form.fields.len() {
             return None;
         }
-        let mut answers = BTreeMap::new();
+        let mut answers = FormAnswer::new();
         for (index, field) in form.fields.iter().enumerate() {
             let state = self.fields.get(index)?;
             let mut values = state.answers.clone();
             let custom = state.custom.trim();
             if state.custom_on && !custom.is_empty() {
-                if field.is_multi() {
+                if field_is_multi(field) {
                     if !values.iter().any(|value| value.trim() == custom) {
                         values.push(custom.to_owned());
                     }
@@ -490,11 +453,16 @@ impl QuestionState {
                     values = vec![custom.to_owned()];
                 }
             }
-            if field.required() && values.is_empty() {
+            if field_required(field) && values.is_empty() {
                 return None;
             }
             if !values.is_empty() {
-                answers.insert(field.key().to_owned(), values);
+                let value = if field_is_multi(field) {
+                    FormValue::Array(values)
+                } else {
+                    FormValue::String(values.remove(0))
+                };
+                answers.insert(field.key().to_owned(), value);
             }
         }
         Some(answers)
@@ -554,7 +522,12 @@ impl WebSearchState {
         form.fields.iter().find(|field| {
             matches!(
                 field,
-                FormField::String { key, options, .. } if key == "provider" && !options.is_empty()
+                FormField::String(field)
+                    if field.key == "provider"
+                        && field
+                            .options
+                            .as_deref()
+                            .is_some_and(|options| !options.is_empty())
             )
         })
     }
@@ -565,14 +538,14 @@ impl WebSearchState {
 
     pub fn resolved_selection(&self, form: &FormInfo) -> Option<String> {
         let field = Self::provider_field(form)?;
-        if field
-            .options()
+        let options = field_options(field);
+        if options
             .iter()
             .any(|option| option.value == self.selected)
         {
             return Some(self.selected.clone());
         }
-        field.options().first().map(|option| option.value.clone())
+        options.first().map(|option| option.value.clone())
     }
 
     pub fn reply(&self, form: &FormInfo, disable: bool) -> Option<WebSearchReply> {
@@ -615,20 +588,11 @@ impl Default for WebSearchState {
     }
 }
 
-/// 回写给服务端的表单答复。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum FormAnswer {
-    Choice(String),
-    Provider(String),
-    Question(BTreeMap<String, Vec<String>>),
-    Elicitation(BTreeMap<String, String>),
-}
-
 /// 供 runtime/client 提交的表单回执。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FormReply {
     pub session_id: SessionId,
-    pub form_id: String,
+    pub form_id: FormId,
     pub answer: FormAnswer,
 }
 
@@ -650,7 +614,7 @@ pub struct RequestDock {
     responding: Option<PermissionId>,
     pub question: QuestionState,
     pub websearch: WebSearchState,
-    websearch_form_id: Option<String>,
+    websearch_form_id: Option<FormId>,
 }
 
 impl RequestDock {
@@ -828,13 +792,19 @@ impl RequestDock {
         self.sync();
     }
 
-    pub fn on_form_cancelled(&mut self, form_id: &str) {
-        self.forms.retain(|item| item.id != form_id);
+    /// 用服务端返回的待答复清单替换本地停靠表单，避免快照重置后丢失未答复表单。
+    pub fn replace_forms(&mut self, forms: Vec<FormInfo>) {
+        self.forms = forms;
         self.sync();
     }
 
-    pub fn on_form_replied(&mut self, form_id: &str) {
-        self.forms.retain(|item| item.id != form_id);
+    pub fn on_form_cancelled(&mut self, form_id: &FormId) {
+        self.forms.retain(|item| &item.id != form_id);
+        self.sync();
+    }
+
+    pub fn on_form_replied(&mut self, form_id: &FormId) {
+        self.forms.retain(|item| &item.id != form_id);
         self.sync();
     }
 
@@ -844,7 +814,7 @@ impl RequestDock {
             .forms
             .iter()
             .rev()
-            .find(|item| item.kind == FormKind::Question)
+            .find(|item| FormKind::of(item) == FormKind::Question)
         {
             self.question.sync(form);
         }
@@ -852,7 +822,7 @@ impl RequestDock {
             .forms
             .iter()
             .rev()
-            .find(|item| item.kind == FormKind::WebSearchProvider)
+            .find(|item| FormKind::of(item) == FormKind::WebSearchProvider)
             .cloned();
         let next_id = next_websearch.as_ref().map(|form| form.id.clone());
         if self.websearch_form_id != next_id {
@@ -871,21 +841,21 @@ impl RequestDock {
         self.forms
             .iter()
             .rev()
-            .find(|item| item.kind == FormKind::Question)
+            .find(|item| FormKind::of(item) == FormKind::Question)
     }
 
     pub fn active_websearch(&self) -> Option<&FormInfo> {
         self.forms
             .iter()
             .rev()
-            .find(|item| item.kind == FormKind::WebSearchProvider)
+            .find(|item| FormKind::of(item) == FormKind::WebSearchProvider)
     }
 
     pub fn active_elicitation(&self) -> Option<&FormInfo> {
         self.forms
             .iter()
             .rev()
-            .find(|item| item.kind == FormKind::McpElicitation)
+            .find(|item| FormKind::of(item) == FormKind::McpElicitation)
     }
 
     pub fn blocked(&self) -> bool {
@@ -925,11 +895,11 @@ impl RequestDock {
 
     pub fn submit_question(&mut self) -> Option<FormReply> {
         let form = self.active_question()?.clone();
-        let answers = self.question.collect(&form)?;
+        let answer = self.question.collect(&form)?;
         Some(FormReply {
             session_id: form.session_id,
             form_id: form.id,
-            answer: FormAnswer::Question(answers),
+            answer,
         })
     }
 
@@ -940,18 +910,25 @@ impl RequestDock {
     pub fn submit_websearch(&mut self, disable: bool) -> Option<FormReply> {
         let form = self.active_websearch()?.clone();
         let reply = self.websearch.submit(&form, disable)?;
-        let answer = match reply {
-            WebSearchReply::Allow => FormAnswer::Choice("allow".to_owned()),
-            WebSearchReply::Disable => FormAnswer::Choice("disable".to_owned()),
-            WebSearchReply::ChooseProvider(provider) => FormAnswer::Provider(provider),
-            WebSearchReply::RequestProviderForm(_provider) => {
-                FormAnswer::Choice("choose".to_owned())
+        let (key, value) = match reply {
+            WebSearchReply::Allow => ("choice", "allow"),
+            WebSearchReply::Disable => ("choice", "disable"),
+            WebSearchReply::ChooseProvider(provider) => {
+                return Some(FormReply {
+                    session_id: form.session_id,
+                    form_id: form.id,
+                    answer: FormAnswer::from([("provider".to_owned(), FormValue::String(provider))]),
+                });
             }
+            WebSearchReply::RequestProviderForm(_provider) => ("choice", "choose"),
         };
         Some(FormReply {
             session_id: form.session_id,
             form_id: form.id,
-            answer,
+            answer: FormAnswer::from([(
+                key.to_owned(),
+                FormValue::String(value.to_owned()),
+            )]),
         })
     }
 
@@ -998,17 +975,16 @@ fn project_question<'a>(form: &'a FormInfo, state: &'a QuestionState) -> Questio
         .map(|item| item.answers.as_slice())
         .unwrap_or(&[]);
     QuestionDockView {
-        form_id: &form.id,
+        form_id: form.id.as_str(),
         session_id: form.session_id.as_str(),
-        title: &form.title,
+        title: FormKind::of(form).title(),
         total,
         tab,
         field: form.fields.get(tab).map(|field| QuestionFieldView {
-            label: field.label(),
-            required: field.required(),
-            multi: field.is_multi(),
-            options: field
-                .options()
+            label: field_title(field),
+            required: field_required(field),
+            multi: field_is_multi(field),
+            options: field_options(field)
                 .iter()
                 .map(|option| QuestionOptionView {
                     value: &option.value,
@@ -1020,7 +996,7 @@ fn project_question<'a>(form: &'a FormInfo, state: &'a QuestionState) -> Questio
         custom: field_state.map_or("", |item| item.custom.as_str()),
         custom_on: field_state.is_some_and(|item| item.custom_on),
         complete: state.complete(form),
-        unavailable: Some(FORM_UNAVAILABLE),
+        unavailable: None,
     }
 }
 
@@ -1029,8 +1005,7 @@ fn project_websearch<'a>(form: &'a FormInfo, state: &'a WebSearchState) -> WebSe
     let resolved = state.resolved_selection(form);
     let options = if specific {
         WebSearchState::provider_field(form).map(|field| {
-            field
-                .options()
+            field_options(field)
                 .iter()
                 .map(|option| WebSearchOptionView {
                     value: &option.value,
@@ -1043,27 +1018,27 @@ fn project_websearch<'a>(form: &'a FormInfo, state: &'a WebSearchState) -> WebSe
         None
     };
     WebSearchDockView {
-        description: form.description.as_deref(),
+        description: None,
         specific,
         resolved: resolved.is_some(),
         options,
         sending: state.sending,
         connected: state.connected,
         error: state.error,
-        unavailable: Some(FORM_UNAVAILABLE),
+        unavailable: Some(WEBSEARCH_UNAVAILABLE),
     }
 }
 
 fn project_elicitation<'a>(form: &'a FormInfo) -> ElicitationDockView<'a> {
     ElicitationDockView {
         title: &form.title,
-        description: form.description.as_deref(),
+        description: None,
         fields: form
             .fields
             .iter()
             .map(|field| ElicitationFieldView {
-                label: field.label(),
-                required: field.required(),
+                label: field_title(field),
+                required: field_required(field),
             })
             .collect(),
     }

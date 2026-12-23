@@ -10,8 +10,9 @@ use protocol::command::{CommandInfo, CommandRequest};
 use protocol::config::{ConfigEntry, ConfigPatch, ShellOption};
 use protocol::credential::{CredentialCreateInput, CredentialEntry};
 use protocol::diff::FileDiffInfo;
-use protocol::id::{CredentialId, MessageId, PermissionId, PluginId, SessionId};
-use protocol::inbox::{InboxDelivery, InboxInfo, InboxUpdateRequest};
+use protocol::form::{FormAnswer, FormCreateRequest, FormDetail, FormInfo, FormReplyRequest};
+use protocol::id::{CredentialId, FormId, MessageId, PermissionId, PluginId, SessionId};
+use protocol::queue::{QueueDelivery, QueueInfo, QueueUpdateRequest};
 use protocol::integration::{
     CommandConnectInput, ExternalConnectInput, IntegrationAttempt, IntegrationAttemptStatus,
     IntegrationCommandAttempt, IntegrationCommandAttemptStatus, IntegrationInfo, KeyConnectInput,
@@ -264,53 +265,140 @@ impl Client {
         &self,
         session_id: &SessionId,
         request: &SessionCompactionRequest,
-    ) -> Result<InboxInfo, ClientError> {
+    ) -> Result<QueueInfo, ClientError> {
         let path = format!("/api/session/{}/compact", session_id.as_str());
         let request = self.http.post(self.url(&path)).json(request);
         let response = transport::send(request).await?;
         transport::read_json(response).await
     }
 
-    /// `GET /api/session/:session_id/inbox`：列出待办输入队列。
-    pub async fn list_inbox(&self, session_id: &SessionId) -> Result<Vec<InboxInfo>, ClientError> {
-        let path = format!("/api/session/{}/inbox", session_id.as_str());
+    /// `GET /api/session/:session_id/queue`：列出运行中等待队列。
+    pub async fn list_queue(&self, session_id: &SessionId) -> Result<Vec<QueueInfo>, ClientError> {
+        let path = format!("/api/session/{}/queue", session_id.as_str());
         let response = transport::send(self.http.get(self.url(&path))).await?;
         transport::read_json(response).await
     }
 
-    /// `DELETE /api/session/:session_id/inbox/:inbox_id`：取消待办条目。
-    pub async fn cancel_inbox(
+    /// `DELETE /api/session/:session_id/queue/:queue_id`：取消队列条目。
+    pub async fn cancel_queue(
         &self,
         session_id: &SessionId,
-        inbox_id: &MessageId,
+        queue_id: &MessageId,
     ) -> Result<(), ClientError> {
         let path = format!(
-            "/api/session/{}/inbox/{}",
+            "/api/session/{}/queue/{}",
             session_id.as_str(),
-            inbox_id.as_str()
+            queue_id.as_str()
         );
         let url = self.url(&path);
         transport::send(self.http.delete(url)).await?;
         Ok(())
     }
 
-    /// `PATCH /api/session/:session_id/inbox/:inbox_id`：修改条目投递方式。
-    pub async fn update_inbox(
+    /// `PATCH /api/session/:session_id/queue/:queue_id`：修改条目投递方式。
+    pub async fn update_queue(
         &self,
         session_id: &SessionId,
-        inbox_id: &MessageId,
-        delivery: InboxDelivery,
+        queue_id: &MessageId,
+        delivery: QueueDelivery,
     ) -> Result<(), ClientError> {
         let path = format!(
-            "/api/session/{}/inbox/{}",
+            "/api/session/{}/queue/{}",
             session_id.as_str(),
-            inbox_id.as_str()
+            queue_id.as_str()
         );
         let request = self
             .http
             .patch(self.url(&path))
-            .json(&InboxUpdateRequest { delivery });
+            .json(&QueueUpdateRequest { delivery });
         transport::send(request).await?;
+        Ok(())
+    }
+
+    /// `GET /api/form`：列出全部等待中的表单。
+    pub async fn list_all_forms(&self) -> Result<Vec<FormInfo>, ClientError> {
+        let response = transport::send(self.http.get(self.url("/api/form"))).await?;
+        let parsed: LocationResponse<Vec<FormInfo>> = transport::read_json(response).await?;
+        Ok(parsed.data)
+    }
+
+    /// `GET /api/session/:session_id/form`：列出会话等待中的表单。
+    pub async fn list_forms(
+        &self,
+        session_id: &SessionId,
+    ) -> Result<Vec<FormInfo>, ClientError> {
+        let path = format!("/api/session/{}/form", session_id.as_str());
+        let response = transport::send(self.http.get(self.url(&path))).await?;
+        let parsed: DataResponse<Vec<FormInfo>> = transport::read_json(response).await?;
+        Ok(parsed.data)
+    }
+
+    /// `POST /api/session/:session_id/form`：创建外部表单。
+    pub async fn create_form(
+        &self,
+        session_id: &SessionId,
+        request: &FormCreateRequest,
+    ) -> Result<FormInfo, ClientError> {
+        let path = format!("/api/session/{}/form", session_id.as_str());
+        let builder = self.http.post(self.url(&path)).json(request);
+        let response = transport::send(builder).await?;
+        let parsed: DataResponse<FormInfo> = transport::read_json(response).await?;
+        Ok(parsed.data)
+    }
+
+    /// `GET /api/session/:session_id/form/:form_id`：读取表单定义与状态。
+    pub async fn get_form(
+        &self,
+        session_id: &SessionId,
+        form_id: &FormId,
+    ) -> Result<FormDetail, ClientError> {
+        let path = format!(
+            "/api/session/{}/form/{}",
+            session_id.as_str(),
+            form_id.as_str()
+        );
+        let response = transport::send(self.http.get(self.url(&path))).await?;
+        let parsed: DataResponse<FormDetail> = transport::read_json(response).await?;
+        Ok(parsed.data)
+    }
+
+    /// `POST /api/session/:session_id/form/:form_id/reply`：答复表单。
+    pub async fn reply_form(
+        &self,
+        session_id: &SessionId,
+        form_id: &FormId,
+        answer: &FormAnswer,
+    ) -> Result<(), ClientError> {
+        let path = format!(
+            "/api/session/{}/form/{}/reply",
+            session_id.as_str(),
+            form_id.as_str()
+        );
+        let request = FormReplyRequest {
+            answer: answer.clone(),
+        };
+        let builder = self.http.post(self.url(&path)).json(&request);
+        transport::send(builder).await?;
+        Ok(())
+    }
+
+    /// `DELETE /api/session/:session_id/form/:form_id`：取消表单。
+    pub async fn cancel_form(
+        &self,
+        session_id: &SessionId,
+        form_id: &FormId,
+        message: Option<&str>,
+    ) -> Result<(), ClientError> {
+        let path = format!(
+            "/api/session/{}/form/{}",
+            session_id.as_str(),
+            form_id.as_str()
+        );
+        let url = match message {
+            Some(message) => self.url_with_query(&path, &[("message", message.to_owned())]),
+            None => self.url(&path),
+        };
+        transport::send(self.http.delete(url)).await?;
         Ok(())
     }
 
