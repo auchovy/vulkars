@@ -6,7 +6,8 @@
 //! GPUI 把 SVG 栅格化为 alpha mask 后用 text_color 着色，路径里的
 //! currentColor 不决定最终颜色。
 
-use gpui::{Div, Rgba, Svg, div, prelude::*, px, svg};
+use gpui::{Div, Rgba, Svg, div, prelude::*, svg};
+use theme::ui_rem;
 
 /// 单色图标。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -345,37 +346,40 @@ impl Icon {
         })
     }
 
-    /// 以指定边长与颜色渲染图标。
+    /// 以指定边长与颜色渲染图标；边长按界面字号换算，跟随字号缩放。
     ///
     /// GPUI 的 SVG 不会继承父级 `text_color`，颜色必须显式传入，
     /// 否则该 SVG 会在绘制阶段被整体跳过。
     pub fn view(self, size: f32, color: Rgba) -> Svg {
-        svg().data(self.bytes()).size(px(size)).text_color(color)
+        svg()
+            .data(self.bytes())
+            .size(ui_rem(size))
+            .text_color(color)
     }
 }
 
 pub const BRAND_WORDMARK_BYTES: &[u8] = include_bytes!("icons/brand-wordmark.svg");
 const BRAND_WORDMARK_RATIO: f32 = 379.88 / 84.9;
 
-/// 品牌字标：固定高度，宽度按原始比例缩放。
+/// 品牌字标：固定高度，宽度按原始比例缩放；高度按界面字号换算。
 pub fn brand_wordmark(height: f32, color: Rgba) -> Svg {
     svg()
         .data(BRAND_WORDMARK_BYTES)
-        .h(px(height))
-        .w(px(height * BRAND_WORDMARK_RATIO))
+        .h(ui_rem(height))
+        .w(ui_rem(height * BRAND_WORDMARK_RATIO))
         .text_color(color)
 }
 
 pub const BRAND_MARK_GLYPHS_BYTES: &[u8] = include_bytes!("icons/brand-mark-glyphs.svg");
 
-/// 产品图标：红底圆角方块上的白色 VK 镂空。
+/// 产品图标：红底圆角方块上的白色 VK 镂空；尺寸按界面字号换算。
 /// GPUI 会把整张 SVG 渲染成单色 alpha mask，所以底色用圆角 div，
 /// 只把字形路径单独作为白色 SVG 叠在上面。
 pub fn brand_mark(size: f32, background: Rgba, foreground: Rgba) -> Div {
     div()
-        .size(px(size))
+        .size(ui_rem(size))
         .flex_shrink_0()
-        .rounded(px(size * 15. / 64.))
+        .rounded(ui_rem(size * 15. / 64.))
         .flex()
         .items_center()
         .justify_center()
@@ -383,7 +387,7 @@ pub fn brand_mark(size: f32, background: Rgba, foreground: Rgba) -> Div {
         .child(
             svg()
                 .data(BRAND_MARK_GLYPHS_BYTES)
-                .size(px(size))
+                .size(ui_rem(size))
                 .text_color(foreground),
         )
 }
