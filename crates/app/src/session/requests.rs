@@ -9,12 +9,12 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use protocol::id::{PermissionId, SessionId};
-use protocol::permission::{PermissionReply, PermissionRequest};
 use crate::session::view::requests::{
     DockView, ElicitationDockView, ElicitationFieldView, PermissionDockView, QuestionDockView,
     QuestionFieldView, QuestionOptionView, WebSearchDockView, WebSearchOptionView,
 };
+use protocol::id::{PermissionId, SessionId};
+use protocol::permission::{PermissionReply, PermissionRequest};
 
 pub const AUTO_APPROVE_RETRY_LIMIT: u32 = 2;
 pub const AUTO_APPROVE_RETRY_DELAY_MS: u64 = 1_000;
