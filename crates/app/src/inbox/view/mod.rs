@@ -12,14 +12,17 @@ mod header;
 mod item;
 mod list;
 
-use gpui::{AnyElement, App, ClickEvent, Div, FocusHandle, KeyDownEvent, Window, prelude::*};
+use gpui::{
+    AnyElement, App, ClickEvent, Div, Entity, FocusHandle, KeyDownEvent, Window, prelude::*,
+};
 
-use ui::widgets;
+use ui::widgets::{self, TextInputState};
 
 use crate::module;
 use theme::Theme;
 
 use super::model::{INBOX_FILTERS, InboxFilter};
+use super::screen::Screen;
 
 pub use item::{
     InboxDetailItemView, InboxFactView, InboxItemKind, InboxItemStatus, InboxItemView,
@@ -63,26 +66,21 @@ pub struct InboxView<'a> {
     pub query: &'a str,
     pub search_open: bool,
     pub search_focus: &'a FocusHandle,
+    pub search_state: &'a TextInputState,
+    pub entity: Entity<Screen>,
     pub filter: InboxFilter,
     pub groups: &'a [InboxGroupView<'a>],
     pub empty: Option<InboxEmptyView>,
 }
 
 /// 渲染可交互收件箱屏幕；`on_action` 在点击时收到动作，事件边界只持有
-/// 它捕获的轻量实体或小 id。搜索框的按键与聚焦交给调用方。
-pub fn render<F, K, C>(
-    theme: &Theme,
-    view: &InboxView<'_>,
-    on_action: F,
-    on_search_key: K,
-    on_search_click: C,
-) -> Div
+/// 它捕获的轻量实体或小 id。搜索框的按键与输入法接入交给调用方。
+pub fn render<F, K>(theme: &Theme, view: &InboxView<'_>, on_action: F, on_search_key: K) -> Div
 where
     F: Fn(InboxAction, &mut Window, &mut App) + Clone + 'static,
-    K: Fn(&KeyDownEvent, &mut Window, &mut App) + 'static,
-    C: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    K: Fn(&KeyDownEvent, &mut Window, &mut App) -> bool + 'static,
 {
-    let header = header::render(theme, view, &on_action, on_search_key, on_search_click);
+    let header = header::render(theme, view, &on_action, on_search_key);
     let chips: Vec<AnyElement> = INBOX_FILTERS
         .iter()
         .map(|filter| {

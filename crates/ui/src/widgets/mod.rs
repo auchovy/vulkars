@@ -78,6 +78,7 @@ pub use switch::switch;
 pub use tab_chip::tab_chip;
 pub use text_input::{
     TextInputKey, TextInputState, TextInputView, char_range_bytes, char_range_to_utf16,
-    char_to_utf16, handle_text_input_key, marked_underline_highlight, search_text_input,
-    text_input, utf16_to_char, utf16_to_char_range,
+    char_to_utf16, handle_text_input_key, marked_underline_highlight, marked_utf16_range,
+    search_text_input, select_utf16_range, text_input, utf16_selection, utf16_text_for_range,
+    utf16_to_char, utf16_to_char_range,
 };

@@ -419,17 +419,38 @@ impl QuestionState {
         true
     }
 
-    pub fn set_custom(&mut self, field_index: usize, text: impl Into<String>) {
-        if let Some(state) = self.fields.get_mut(field_index) {
-            state.custom = text.into();
-            state.custom_on = true;
+    pub fn set_custom(
+        &mut self,
+        form: &FormInfo,
+        field_index: usize,
+        text: impl Into<String>,
+    ) -> bool {
+        let Some(field) = form.fields.get(field_index) else {
+            return false;
+        };
+        let Some(state) = self.fields.get_mut(field_index) else {
+            return false;
+        };
+        state.custom = text.into();
+        state.custom_on = true;
+        if !field.is_multi() {
+            state.answers.clear();
         }
+        true
     }
 
-    pub fn toggle_custom(&mut self, field_index: usize, on: bool) {
-        if let Some(state) = self.fields.get_mut(field_index) {
-            state.custom_on = on;
+    pub fn toggle_custom(&mut self, form: &FormInfo, field_index: usize, on: bool) -> bool {
+        let Some(field) = form.fields.get(field_index) else {
+            return false;
+        };
+        let Some(state) = self.fields.get_mut(field_index) else {
+            return false;
+        };
+        state.custom_on = on;
+        if !field.is_multi() && on {
+            state.answers.clear();
         }
+        true
     }
 
     pub fn shift_tab(&mut self, form: &FormInfo, delta: i32) {
@@ -459,10 +480,14 @@ impl QuestionState {
         for (index, field) in form.fields.iter().enumerate() {
             let state = self.fields.get(index)?;
             let mut values = state.answers.clone();
-            if state.custom_on {
-                let custom = state.custom.trim();
-                if !custom.is_empty() {
-                    values.push(custom.to_owned());
+            let custom = state.custom.trim();
+            if state.custom_on && !custom.is_empty() {
+                if field.is_multi() {
+                    if !values.iter().any(|value| value.trim() == custom) {
+                        values.push(custom.to_owned());
+                    }
+                } else {
+                    values = vec![custom.to_owned()];
                 }
             }
             if field.required() && values.is_empty() {
@@ -877,6 +902,20 @@ impl RequestDock {
         self.question.select(&form, field_index, value)
     }
 
+    pub fn set_question_custom(&mut self, field_index: usize, text: impl Into<String>) -> bool {
+        let Some(form) = self.active_question().cloned() else {
+            return false;
+        };
+        self.question.set_custom(&form, field_index, text)
+    }
+
+    pub fn toggle_question_custom(&mut self, field_index: usize, on: bool) -> bool {
+        let Some(form) = self.active_question().cloned() else {
+            return false;
+        };
+        self.question.toggle_custom(&form, field_index, on)
+    }
+
     pub fn shift_question_tab(&mut self, delta: i32) {
         let Some(form) = self.active_question().cloned() else {
             return;
@@ -967,6 +1006,7 @@ fn project_question<'a>(form: &'a FormInfo, state: &'a QuestionState) -> Questio
         field: form.fields.get(tab).map(|field| QuestionFieldView {
             label: field.label(),
             required: field.required(),
+            multi: field.is_multi(),
             options: field
                 .options()
                 .iter()
@@ -977,9 +1017,8 @@ fn project_question<'a>(form: &'a FormInfo, state: &'a QuestionState) -> Questio
                 })
                 .collect(),
         }),
-        custom: field_state
-            .map(|item| item.custom.as_str())
-            .filter(|text| !text.trim().is_empty()),
+        custom: field_state.map_or("", |item| item.custom.as_str()),
+        custom_on: field_state.is_some_and(|item| item.custom_on),
         complete: state.complete(form),
         unavailable: Some(FORM_UNAVAILABLE),
     }

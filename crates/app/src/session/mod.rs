@@ -26,12 +26,13 @@ pub(crate) mod view;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    App, ClickEvent, ClipboardItem, Context, Entity, FollowMode, FocusHandle, IntoElement,
-    KeyDownEvent, ListAlignment, ListScrollEvent, ListState, Render, Window, div, point, px,
-    prelude::*,
+    App, Bounds, ClickEvent, ClipboardItem, Context, Entity, EntityInputHandler, FocusHandle,
+    FollowMode, IntoElement, KeyDownEvent, ListAlignment, ListScrollEvent, ListState, Pixels,
+    Render, UTF16Selection, Window, div, point, prelude::*, px,
 };
 use protocol::event::Event;
 use protocol::id::{PermissionId, SessionId};
@@ -42,10 +43,12 @@ use theme::Theme;
 use ui::markdown::MarkdownDocs;
 use ui::widgets::{
     self, ScrollBarDrag, ScrollBarEvent, ScrollMetrics, SelectionEvent, SelectionHandle,
+    TextInputKey, TextInputState, handle_text_input_key, marked_utf16_range, select_utf16_range,
+    utf16_selection, utf16_text_for_range,
 };
 
 use crate::navigation::{Navigation, Route};
-use crate::session::view::requests::{DockAction, PermissionReplyView};
+use crate::session::view::requests::{DockAction, PermissionReplyView, QuestionInput};
 use crate::shell::layout::MainView;
 
 use self::answer::{AnswerAction, AnswerIndex, AnswerRows, AnswerView, RowPatch, RowSplice};
@@ -106,6 +109,9 @@ pub struct Screen {
     rows: Rc<RefCell<AnswerRows>>,
     selection: SelectionHandle,
     focus_handle: FocusHandle,
+    /// 问题卡片自定义答案输入框的焦点与编辑状态。
+    question_focus: FocusHandle,
+    question_custom_state: TextInputState,
     /// 缓存的时间线投影结果；共享给列表项渲染闭包避免复制。
     projected: Option<Rc<timeline::ProjectedTimeline>>,
     /// 与投影配对构建的折叠与条目索引。
@@ -153,6 +159,8 @@ impl Screen {
             rows: Rc::new(RefCell::new(AnswerRows::default())),
             selection: SelectionHandle::new(),
             focus_handle: cx.focus_handle(),
+            question_focus: cx.focus_handle(),
+            question_custom_state: TextInputState::at_end(0),
             projected: None,
             projected_index: None,
             projected_revision: None,
@@ -305,7 +313,8 @@ impl Screen {
         let mut messages = response.data;
         // 服务端按展示顺序返回（最新在前），窗口模型统一按时间正序持有。
         messages.reverse();
-        self.model.prepend_messages(&messages, next_cursor, exhausted);
+        self.model
+            .prepend_messages(&messages, next_cursor, exhausted);
     }
 
     /// 加载更早历史失败后释放占位，允许再次触发；过期失败事件直接忽略。
@@ -350,7 +359,8 @@ impl Screen {
         let Some(cursor) = self.model.begin_load_older() else {
             return false;
         };
-        self.outgoing.push(Outgoing::LoadOlder { session_id, cursor });
+        self.outgoing
+            .push(Outgoing::LoadOlder { session_id, cursor });
         true
     }
 
@@ -541,8 +551,7 @@ impl Screen {
 
     /// 折叠或展开后按新状态重新生成行计划，并同步虚拟列表行数。
     fn rebuild_list_rows(&mut self) {
-        let (Some(projected), Some(index)) =
-            (self.projected.clone(), self.projected_index.clone())
+        let (Some(projected), Some(index)) = (self.projected.clone(), self.projected_index.clone())
         else {
             return;
         };
@@ -630,7 +639,12 @@ impl Screen {
     }
 
     /// 处理停靠控件动作：更新停靠状态并把需要外发的结果推入 `outgoing`。
-    fn handle_dock_action(&mut self, action: DockAction, cx: &mut Context<Self>) {
+    fn handle_dock_action(
+        &mut self,
+        action: DockAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match action {
             DockAction::Permission { request_id, reply } => {
                 let request_id = PermissionId::new(request_id);
@@ -649,12 +663,24 @@ impl Screen {
                     cx.notify();
                 }
             }
+            DockAction::QuestionCustom { field, on } => {
+                if self.dock.toggle_question_custom(field, on) {
+                    if on && field == self.dock.question.tab {
+                        let count = self.question_custom_text().chars().count();
+                        self.question_custom_state = TextInputState::at_end(count);
+                        window.focus(&self.question_focus, cx);
+                    }
+                    cx.notify();
+                }
+            }
             DockAction::QuestionTab(delta) => {
                 self.dock.shift_question_tab(delta);
+                let count = self.question_custom_text().chars().count();
+                self.question_custom_state = TextInputState::at_end(count);
                 cx.notify();
             }
-            // 协议尚无 `form.reply`，停靠卡片只读展示并禁用提交按钮；这里不再
-            // 产生无人消费的 `Outgoing::Form`。
+            // 协议尚无 `form.reply`，停靠卡片提交按钮禁用；这里不再产生
+            // 无人消费的 `Outgoing::Form`。
             DockAction::QuestionSubmit => {}
             DockAction::WebSearchSelect(value) => {
                 self.dock.select_websearch(value);
@@ -662,6 +688,209 @@ impl Screen {
             }
             DockAction::WebSearchSubmit { .. } => {}
         }
+    }
+
+    fn question_custom_text(&self) -> &str {
+        self.dock
+            .question
+            .current()
+            .map_or("", |state| state.custom.as_str())
+    }
+
+    fn question_input_state(&self) -> TextInputState {
+        let count = self.question_custom_text().chars().count();
+        self.question_custom_state.clone().clamped(count)
+    }
+
+    /// 问题自定义答案输入框按键：Enter 提交当前输入，Escape 退出组合输入，
+    /// 其余编辑与复制粘贴交给通用单行输入逻辑。
+    pub(crate) fn question_custom_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let key = event.keystroke.key.to_lowercase();
+        if key == "enter" || key == "escape" {
+            self.question_custom_state.unmark();
+            window.notify_text_input_changed(&self.question_focus);
+            cx.notify();
+            return true;
+        }
+        let mut updated = self.question_custom_text().to_owned();
+        let mut state = self.question_input_state();
+        let result = handle_text_input_key(&mut updated, &mut state, event, cx);
+        if result == TextInputKey::Ignored {
+            return false;
+        }
+        if result == TextInputKey::Edited {
+            let tab = self.dock.question.tab;
+            self.dock.set_question_custom(tab, updated);
+        }
+        let count = self.question_custom_text().chars().count();
+        self.question_custom_state = state.clamped(count);
+        cx.notify();
+        true
+    }
+
+    fn apply_question_replacement(
+        &mut self,
+        range_utf16: Option<Range<usize>>,
+        new_text: &str,
+        selected_utf16: Option<Range<usize>>,
+        mark: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let tab = self.dock.question.tab;
+        let mut updated = self.question_custom_text().to_owned();
+        let mut state = self.question_input_state();
+        state.apply_replacement(&mut updated, range_utf16, new_text, selected_utf16, mark);
+        if self.dock.set_question_custom(tab, updated) {
+            let count = self.question_custom_text().chars().count();
+            self.question_custom_state = state.clamped(count);
+        }
+        window.notify_text_input_changed(&self.question_focus);
+        window.notify_text_selection_changed(&self.question_focus);
+        cx.notify();
+    }
+}
+
+impl EntityInputHandler for Screen {
+    fn text_for_range(
+        &mut self,
+        range_utf16: Range<usize>,
+        actual_range: &mut Option<Range<usize>>,
+        window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<String> {
+        if !self.question_focus.is_focused(window) {
+            return None;
+        }
+        Some(utf16_text_for_range(
+            self.question_custom_text(),
+            range_utf16,
+            actual_range,
+        ))
+    }
+
+    fn selected_text_range(
+        &mut self,
+        _ignore_disabled_input: bool,
+        window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<UTF16Selection> {
+        if !self.question_focus.is_focused(window) {
+            return None;
+        }
+        Some(utf16_selection(
+            self.question_custom_text(),
+            &self.question_input_state(),
+        ))
+    }
+
+    fn marked_text_range(
+        &self,
+        window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Range<usize>> {
+        if !self.question_focus.is_focused(window) {
+            return None;
+        }
+        marked_utf16_range(self.question_custom_text(), &self.question_input_state())
+    }
+
+    fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.question_focus.is_focused(window) {
+            return;
+        }
+        let had_mark = self.question_custom_state.marked_range().is_some();
+        if had_mark {
+            self.question_custom_state.unmark();
+        }
+        window.notify_text_input_changed(&self.question_focus);
+        if had_mark {
+            window.notify_text_selection_changed(&self.question_focus);
+            cx.notify();
+        }
+    }
+
+    fn replace_text_in_range(
+        &mut self,
+        range_utf16: Option<Range<usize>>,
+        new_text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.question_focus.is_focused(window) {
+            return;
+        }
+        self.apply_question_replacement(range_utf16, new_text, None, false, window, cx);
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        range_utf16: Option<Range<usize>>,
+        new_text: &str,
+        new_selected_range: Option<Range<usize>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.question_focus.is_focused(window) {
+            return;
+        }
+        self.apply_question_replacement(
+            range_utf16,
+            new_text,
+            new_selected_range,
+            true,
+            window,
+            cx,
+        );
+    }
+
+    fn bounds_for_range(
+        &mut self,
+        _range_utf16: Range<usize>,
+        element_bounds: Bounds<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        Some(element_bounds)
+    }
+
+    fn character_index_for_point(
+        &mut self,
+        _point: gpui::Point<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        None
+    }
+
+    fn set_selected_text_range(
+        &mut self,
+        range_utf16: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.question_focus.is_focused(window) {
+            return;
+        }
+        self.question_custom_state = select_utf16_range(
+            self.question_custom_text(),
+            &self.question_input_state(),
+            range_utf16,
+        );
+        window.notify_text_selection_changed(&self.question_focus);
+        cx.notify();
+    }
+
+    fn text_length_utf16(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> Option<usize> {
+        if !self.question_focus.is_focused(window) {
+            return None;
+        }
+        Some(self.question_custom_text().encode_utf16().count())
     }
 }
 
@@ -725,10 +954,11 @@ impl Render for Screen {
                 scrolls: &self.answer_scrolls,
                 docs: self.docs.as_ref(),
             };
-            let patch = self
-                .rows
-                .borrow_mut()
-                .update(&view, previous.as_ref().map(|item| &item.snapshot), false);
+            let patch = self.rows.borrow_mut().update(
+                &view,
+                previous.as_ref().map(|item| &item.snapshot),
+                false,
+            );
             self.projected = Some(Rc::new(projected));
             self.projected_index = Some(Rc::new(index));
             self.projected_revision = Some(revision);
@@ -794,14 +1024,25 @@ impl Render for Screen {
         .w_full()
         .into_any_element();
 
+        let question_custom_state = self.question_input_state();
         let dock_view = requests::project(&self.dock);
         let dock_entity = cx.weak_entity();
+        let question_input = QuestionInput {
+            state: &question_custom_state,
+            focus: &self.question_focus,
+            entity: cx.entity(),
+        };
         let dock = dock_view.map(|view| {
-            crate::session::view::requests::render(&theme, &view, move |action, _window, cx| {
-                let _ = dock_entity.update(cx, |this, cx| {
-                    this.handle_dock_action(action, cx);
-                });
-            })
+            crate::session::view::requests::render(
+                &theme,
+                &view,
+                move |action, window, cx| {
+                    let _ = dock_entity.update(cx, |this, cx| {
+                        this.handle_dock_action(action, window, cx);
+                    });
+                },
+                Some(question_input),
+            )
         });
 
         let selection_screen = cx.weak_entity();

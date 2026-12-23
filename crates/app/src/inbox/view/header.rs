@@ -3,41 +3,48 @@
 
 //! 收件箱页头：标题、待处理计数、搜索与全部标记已读。
 
-use gpui::{App, ClickEvent, Div, KeyDownEvent, Window, prelude::*};
+use gpui::{App, Div, KeyDownEvent, Window, div, prelude::*, px};
 
 use crate::module;
 use theme::Theme;
 use ui::icons::Icon;
+use ui::widgets::{TextInputView, search_text_input};
 
 use super::{InboxAction, InboxView, click};
 
-pub(crate) fn render<F, K, C>(
+pub(crate) fn render<F, K>(
     theme: &Theme,
     view: &InboxView<'_>,
     on_action: &F,
     on_search_key: K,
-    on_search_click: C,
 ) -> Div
 where
     F: Fn(InboxAction, &mut Window, &mut App) + Clone + 'static,
-    K: Fn(&KeyDownEvent, &mut Window, &mut App) + 'static,
-    C: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    K: Fn(&KeyDownEvent, &mut Window, &mut App) -> bool + 'static,
 {
     let count = (view.pending_count > 0).then(|| format!("{} 项待处理", view.pending_count));
     let mut actions = Vec::new();
     if view.search_open {
+        let input = search_text_input(
+            theme,
+            &TextInputView {
+                id: "inbox-search",
+                value: view.query,
+                placeholder: "搜索收件箱",
+                focus: view.search_focus,
+                masked: false,
+                invalid: false,
+                state: view.search_state,
+            },
+            view.entity.clone(),
+            on_search_key,
+        );
         actions.push(
-            module::search_field(
-                theme,
-                "inbox-search",
-                view.query,
-                "搜索收件箱",
-                220.,
-                view.search_focus,
-                on_search_key,
-                on_search_click,
-            )
-            .into_any_element(),
+            div()
+                .w(px(220.))
+                .flex_shrink_0()
+                .child(input)
+                .into_any_element(),
         );
     } else {
         actions.push(

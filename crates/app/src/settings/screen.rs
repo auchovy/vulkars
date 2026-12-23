@@ -22,8 +22,8 @@ use protocol::model::{ModelInfo, ProviderInfo};
 use protocol::provider::ProviderModelsInput;
 use theme::{Theme, ui_rem};
 use ui::widgets::{
-    TextInputKey, TextInputState, char_range_to_utf16, handle_text_input_key, utf16_to_char,
-    utf16_to_char_range,
+    TextInputKey, TextInputState, handle_text_input_key, marked_utf16_range, select_utf16_range,
+    utf16_selection, utf16_text_for_range,
 };
 
 use crate::navigation::{Navigation, Route, SettingsPage};
@@ -850,32 +850,14 @@ impl Screen {
             return;
         };
         let mut state = self.state_for(field);
-        let total = text.chars().count();
-        let marked_range = state
-            .marked_range()
-            .map(|range| char_range_to_utf16(&text, &range));
-        let fallback = state.selection_range().unwrap_or_else(|| {
-            let cursor = state.cursor().min(total);
-            cursor..cursor
-        });
-        let range = match range_utf16.or(marked_range) {
-            Some(range_utf16) => utf16_to_char_range(&text, &range_utf16),
-            None => fallback,
-        };
-        let start = range.start.min(total);
-        let end = range.end.min(total).max(start);
         let mut updated = text;
-        state.replace_range(&mut updated, start, end, new_text);
-        let inserted = state.cursor().saturating_sub(start);
-        if mark {
-            state.set_marked(Some(start..start + inserted));
-        }
-        if let Some(selected) = new_selected_range_utf16 {
-            let inserted_text: String = updated.chars().skip(start).take(inserted).collect();
-            let sel_start = start + utf16_to_char(&inserted_text, selected.start);
-            let sel_end = start + utf16_to_char(&inserted_text, selected.end);
-            state.set_selection(sel_start.min(sel_end), sel_start.max(sel_end));
-        }
+        state.apply_replacement(
+            &mut updated,
+            range_utf16,
+            new_text,
+            new_selected_range_utf16,
+            mark,
+        );
         self.replace_input_text(field, updated);
         self.store_state(field, state);
         let focus = self.input_focus(field).clone();
@@ -895,14 +877,7 @@ impl EntityInputHandler for Screen {
     ) -> Option<String> {
         let field = self.focused_input(window)?;
         let text = self.input_text(field)?;
-        let range = utf16_to_char_range(text, &range_utf16);
-        actual_range.replace(char_range_to_utf16(text, &range));
-        Some(
-            text.chars()
-                .skip(range.start)
-                .take(range.end.saturating_sub(range.start))
-                .collect(),
-        )
+        Some(utf16_text_for_range(text, range_utf16, actual_range))
     }
 
     fn selected_text_range(
@@ -913,13 +888,7 @@ impl EntityInputHandler for Screen {
     ) -> Option<UTF16Selection> {
         let field = self.focused_input(window)?;
         let text = self.input_text(field)?;
-        let state = self.state_for(field);
-        let cursor = state.cursor();
-        let range = state.selection_range().unwrap_or(cursor..cursor);
-        Some(UTF16Selection {
-            range: char_range_to_utf16(text, &range),
-            reversed: state.selection_reversed(),
-        })
+        Some(utf16_selection(text, &self.state_for(field)))
     }
 
     fn marked_text_range(
@@ -929,10 +898,7 @@ impl EntityInputHandler for Screen {
     ) -> Option<Range<usize>> {
         let field = self.focused_input(window)?;
         let text = self.input_text(field)?;
-        let state = self.state_for(field);
-        let range = state.marked_range()?;
-        let range = char_range_to_utf16(text, &range);
-        (!range.is_empty()).then_some(range)
+        marked_utf16_range(text, &self.state_for(field))
     }
 
     fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1021,9 +987,7 @@ impl EntityInputHandler for Screen {
         let Some(text) = self.input_text(field).map(str::to_owned) else {
             return;
         };
-        let range = utf16_to_char_range(&text, &range_utf16);
-        let mut state = self.state_for(field);
-        state.set_selection(range.start, range.end);
+        let state = select_utf16_range(&text, &self.state_for(field), range_utf16);
         self.store_state(field, state);
         let focus = self.input_focus(field).clone();
         window.notify_text_selection_changed(&focus);

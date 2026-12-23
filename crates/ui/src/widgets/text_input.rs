@@ -11,8 +11,8 @@ use std::ops::Range;
 use gpui::{
     App, Bounds, ClipboardItem, Div, Element, ElementId, ElementInputHandler, Entity,
     EntityInputHandler, FocusHandle, GlobalElementId, HighlightStyle, Hsla, InspectorElementId,
-    KeyDownEvent, LayoutId, Pixels, SharedString, Stateful, StyledText, UnderlineStyle, Window,
-    canvas, combine_highlights, div, fill, point, prelude::*, px, size,
+    KeyDownEvent, LayoutId, Pixels, SharedString, Stateful, StyledText, UTF16Selection,
+    UnderlineStyle, Window, canvas, combine_highlights, div, fill, point, prelude::*, px, size,
 };
 
 use theme::{Theme, ui_rem};
@@ -122,6 +122,44 @@ impl TextInputState {
 
     pub fn unmark(&mut self) {
         self.marked = None;
+    }
+
+    /// 应用一次输入法或替换请求：优先用平台传入的 UTF-16 范围，其次当前组合范围，
+    /// 最后退回选区或光标位置；`mark` 为真时记录新插入文字为组合范围。
+    pub fn apply_replacement(
+        &mut self,
+        target: &mut String,
+        range_utf16: Option<Range<usize>>,
+        new_text: &str,
+        selected_utf16: Option<Range<usize>>,
+        mark: bool,
+    ) -> bool {
+        let total = target.chars().count();
+        let marked = self
+            .marked_range()
+            .map(|range| char_range_to_utf16(target, &range));
+        let fallback = self.selection_range().unwrap_or_else(|| {
+            let cursor = self.cursor().min(total);
+            cursor..cursor
+        });
+        let range = match range_utf16.or(marked) {
+            Some(range) => utf16_to_char_range(target, &range),
+            None => fallback,
+        };
+        let start = range.start.min(total);
+        let end = range.end.min(total).max(start);
+        let changed = self.replace_range(target, start, end, new_text);
+        let inserted = self.cursor().saturating_sub(start);
+        if mark {
+            self.set_marked(Some(start..start + inserted));
+        }
+        if let Some(selected) = selected_utf16 {
+            let inserted_text: String = target.chars().skip(start).take(inserted).collect();
+            let sel_start = start + utf16_to_char(&inserted_text, selected.start);
+            let sel_end = start + utf16_to_char(&inserted_text, selected.end);
+            self.set_selection(sel_start.min(sel_end), sel_start.max(sel_end));
+        }
+        changed
     }
 
     pub fn move_left(&mut self, extend: bool, char_count: usize) {
@@ -743,4 +781,47 @@ pub fn char_range_to_utf16(text: &str, range: &Range<usize>) -> Range<usize> {
     let start = range.start.min(count);
     let end = range.end.min(count).max(start);
     char_to_utf16(text, start)..char_to_utf16(text, end)
+}
+
+/// 读取输入法请求的 UTF-16 文本范围，并回填实际范围。
+pub fn utf16_text_for_range(
+    text: &str,
+    range_utf16: Range<usize>,
+    actual_range: &mut Option<Range<usize>>,
+) -> String {
+    let range = utf16_to_char_range(text, &range_utf16);
+    actual_range.replace(char_range_to_utf16(text, &range));
+    text.chars()
+        .skip(range.start)
+        .take(range.end.saturating_sub(range.start))
+        .collect()
+}
+
+/// 当前选区在 UTF-16 下的范围与方向。
+pub fn utf16_selection(text: &str, state: &TextInputState) -> UTF16Selection {
+    let cursor = state.cursor();
+    let range = state.selection_range().unwrap_or(cursor..cursor);
+    UTF16Selection {
+        range: char_range_to_utf16(text, &range),
+        reversed: state.selection_reversed(),
+    }
+}
+
+/// 组合输入范围在 UTF-16 下的表示。
+pub fn marked_utf16_range(text: &str, state: &TextInputState) -> Option<Range<usize>> {
+    let range = state.marked_range()?;
+    let range = char_range_to_utf16(text, &range);
+    (!range.is_empty()).then_some(range)
+}
+
+/// 把 UTF-16 选区写回输入状态，并把结果限制在文本长度内。
+pub fn select_utf16_range(
+    text: &str,
+    state: &TextInputState,
+    range_utf16: Range<usize>,
+) -> TextInputState {
+    let range = utf16_to_char_range(text, &range_utf16);
+    let mut state = state.clone();
+    state.set_selection(range.start, range.end);
+    state.clamped(text.chars().count())
 }

@@ -6,12 +6,18 @@
 //!
 //! 视觉组件位于子模块 [`view`]，这里保留实体状态、数据投影与动作接线。
 
+use std::ops::Range;
+
 use gpui::{
-    ClickEvent, Context, Entity, FocusHandle, KeyDownEvent, Render, Subscription, Window,
-    prelude::*,
+    App, Bounds, Context, Entity, EntityInputHandler, FocusHandle, KeyDownEvent, Pixels, Render,
+    Subscription, UTF16Selection, Window, prelude::*,
 };
 
 use theme::Theme;
+use ui::widgets::{
+    TextInputKey, TextInputState, handle_text_input_key, marked_utf16_range, select_utf16_range,
+    utf16_selection, utf16_text_for_range,
+};
 
 use crate::navigation::{Navigation, Route};
 use crate::time::now_millis;
@@ -51,6 +57,7 @@ pub struct Screen {
     pub loading: bool,
     pub search_open: bool,
     pub search_focus: FocusHandle,
+    pub search_state: TextInputState,
     effects: Vec<InboxEffect>,
 }
 
@@ -68,6 +75,7 @@ impl Screen {
             loading: false,
             search_open: false,
             search_focus: cx.focus_handle(),
+            search_state: TextInputState::at_end(0),
             effects: Vec::new(),
         }
     }
@@ -161,7 +169,9 @@ impl Screen {
                 self.search_open = !self.search_open;
                 if !self.search_open {
                     self.query.clear();
+                    self.search_state = TextInputState::at_end(0);
                 } else {
+                    self.search_state = TextInputState::at_end(self.query.chars().count());
                     window.focus(&self.search_focus, cx);
                 }
             }
@@ -219,19 +229,173 @@ impl Screen {
         cx.notify();
     }
 
-    fn on_search_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+    fn on_search_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
         if event.keystroke.key.eq_ignore_ascii_case("escape") {
             if self.query.is_empty() {
                 self.search_open = false;
             } else {
                 self.query.clear();
+                self.search_state = TextInputState::at_end(0);
             }
             cx.notify();
+            return true;
+        }
+        let mut query = self.query.clone();
+        let mut state = self.search_state();
+        let result = handle_text_input_key(&mut query, &mut state, event, cx);
+        if result == TextInputKey::Ignored {
+            return false;
+        }
+        if result == TextInputKey::Edited {
+            self.query = query;
+        }
+        self.search_state = state.clamped(self.query.chars().count());
+        cx.notify();
+        true
+    }
+
+    fn search_state(&self) -> TextInputState {
+        let count = self.query.chars().count();
+        self.search_state.clone().clamped(count)
+    }
+
+    fn apply_search_replacement(
+        &mut self,
+        range_utf16: Option<Range<usize>>,
+        new_text: &str,
+        selected_utf16: Option<Range<usize>>,
+        mark: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut updated = self.query.clone();
+        let mut state = self.search_state();
+        state.apply_replacement(&mut updated, range_utf16, new_text, selected_utf16, mark);
+        self.query = updated;
+        self.search_state = state.clamped(self.query.chars().count());
+        window.notify_text_input_changed(&self.search_focus);
+        window.notify_text_selection_changed(&self.search_focus);
+        cx.notify();
+    }
+}
+
+impl EntityInputHandler for Screen {
+    fn text_for_range(
+        &mut self,
+        range_utf16: Range<usize>,
+        actual_range: &mut Option<Range<usize>>,
+        window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<String> {
+        if !self.search_focus.is_focused(window) {
+            return None;
+        }
+        Some(utf16_text_for_range(&self.query, range_utf16, actual_range))
+    }
+
+    fn selected_text_range(
+        &mut self,
+        _ignore_disabled_input: bool,
+        window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<UTF16Selection> {
+        if !self.search_focus.is_focused(window) {
+            return None;
+        }
+        Some(utf16_selection(&self.query, &self.search_state()))
+    }
+
+    fn marked_text_range(
+        &self,
+        window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Range<usize>> {
+        if !self.search_focus.is_focused(window) {
+            return None;
+        }
+        marked_utf16_range(&self.query, &self.search_state())
+    }
+
+    fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.search_focus.is_focused(window) {
             return;
         }
-        if crate::module::edit_query(&mut self.query, event) {
+        let had_mark = self.search_state.marked_range().is_some();
+        if had_mark {
+            self.search_state.unmark();
+        }
+        window.notify_text_input_changed(&self.search_focus);
+        if had_mark {
+            window.notify_text_selection_changed(&self.search_focus);
             cx.notify();
         }
+    }
+
+    fn replace_text_in_range(
+        &mut self,
+        range_utf16: Option<Range<usize>>,
+        new_text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.search_focus.is_focused(window) {
+            return;
+        }
+        self.apply_search_replacement(range_utf16, new_text, None, false, window, cx);
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        range_utf16: Option<Range<usize>>,
+        new_text: &str,
+        new_selected_range: Option<Range<usize>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.search_focus.is_focused(window) {
+            return;
+        }
+        self.apply_search_replacement(range_utf16, new_text, new_selected_range, true, window, cx);
+    }
+
+    fn bounds_for_range(
+        &mut self,
+        _range_utf16: Range<usize>,
+        element_bounds: Bounds<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        Some(element_bounds)
+    }
+
+    fn character_index_for_point(
+        &mut self,
+        _point: gpui::Point<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        None
+    }
+
+    fn set_selected_text_range(
+        &mut self,
+        range_utf16: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.search_focus.is_focused(window) {
+            return;
+        }
+        self.search_state = select_utf16_range(&self.query, &self.search_state(), range_utf16);
+        window.notify_text_selection_changed(&self.search_focus);
+        cx.notify();
+    }
+
+    fn text_length_utf16(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> Option<usize> {
+        if !self.search_focus.is_focused(window) {
+            return None;
+        }
+        Some(self.query.encode_utf16().count())
     }
 }
 
@@ -342,6 +506,7 @@ impl Render for Screen {
             None
         };
 
+        let search_state = self.search_state();
         let view = InboxView {
             now,
             pending_count,
@@ -349,6 +514,8 @@ impl Render for Screen {
             query: &self.query,
             search_open: self.search_open,
             search_focus: &self.search_focus,
+            search_state: &search_state,
+            entity: cx.entity(),
             filter: self.filter,
             groups: &group_views,
             empty,
@@ -357,14 +524,14 @@ impl Render for Screen {
         let on_action = move |action: InboxAction, window: &mut Window, cx: &mut gpui::App| {
             let _ = this.update(cx, |this, cx| this.on_action(action, window, cx));
         };
-        let on_search_key = cx.listener(|this, event: &KeyDownEvent, _, cx| {
-            this.on_search_key(event, cx);
-        });
-        let on_search_click = cx.listener(|this, _: &ClickEvent, window, cx| {
-            window.focus(&this.search_focus, cx);
-        });
+        let search_entity = cx.weak_entity();
+        let on_search_key = move |event: &KeyDownEvent, _: &mut Window, cx: &mut App| {
+            search_entity
+                .update(cx, |screen, cx| screen.on_search_key(event, cx))
+                .unwrap_or(false)
+        };
 
-        super::view::render(&theme, &view, on_action, on_search_key, on_search_click)
+        super::view::render(&theme, &view, on_action, on_search_key)
     }
 }
 
