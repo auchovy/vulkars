@@ -7,6 +7,7 @@
 //! [`AnswerAction`] 回调上抛折叠、分组、行展开与复制动作，展开状态由
 //! 会话屏幕统一持有，流式重建时不会被重置。
 
+mod edit;
 pub mod fold;
 pub mod labels;
 pub mod memory;

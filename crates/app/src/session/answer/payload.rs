@@ -15,8 +15,8 @@ use timeline::message::{ToolPart, ToolState};
 use timeline::shared::SharedText;
 use timeline::tool::{self, ToolInput};
 use timeline::types::{
-    ContextChange, ContextSource, NodePayload, NoticeKind, SettledMemory, TimelineNode,
-    WakeOutcome, WakeReport, WakeSource,
+    ContextChange, ContextSource, NodePayload, NoticeKind, ProcessActivity, SettledMemory,
+    TimelineNode, WakeOutcome, WakeReport, WakeSource,
 };
 use ui::icons::Icon;
 use ui::markdown::{self, MarkdownKind};
@@ -24,6 +24,7 @@ use ui::widgets::{SelectableText, SpinnerState, hairline};
 
 use crate::composer::QuoteSelection;
 
+use super::edit;
 use super::fold::{self, Disclosure};
 use super::labels;
 use super::scroll::capped_scroll;
@@ -539,6 +540,14 @@ fn tool_body(
     failed: bool,
     memory_row: bool,
 ) -> AnyElement {
+    if tool::tool_activity(tool) == ProcessActivity::Edit {
+        if let Some(card) = edit::edit_card(ctx, &node.key, tool, failed) {
+            return card;
+        }
+        if matches!(tool.state, ToolState::Streaming { .. }) {
+            return div().into_any_element();
+        }
+    }
     let input_text = match tool.state.input_view() {
         ToolInput::Text(input) => input.to_string(),
         ToolInput::Object(input) => serde_json::to_string_pretty(input).unwrap_or_default(),
