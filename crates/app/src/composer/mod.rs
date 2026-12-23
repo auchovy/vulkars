@@ -42,7 +42,7 @@ use ai::provider_rank;
 use protocol::agent::AgentInfo;
 use protocol::model::{ModelInfo, ModelRef, ProviderInfo};
 use theme::Theme;
-use ui::widgets::{SliderDrag, SliderEvent};
+use ui::widgets::{SliderDrag, SliderEvent, utf16_to_char_range};
 
 use crate::composer::view::control::ModelLabel;
 use crate::composer::view::status::StatusPanel;
@@ -1386,6 +1386,7 @@ impl Screen {
         editor::render(
             theme,
             &self.draft,
+            self.marked_range.clone(),
             self.placeholder(),
             focused,
             &self.focus_handle,
@@ -1542,6 +1543,10 @@ impl Screen {
             ModelCardContent::Models(ModelListView {
                 has_variants: self.has_model_variants(),
                 query: self.model_search_query.as_str(),
+                marked: self
+                    .model_search_marked_range
+                    .clone()
+                    .map(|range| utf16_to_char_range(&self.model_search_query, &range)),
                 groups,
                 empty_label,
             })

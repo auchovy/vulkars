@@ -9,13 +9,14 @@
 //! 与滑块，列表页含返回按钮、搜索框与按供应商分组的模型行。视图只接收借用
 //! 数据与回调，状态与滚动句柄由调用方保存。
 
+use std::ops::Range;
 use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ClickEvent, Div, ElementInputHandler, Entity,
-    FocusHandle, FontWeight, KeyDownEvent, MouseDownEvent, ScrollHandle, Stateful, Window, canvas,
-    div, prelude::*, px,
+    FocusHandle, FontWeight, KeyDownEvent, MouseDownEvent, ScrollHandle, SharedString, Stateful,
+    StyledText, Window, canvas, div, prelude::*, px,
 };
 
 use theme::{Theme, ui_rem};
@@ -66,6 +67,8 @@ pub struct ModelListView<'a> {
     /// 当前模型是否带变体，决定是否显示返回主页的按钮。
     pub has_variants: bool,
     pub query: &'a str,
+    /// 搜索词中输入法组合范围的字符范围。
+    pub marked: Option<Range<usize>>,
     pub groups: Vec<ModelGroupView<'a>>,
     pub empty_label: &'a str,
 }
@@ -323,6 +326,7 @@ fn models_page(
         .child(search_field(
             theme,
             view.query,
+            view.marked.clone(),
             search_focus,
             input_view,
             handlers,
@@ -377,6 +381,7 @@ fn list_header(theme: &Theme, has_variants: bool, handlers: &ModelCardHandlers) 
 fn search_field(
     theme: &Theme,
     query: &str,
+    marked: Option<Range<usize>>,
     search_focus: &FocusHandle,
     input_view: Entity<Screen>,
     handlers: &ModelCardHandlers,
@@ -385,6 +390,9 @@ fn search_field(
     let scaled = |value: f32| px(theme.typography.ui_px(value));
     let empty = query.is_empty();
     let text = if empty { "搜索模型" } else { query };
+    let marked = marked
+        .filter(|_| !empty)
+        .and_then(|range| widgets::char_range_bytes(query, range));
     let focus_for_click = search_focus.clone();
     let focus_for_input = search_focus.clone();
     let on_key = handlers.on_search_key.clone();
@@ -433,7 +441,7 @@ fn search_field(
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis()
-                .child(text.to_owned()),
+                .child(search_text(text, marked)),
         );
     if !empty {
         let on_clear = handlers.on_clear_search.clone();
@@ -461,6 +469,15 @@ fn search_field(
         .px(scaled(8.))
         .pb(scaled(8.))
         .child(field)
+}
+
+/// 搜索框文本；输入法组字时给组合范围加下划线。
+fn search_text(text: &str, marked: Option<Range<usize>>) -> StyledText {
+    let styled = StyledText::new(SharedString::from(text.to_owned()));
+    match marked {
+        Some(range) => styled.with_highlights([(range, widgets::marked_underline_highlight())]),
+        None => styled,
+    }
 }
 
 fn model_list(

@@ -6,6 +6,8 @@
 //! 对应 Electron 侧 `packages/app/src/composer/editor/editor.tsx` 与
 //! `editor/interaction.ts` 里的输入部分；宿主管住焦点、鼠标与键盘事件。
 
+use std::ops::Range;
+
 use gpui::{
     DispatchPhase, Div, ElementInputHandler, Entity, FocusHandle, KeyDownEvent, MouseMoveEvent,
     MouseUpEvent, Stateful, WeakEntity, Window, canvas, prelude::*,
@@ -132,6 +134,7 @@ fn typed_text(event: &KeyDownEvent) -> Option<String> {
 pub fn render(
     theme: &Theme,
     draft: &Draft,
+    marked: Option<Range<usize>>,
     placeholder: &str,
     focused: bool,
     focus_handle: &FocusHandle,
@@ -156,6 +159,7 @@ pub fn render(
         text: draft.text(),
         cursor: focused.then(|| draft.cursor()),
         selection: draft.selection_range(),
+        marked,
         placeholder,
         focused,
     };

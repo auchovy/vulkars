@@ -75,6 +75,7 @@ pub use surface::{composer_overlay, floating, surface};
 pub use switch::switch;
 pub use tab_chip::tab_chip;
 pub use text_input::{
-    TextInputKey, TextInputState, TextInputView, char_range_to_utf16, char_to_utf16,
-    handle_text_input_key, search_text_input, text_input, utf16_to_char, utf16_to_char_range,
+    TextInputKey, TextInputState, TextInputView, char_range_bytes, char_range_to_utf16,
+    char_to_utf16, handle_text_input_key, marked_underline_highlight, search_text_input,
+    text_input, utf16_to_char, utf16_to_char_range,
 };

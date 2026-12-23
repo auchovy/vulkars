@@ -11,8 +11,8 @@ use std::ops::Range;
 use gpui::{
     App, Bounds, ClipboardItem, Div, Element, ElementId, ElementInputHandler, Entity,
     EntityInputHandler, FocusHandle, GlobalElementId, HighlightStyle, Hsla, InspectorElementId,
-    KeyDownEvent, LayoutId, Pixels, SharedString, Stateful, StyledText, Window, canvas, div, fill,
-    point, prelude::*, px, size,
+    KeyDownEvent, LayoutId, Pixels, SharedString, Stateful, StyledText, UnderlineStyle, Window,
+    canvas, combine_highlights, div, fill, point, prelude::*, px, size,
 };
 
 use theme::{Theme, ui_rem};
@@ -21,6 +21,8 @@ use crate::icons::Icon;
 
 const CARET_WIDTH: f32 = 1.5;
 const CARET_HEIGHT: f32 = 16.;
+/// 输入法组合文字下划线的粗细。
+const MARKED_UNDERLINE_THICKNESS: f32 = 1.;
 
 /// 单行输入框的只读视图。
 pub struct TextInputView<'a> {
@@ -321,7 +323,12 @@ fn render_input<V: EntityInputHandler>(
     } else {
         view.state.selection_range()
     };
-    let highlights = selection_highlights(&display, selection, colors.text_selection.into());
+    let marked = if empty {
+        None
+    } else {
+        view.state.marked_range()
+    };
+    let highlights = input_highlights(&display, selection, marked, colors.text_selection.into());
     let text_view = InputText {
         styled: StyledText::new(display.clone()).with_highlights(highlights),
         text: display,
@@ -410,26 +417,47 @@ fn render_input<V: EntityInputHandler>(
         .child(input_layer)
 }
 
-fn selection_highlights(
+/// 输入法组合文字的样式：在文字下方加一条细下划线。
+pub fn marked_underline_highlight() -> HighlightStyle {
+    HighlightStyle {
+        underline: Some(UnderlineStyle {
+            thickness: px(MARKED_UNDERLINE_THICKNESS),
+            color: None,
+            wavy: false,
+        }),
+        ..Default::default()
+    }
+}
+
+/// 把按字符计的范围换算为按字节计的范围；空范围返回 `None`。
+pub fn char_range_bytes(text: &str, range: Range<usize>) -> Option<Range<usize>> {
+    let start = byte_index_for_char(text, range.start);
+    let end = byte_index_for_char(text, range.end).max(start);
+    (start < end).then_some(start..end)
+}
+
+/// 合并选区底色与输入法组合下划线；两者重叠时保留同一段的全部样式。
+fn input_highlights(
     text: &str,
     selection: Option<Range<usize>>,
-    color: Hsla,
+    marked: Option<Range<usize>>,
+    selection_color: Hsla,
 ) -> Vec<(Range<usize>, HighlightStyle)> {
-    let Some(selection) = selection else {
-        return Vec::new();
-    };
-    let start = byte_index_for_char(text, selection.start);
-    let end = byte_index_for_char(text, selection.end).max(start);
-    if start >= end {
-        return Vec::new();
-    }
-    vec![(
-        start..end,
-        HighlightStyle {
-            background_color: Some(color),
-            ..Default::default()
-        },
-    )]
+    let selection = selection
+        .and_then(|range| char_range_bytes(text, range))
+        .map(|range| {
+            (
+                range,
+                HighlightStyle {
+                    background_color: Some(selection_color),
+                    ..Default::default()
+                },
+            )
+        });
+    let marked = marked
+        .and_then(|range| char_range_bytes(text, range))
+        .map(|range| (range, marked_underline_highlight()));
+    combine_highlights(selection, marked).collect()
 }
 
 /// 单行文本、选区与插入光标的绘制元素。

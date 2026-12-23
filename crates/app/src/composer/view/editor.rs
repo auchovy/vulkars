@@ -10,10 +10,11 @@ use std::rc::Rc;
 use gpui::{
     App, Bounds, Div, Element, ElementId, GlobalElementId, HighlightStyle, Hsla,
     InspectorElementId, IntoElement, LayoutId, Pixels, Point, SharedString, Stateful, StyledText,
-    TextLayout, Window, div, fill, point, prelude::*, px, size,
+    TextLayout, Window, combine_highlights, div, fill, point, prelude::*, px, size,
 };
 
 use theme::Theme;
+use ui::widgets::{char_range_bytes, marked_underline_highlight};
 
 pub const TEXT_SIZE: f32 = 15.;
 pub const LINE_HEIGHT: f32 = 22.;
@@ -29,6 +30,8 @@ pub struct EditorView<'a> {
     pub cursor: Option<usize>,
     /// 非空选区的字符范围。
     pub selection: Option<Range<usize>>,
+    /// 输入法组合范围的字符范围。
+    pub marked: Option<Range<usize>>,
     pub placeholder: &'a str,
     pub focused: bool,
 }
@@ -103,21 +106,26 @@ pub fn render(
 }
 
 fn editor_text(theme: &Theme, view: &EditorView<'_>, geometry: &EditorGeometry) -> EditorText {
-    let mut highlights = Vec::new();
-    if let Some(selection) = &view.selection {
-        let start = byte_index_for_char(view.text, selection.start);
-        let end = byte_index_for_char(view.text, selection.end).max(start);
-        if start < end {
+    let selection = view
+        .selection
+        .clone()
+        .and_then(|range| char_range_bytes(view.text, range))
+        .map(|range| {
             let color: Hsla = theme.colors.text_selection.into();
-            highlights.push((
-                start..end,
+            (
+                range,
                 HighlightStyle {
                     background_color: Some(color),
                     ..Default::default()
                 },
-            ));
-        }
-    }
+            )
+        });
+    let marked = view
+        .marked
+        .clone()
+        .and_then(|range| char_range_bytes(view.text, range))
+        .map(|range| (range, marked_underline_highlight()));
+    let highlights = combine_highlights(selection, marked).collect::<Vec<_>>();
     let text: SharedString = view.text.to_owned().into();
     EditorText {
         styled: StyledText::new(text.clone()).with_highlights(highlights),
