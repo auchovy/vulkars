@@ -21,6 +21,7 @@ pub fn render(
     timeline: AnyElement,
     selection_layer: AnyElement,
     dock: Option<AnyElement>,
+    scrollbar: AnyElement,
     on_follow: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
     let jump_button = jump_to_bottom_button(theme, on_follow);
@@ -55,6 +56,7 @@ pub fn render(
                         .bottom(px(0.))
                         .left(px(0.)),
                 )
+                .child(scrollbar)
                 .when(!view.following, |el| {
                     el.child(
                         div()

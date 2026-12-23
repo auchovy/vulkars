@@ -15,14 +15,16 @@ pub mod payload;
 mod scroll;
 mod tree;
 
+pub(crate) use scroll::ScrollState;
+
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Div, IntoElement, Rgba, ScrollHandle, SharedString, Svg, Window,
-    div, prelude::*, px,
+    AnyElement, App, ClickEvent, Div, IntoElement, Rgba, SharedString, Svg, Window, div, prelude::*,
+    px,
 };
 use theme::Theme;
 use timeline::shared::{Shared, SharedText};
@@ -719,7 +721,7 @@ pub struct AnswerView<'a> {
     /// 窗口视口高度（逻辑像素），用于限制展开分组的最大高度。
     pub viewport_height: f32,
     /// 内部固定滚动框的滚动状态，按稳定键跨帧复用。
-    pub scrolls: &'a RefCell<HashMap<String, ScrollHandle>>,
+    pub scrolls: &'a RefCell<HashMap<String, Rc<ScrollState>>>,
     /// 按稳定键跨帧复用的 Markdown 文档状态。
     pub docs: &'a MarkdownDocs,
 }
@@ -800,7 +802,7 @@ pub(crate) struct Ctx<'a> {
     pub open_rows: &'a HashSet<String>,
     pub now_ms: i64,
     pub viewport_height: f32,
-    scrolls: &'a RefCell<HashMap<String, ScrollHandle>>,
+    scrolls: &'a RefCell<HashMap<String, Rc<ScrollState>>>,
     docs: &'a MarkdownDocs,
     handler: Rc<dyn Fn(AnswerAction, &mut Window, &mut App)>,
     index: &'a AnswerIndex,
@@ -880,8 +882,8 @@ impl<'a> Ctx<'a> {
         self.index.fold_keys.get(&turn).map(String::as_str)
     }
 
-    /// 取得内部固定滚动框的持久滚动句柄。
-    pub(crate) fn scroll_handle(&self, key: &str) -> ScrollHandle {
+    /// 取得内部固定滚动框的持久状态。
+    pub(crate) fn scroll_state(&self, key: &str) -> Rc<ScrollState> {
         self.scrolls
             .borrow_mut()
             .entry(key.to_string())

@@ -30,8 +30,8 @@ use std::rc::Rc;
 
 use gpui::{
     App, ClickEvent, ClipboardItem, Context, Entity, FollowMode, FocusHandle, IntoElement,
-    KeyDownEvent, ListAlignment, ListScrollEvent, ListState, Render, ScrollHandle, Window, div,
-    px, prelude::*,
+    KeyDownEvent, ListAlignment, ListScrollEvent, ListState, Render, Window, div, point, px,
+    prelude::*,
 };
 use protocol::event::Event;
 use protocol::id::{PermissionId, SessionId};
@@ -40,7 +40,9 @@ use protocol::permission::PermissionReply;
 use protocol::session::SessionSnapshot;
 use theme::Theme;
 use ui::markdown::MarkdownDocs;
-use ui::widgets::{self, SelectionEvent, SelectionHandle};
+use ui::widgets::{
+    self, ScrollBarDrag, ScrollBarEvent, ScrollMetrics, SelectionEvent, SelectionHandle,
+};
 
 use crate::navigation::{Navigation, Route};
 use crate::session::view::requests::{DockAction, PermissionReplyView};
@@ -58,6 +60,15 @@ pub const OLDER_PAGE_LIMIT: u32 = 100;
 
 /// 列表预渲染视口上下额外的测量范围，避免快速滚动时闪白。
 const LIST_OVERDRAW: f32 = 480.0;
+
+/// 回答页滚动条的实时度量：视口高度、滚动范围与距顶部偏移。
+fn answer_scroll_metrics(list: &ListState) -> ScrollMetrics {
+    ScrollMetrics {
+        viewport: f32::from(list.viewport_bounds().size.height),
+        max: f32::from(list.max_offset_for_scrollbar().y).max(0.),
+        offset: (-f32::from(list.scroll_px_offset_for_scrollbar().y)).max(0.),
+    }
+}
 
 /// 需要交给 runtime、导航或剪贴板层处理的输出。
 ///
@@ -104,8 +115,10 @@ pub struct Screen {
     fold_overrides: Rc<HashMap<String, bool>>,
     open_groups: Rc<HashMap<String, bool>>,
     open_rows: Rc<HashSet<String>>,
-    /// 回答页内部固定滚动框的句柄，按稳定键跨帧复用滚动位置。
-    answer_scrolls: Rc<RefCell<HashMap<String, ScrollHandle>>>,
+    /// 回答页内部固定滚动框的状态，按稳定键跨帧复用滚动位置与跟随开关。
+    answer_scrolls: Rc<RefCell<HashMap<String, Rc<answer::ScrollState>>>>,
+    /// 回答页滚动条的拖动状态。
+    answer_scrollbar: ScrollBarDrag,
     /// 按稳定键跨帧复用的 Markdown 文档状态。
     docs: Rc<MarkdownDocs>,
     /// 按消息修订号复用的消息投影缓存。
@@ -147,6 +160,7 @@ impl Screen {
             open_groups: Rc::new(HashMap::new()),
             open_rows: Rc::new(HashSet::new()),
             answer_scrolls: Rc::new(RefCell::new(HashMap::new())),
+            answer_scrollbar: ScrollBarDrag::default(),
             docs: Rc::new(MarkdownDocs::new()),
             message_cache: timeline::MessageCache::default(),
             pinned: false,
@@ -314,6 +328,19 @@ impl Screen {
             return;
         }
         self.request_older();
+    }
+
+    /// 拖动回答页滚动条：拖动期间冻结内容总高度，避免测量结果让拇指跳动。
+    fn scroll_answers(&mut self, event: ScrollBarEvent) {
+        let release = matches!(event, ScrollBarEvent::Release { .. });
+        if !release && !self.list_state.is_scrollbar_dragging() {
+            self.list_state.scrollbar_drag_started();
+        }
+        self.list_state
+            .set_offset_from_scrollbar(point(px(0.), px(-event.offset())));
+        if release {
+            self.list_state.scrollbar_drag_ended();
+        }
     }
 
     fn request_older(&mut self) -> bool {
@@ -785,6 +812,21 @@ impl Render for Screen {
             })
             .into_any_element();
         let following = self.list_state.is_following_tail();
+        let bar_list = self.list_state.clone();
+        let bar_entity = cx.weak_entity();
+        let scrollbar = widgets::scroll_bar(
+            &theme,
+            gpui::SharedString::from("session-answer-scrollbar"),
+            self.answer_scrollbar.clone(),
+            move || answer_scroll_metrics(&bar_list),
+            move |event, _window, cx| {
+                let _ = bar_entity.update(cx, |screen, cx| {
+                    screen.scroll_answers(event);
+                    cx.notify();
+                });
+            },
+        )
+        .into_any_element();
         let screen_entity = cx.weak_entity();
         crate::session::view::screen::render(
             &theme,
@@ -792,6 +834,7 @@ impl Render for Screen {
             timeline_content,
             selection_layer,
             dock,
+            scrollbar,
             move |_: &ClickEvent, _window, cx| {
                 let _ = screen_entity.update(cx, |this, cx| {
                     this.list_state.set_follow_mode(FollowMode::Tail);
