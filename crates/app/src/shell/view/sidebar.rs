@@ -194,7 +194,7 @@ fn brand(theme: &Theme) -> Div {
                 .text_size(ui_rem(12.))
                 .line_height(ui_rem(18.))
                 .text_color(theme.colors.sidebar_text_tertiary)
-                .shadow(vec![ui::widgets::inset_hairline(theme.colors.hairline)])
+                .shadow(vec![crate::module::inset_hairline(theme.colors.hairline)])
                 .child("预览版 v3.6.3"),
         )
 }
@@ -280,7 +280,7 @@ where
                 )
                 .when(selected, |el| {
                     el.bg(theme.colors.raised_bg)
-                        .shadow(vec![ui::widgets::inset_hairline(theme.colors.hairline)])
+                        .shadow(vec![crate::module::inset_hairline(theme.colors.hairline)])
                         .child(selected_bar(theme))
                 });
             nav.child(attach(row, SidebarAction::Navigate(destination), on_action))
@@ -375,7 +375,7 @@ where
         .justify_center()
         .rounded(theme.layout.radius_row)
         .group(id)
-        .when(pressed, |el| el.bg(colors.selected_bg))
+        .when(pressed, |el| el.bg(colors.active_bg))
         .child(
             icon.view(16., icon_color)
                 .group_hover(id, move |style| style.text_color(colors.text_row)),
@@ -789,7 +789,7 @@ fn session_row(
         })
         .when(selected, |el| {
             el.bg(theme.colors.raised_bg)
-                .shadow(vec![ui::widgets::inset_hairline(theme.colors.hairline)])
+                .shadow(vec![crate::module::inset_hairline(theme.colors.hairline)])
                 .child(selected_bar(theme))
         })
 }

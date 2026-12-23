@@ -85,6 +85,12 @@ pub struct Colors {
     pub border_base: Rgba,
     /// --v2-border-border-strong
     pub border_strong: Rgba,
+    /// 复选框未选中态底色：控件灰底
+    pub field_bg: Rgba,
+    /// 滚动条拇指：浅色暖黑 28% 透明，深色 24% 白
+    pub scrollbar_thumb: Rgba,
+    /// 滚动条拇指悬停与拖动：浅色暖黑 48% 透明，深色 42% 白
+    pub scrollbar_thumb_active: Rgba,
     /// --v2-system-accent：复选框选中底色
     pub system_accent: Rgba,
     /// --v2-system-accent-hover
