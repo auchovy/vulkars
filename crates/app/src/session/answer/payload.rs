@@ -226,6 +226,55 @@ fn field<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value.get(key).and_then(Value::as_str)
 }
 
+/// 用户气泡的最大宽度。
+const BUBBLE_MAX_WIDTH: f32 = 560.;
+/// 气泡左右内边距之和；估算折行时要从气泡宽度里扣掉。
+const BUBBLE_PADDING_X: f32 = 24.;
+/// 折叠后气泡正文显示的最大高度。
+const BUBBLE_FOLD_HEIGHT: f32 = 176.;
+
+/// 估算文本在气泡内折行后占用的行数：全角字符按一个字宽，半角按 0.55 个字宽。
+fn bubble_lines(ctx: &Ctx, text: &str) -> usize {
+    let text = text.trim_end();
+    if text.trim().is_empty() {
+        return 0;
+    }
+    let per_line = ((BUBBLE_MAX_WIDTH - BUBBLE_PADDING_X)
+        / ctx.theme.typography.body_size(14.))
+    .max(1.);
+    let mut lines = 0usize;
+    for line in text.split('\n') {
+        let width: f32 = line
+            .chars()
+            .map(|ch| if wide_char(ch) { 1. } else { 0.55 })
+            .sum();
+        lines += (width / per_line).ceil().max(1.) as usize;
+    }
+    lines
+}
+
+/// 气泡正文栏高能排下的行数；超过就该折叠。
+fn bubble_fold_lines(ctx: &Ctx) -> usize {
+    let line_height = ctx.theme.typography.body_size(22.);
+    (BUBBLE_FOLD_HEIGHT / line_height).floor().max(1.) as usize
+}
+
+/// 东亚全宽字符：汉字、假名、谚文、全角标点与 emoji。
+fn wide_char(ch: char) -> bool {
+    matches!(
+        ch as u32,
+        0x1100..=0x115F
+            | 0x2E80..=0xA4CF
+            | 0xAC00..=0xD7A3
+            | 0xF900..=0xFAFF
+            | 0xFE30..=0xFE6F
+            | 0xFF00..=0xFF60
+            | 0xFFE0..=0xFFE6
+            | 0x1F300..=0x1FAFF
+            | 0x20000..=0x3FFFD
+    )
+}
+
 fn input_bubble(
     ctx: &Ctx,
     key: &str,
@@ -245,7 +294,7 @@ fn input_bubble(
         .flex()
         .flex_col()
         .items_end()
-        .max_w(px(560.))
+        .max_w(px(BUBBLE_MAX_WIDTH))
         .min_w(px(0.));
     if !pictures.is_empty() {
         let nodes: Vec<AnyElement> = pictures
@@ -273,6 +322,8 @@ fn input_bubble(
                 .flex_wrap()
                 .justify_end()
                 .gap(px(6.))
+                .max_w(px(BUBBLE_MAX_WIDTH))
+                .min_w(px(0.))
                 .children(nodes),
         );
     }
@@ -284,6 +335,7 @@ fn input_bubble(
         column = column.child(
             div()
                 .flex()
+                .min_w(px(0.))
                 .items_center()
                 .gap(px(4.))
                 .text_size(px(ctx.theme.typography.body_size(12.)))
@@ -292,11 +344,17 @@ fn input_bubble(
                     ctx.theme.typography.body_size(14.),
                     colors.answer_ink_tertiary,
                 ))
-                .child(format!("已加载技能 {}", names.join(", "))),
+                .child(
+                    div()
+                        .min_w(px(0.))
+                        .truncate()
+                        .child(format!("已加载技能 {}", names.join(", "))),
+                ),
         );
     }
     if has_text {
-        let long = text.trim_end().lines().count() > 12;
+        let lines = bubble_lines(ctx, text) + links.len();
+        let long = lines > bubble_fold_lines(ctx);
         let folded = long && !expanded;
         let mut content = div().flex().flex_col().gap(px(4.)).min_w(px(0.));
         if !text.is_empty() {
@@ -326,26 +384,35 @@ fn input_bubble(
                     let name = field(file, "name").unwrap_or(labels::ATTACHMENT_ALT);
                     div()
                         .flex()
+                        .min_w(px(0.))
                         .items_center()
                         .gap(px(4.))
                         .text_color(colors.answer_ink_secondary)
-                        .child(Icon::FileDocument.view(
+                        .child(div().flex_shrink_0().child(Icon::FileDocument.view(
                             ctx.theme.typography.body_size(14.),
                             colors.answer_ink_secondary,
-                        ))
-                        .child(name.to_string())
+                        )))
+                        .child(div().min_w(px(0.)).truncate().child(name.to_string()))
                         .into_any_element()
                 })
                 .collect();
-            content = content.child(div().flex().flex_col().gap(px(2.)).children(link_nodes));
+            content = content.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .min_w(px(0.))
+                    .children(link_nodes),
+            );
         }
         if folded {
-            content = content.max_h(px(176.)).overflow_hidden();
+            content = content.max_h(px(BUBBLE_FOLD_HEIGHT)).overflow_hidden();
         }
         let mut bubble = div()
             .flex()
             .flex_col()
             .items_start()
+            .max_w(px(BUBBLE_MAX_WIDTH))
             .min_w(px(0.))
             .rounded(px(14.))
             .px(px(12.))
