@@ -52,6 +52,11 @@ impl ScrollBarDrag {
         self.0.get()
     }
 
+    /// 是否正按住滚动条拖动；调用方据此在松手事件丢失时解除冻结。
+    pub fn is_dragging(&self) -> bool {
+        self.0.get().is_some()
+    }
+
     fn begin(&self, grab: f32) {
         self.0.set(Some(grab));
     }

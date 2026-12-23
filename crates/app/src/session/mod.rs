@@ -695,6 +695,10 @@ impl Render for Screen {
             return crate::session::view::context::render(&theme, &view);
         }
         self.selection.begin_frame();
+        // 松手事件可能丢在窗口之外；拖动状态已经结束时解除列表高度冻结。
+        if self.list_state.is_scrollbar_dragging() && !self.answer_scrollbar.is_dragging() {
+            self.list_state.scrollbar_drag_ended();
+        }
 
         let now_ms = crate::time::now_millis();
         let viewport_height = window.viewport_size().height.as_f32();

@@ -5,15 +5,13 @@
 
 use std::cell::Cell;
 
-use gpui::{
-    Div, Rgba, ScrollDelta, ScrollHandle, SharedString, div, point, prelude::*, px,
-};
+use gpui::{Div, Rgba, ScrollHandle, SharedString, div, point, prelude::*, px};
 use ui::widgets::{ScrollBarDrag, ScrollMetrics, edge_fade_when, scroll_bar};
 
 use super::Ctx;
 
-/// 距底部不超过该值就算“在末尾”。
-const FOLLOW_EPSILON: f32 = 1.0;
+/// 距顶或底不超过该值即视为已经贴边。
+const EDGE_SLACK: f32 = 0.5;
 /// 滚动范围不超过该值表示内容没有溢出。
 const MIN_OVERFLOW: f32 = 0.5;
 
@@ -50,45 +48,45 @@ impl ScrollState {
         }
     }
 
-    /// 按用户滚动方向更新跟随：向上滚立即停止跟随，向下滚回底部后恢复。
-    fn on_user_scroll(&self, delta_y: f32) {
-        if delta_y > 0. {
-            self.follow.set(false);
-        } else if delta_y < 0. {
-            self.follow.set(self.at_end());
-        }
-    }
-
-    /// 该方向的滚轮是否由内部滚动框消化；贴到对应边缘时交还外层时间线。
-    fn consumes(&self, delta_y: f32) -> bool {
-        if !self.can_scroll() {
+    /// 处理一次滚轮，返回内部滚动框是否消化了这次滚动。
+    ///
+    /// 向上滚立即停止跟随，向下滚到底后恢复跟随；已经贴到该方向的边缘时
+    /// 不再消化，让滚轮继续驱动外层时间线。`delta_y` 为像素，正值为向上滚。
+    /// 事件到达时 gpui 已经应用过本格滚动，下面的状态都是滚完后的落点。
+    fn on_wheel(&self, delta_y: f32) -> bool {
+        if delta_y == 0. || !self.can_scroll() {
             return false;
         }
         if delta_y > 0. {
-            self.position() > FOLLOW_EPSILON
-        } else if delta_y < 0. {
-            !self.at_end()
+            if self.position() <= EDGE_SLACK {
+                return false;
+            }
+            self.follow.set(false);
+            true
         } else {
-            false
+            let end = self.at_end();
+            self.follow.set(end);
+            !end
         }
     }
 
     /// 内容是否超出了最大高度；不溢出时滚轮应继续冒泡给外层。
     fn can_scroll(&self) -> bool {
-        self.handle.max_offset().y > px(MIN_OVERFLOW)
+        self.max() > MIN_OVERFLOW
     }
 
     /// 滚动条度量：视口高度、滚动范围与距顶部偏移。
     fn metrics(&self) -> ScrollMetrics {
         ScrollMetrics {
             viewport: f32::from(self.handle.bounds().size.height),
-            max: f32::from(self.handle.max_offset().y).max(0.),
+            max: self.max(),
             offset: self.position(),
         }
     }
 
     /// 拖动滚动条或点击轨道后的落点；贴到底部时恢复跟随。
     fn scroll_to_offset(&self, offset: f32) {
+        let offset = offset.clamp(0., self.max());
         self.handle.set_offset(point(px(0.), px(-offset)));
         self.follow.set(self.at_end());
     }
@@ -98,17 +96,14 @@ impl ScrollState {
         (-f32::from(self.handle.offset().y)).max(0.)
     }
 
-    fn at_end(&self) -> bool {
-        let floor = f32::from(self.handle.max_offset().y).max(0.);
-        floor - self.position() <= FOLLOW_EPSILON
+    /// 可滚动范围；内容没有溢出时为 0。
+    fn max(&self) -> f32 {
+        f32::from(self.handle.max_offset().y).max(0.)
     }
-}
 
-/// 滚轮在纵向上的滚动量；正值向上滚，负值向下滚。
-fn vertical_delta(delta: ScrollDelta) -> f32 {
-    match delta {
-        ScrollDelta::Pixels(delta) => delta.y.as_f32(),
-        ScrollDelta::Lines(delta) => delta.y,
+    /// 是否已经贴到底部。
+    fn at_end(&self) -> bool {
+        self.max() - self.position() <= EDGE_SLACK
     }
 }
 
@@ -147,13 +142,12 @@ pub(crate) fn capped_scroll(
                 .overflow_y_scroll()
                 .track_scroll(&handle)
                 // 内部还能滚就截断滚轮冒泡；贴到顶或底时把滚轮交还外层时间线。
-                .on_scroll(move |event, _, cx| {
-                    let delta = vertical_delta(event.delta);
-                    if !wheel.consumes(delta) {
-                        return;
+                .on_scroll(move |event, window, cx| {
+                    let delta =
+                        event.delta.pixel_delta(window.line_height()).y.as_f32();
+                    if wheel.on_wheel(delta) {
+                        cx.stop_propagation();
                     }
-                    wheel.on_user_scroll(delta);
-                    cx.stop_propagation();
                 })
                 .child(
                     div()
