@@ -162,3 +162,70 @@ titlebar::render(&theme, streaming, menu_bar, on_restart)
 - 并行子 agent 曾出现 `getaddrinfo ENOTFOUND hongxincy.changhong.com` 的偶发网络失败，若再分派子 agent 失败可直接重试。
 - 子 agent 目录归属与并发约定见 `client-architecture.md` 第 5 节；共享文件（`Cargo.toml`、`lib.rs`、`root.rs`、`navigation.rs`、`menu.rs`、`main.rs`）由主 agent 独占。
 - 除本迁移外，Rust 侧其他 agent 也有后端改动（如根 `Cargo.toml` 的 `server`/`vfs` 依赖），不要随意删除或改动不属于本次前端迁移的内容。
+
+## 7. 2026-12-23 补充：Question 与 Inbox 链路核对
+
+本轮补齐了 Question 自定义答案输入框和 Inbox 搜索框的编辑能力（光标、选区、
+IME、复制粘贴），并核对了从后端到前端的完整链路。结论：**Question 的后端
+链路完全未接；会话输入队列（inbox）后端可用但前端未接；收件箱页没有数据源。**
+
+### 7.1 Question：UI 已就位，后端工具与协议未接
+
+- **agent 不知道也无法调用 `question` 工具**：
+  - `crates/kernel/src/tool.rs` 的 `LocalToolExecutor::catalog()` 只有
+    `read`、`write`、`edit`、`glob`、`grep`、`shell`；`runner.rs` 只把
+    `tools.definitions()` 传给模型，因此模型看不到 `question` 工具定义。
+  - `crates/kernel/src/runtime.rs` 的系统提示词提到了 `question` 工具，
+    `agent.rs` 内置 agent 的权限规则也配置了 `question`，但工具目录没有注册；
+    `LocalToolExecutor::execute` 只会返回 `unknown tool: question`。
+- **表单事件与回复命令不存在**：
+  - `protocol::event::Event` 没有 `form.created`、`form.replied`、
+    `form.cancelled`，HTTP 也缺少 `form.reply` 命令。
+  - `crates/app/src/session/requests.rs` 的 `FormInfo` 与
+    `on_form_created`、`on_form_cancelled`、`on_form_replied`、`submit_question`
+    在 `app` 内没有调用点；`FORM_UNAVAILABLE` 仍禁用停靠表单提交，
+    `session/mod.rs` 中 `DockAction::QuestionSubmit` 为空操作。
+  - `crates/app/src/root.rs` 的收件箱 Resolve 分支对 `InboxAction::Form`
+    只会提示缺少 `form.reply`。
+- **需要补**：
+  - kernel 注册 `question` 工具（schema 对照
+    `vulkara/packages/core/src/tool/plugin/question.ts`：输入
+    `questions`，输出 `answers`，执行时阻塞等待表单答复），并把
+    `question` 工具定义真正交给模型。
+  - 协议补表单类型与 `form.*` 事件、`form.reply` 命令，经 server/client
+    暴露；app 把事件接到 `RequestDock`，提交时把答复回传后端并恢复时间线推进。
+
+### 7.2 Inbox：会话队列后端可用，前端未接；收件箱页无数据源
+
+- **任务执行中再次输入会进入后端队列等待**：
+  - `crates/kernel/src/runtime.rs` 的 `submit_prompt` 默认
+    `InboxDelivery::Steer`，入队后如果 `turns.is_busy(session_id)` 就直接返回；
+    回合结束时 `pump_inbox()` → `advance_inbox()` 会取出队列里下一条 steer
+    用户消息启动下一回合。
+  - HTTP 已有 `GET /api/session/{id}/inbox` 与
+    `DELETE/PATCH /api/session/{id}/inbox/{inboxID}`，client 也实现了
+    `list_inbox`、`cancel_inbox`、`update_inbox`。
+- **前端没有队列逻辑**：
+  - `crates/app/src/root.rs` 的 `send_prompt` 只发送
+    `SubmitPrompt { session_id, text }`，`client` 的 `PromptRequest` 只有
+    `text`，没有 delivery 选项；忙时排队后界面没有任何“排队中”提示，
+    `PromptAccepted` 到达即清空输入区的提交状态。
+  - `protocol::event::Event` 没有 `session.inbox.*` 事件；kernel 的
+    `inbox::enqueue` / `cancel` / `update_delivery` 只通过 `bus.record`
+    写 session log，不发布实时事件。会话页没有队列状态、队列条以及编辑/取消/
+    切换 steer/kinbox 的操作（Vulkara 对应
+    `session/composer/queue-machine.ts` 与 `region.tsx`）。
+- **收件箱页数据源未接**：
+  - `crates/app/src/inbox/model.rs` 的 `permission_item`、`question_item`、
+    `session_failure_item`、`schedule_item`、`knowledge_item`、`plugin_item`
+    都没有调用点；`InboxState::set_live` 只被 `BackendEvent::InboxListed`
+    的空数组触发。
+  - `root.rs` 的 `handle_event` 丢弃了 `InboxListed` 的 `items`（注明会话输入
+    队列与收件箱待办语义不同），`PluginInbox` 等事件直接忽略。
+  - 结果是收件箱页始终为空；条目 Resolve 分支和搜索逻辑虽然存在，但没有条目
+    来触发。
+- **需要补**：
+  - 把权限请求、表单、会话失败、定时任务、知识库与插件 inbox 映射进
+    `InboxState`（对照 `vulkara/packages/app/src/inbox/model.ts` 与各数据源）。
+  - 会话页接入会话输入队列的同步与展示，支持队列条、投递方式切换、取消与编辑；
+    如需实时到达，协议补 `session.inbox.*` 事件并打通 server/SSE 到 app。
